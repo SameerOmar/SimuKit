@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:protocol-packet-settings:v1",
+  "title": "Configurable packet protocol settings",
+  "type": "object",
+  "properties": {
+    "packetLength": { "type": "integer", "minimum": 1, "maximum": 1048576 },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "offset": { "type": "integer", "minimum": 0, "maximum": 1048575 },
+          "type": { "enum": ["uint8", "int8", "uint16", "int16", "uint32", "int32", "hex", "bytes", "ascii"] },
+          "length": { "type": "integer", "minimum": 1, "maximum": 1048576 },
+          "byteOrder": { "enum": ["bigEndian", "littleEndian"] }
+        },
+        "required": ["name", "offset", "type"],
+        "additionalProperties": false
+      }
+    },
+    "checksum": {
+      "type": "object",
+      "properties": {
+        "algorithm": { "enum": ["sum8", "xor8", "crc16-modbus", "crc32-iso", "crc"] },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 1048575 },
+        "byteOrder": { "enum": ["bigEndian", "littleEndian"] },
+        "width": { "enum": [8, 16, 32] },
+        "polynomial": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "initialValue": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "reflectInput": { "type": "boolean" },
+        "reflectOutput": { "type": "boolean" },
+        "xorOut": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "coverageStart": { "type": "integer", "minimum": 0, "maximum": 1048575 },
+        "coverageLength": { "type": "integer", "minimum": 1, "maximum": 1048576 }
+      },
+      "required": ["algorithm", "offset"],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "checksum": { "properties": { "algorithm": { "const": "crc" } }, "required": ["algorithm"] } }, "required": ["checksum"] },
+      "then": { "properties": { "checksum": { "required": ["width", "polynomial", "initialValue", "reflectInput", "reflectOutput", "xorOut"] } } }
+    }
+  ],
+  "required": ["fields"],
+  "additionalProperties": false
+}

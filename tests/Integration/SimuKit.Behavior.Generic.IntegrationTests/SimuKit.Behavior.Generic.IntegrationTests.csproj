@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><IsPackable>false</IsPackable><IsTestProject>true</IsTestProject></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" /><PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio"><IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets><PrivateAssets>all</PrivateAssets></PackageReference>
+    <ProjectReference Include="../../../src/Core/SimuKit.Engine/SimuKit.Engine.csproj" />
+    <ProjectReference Include="../../../src/Plugins/SimuKit.Behavior.Generic/SimuKit.Behavior.Generic.csproj" />
+  </ItemGroup>
+</Project>

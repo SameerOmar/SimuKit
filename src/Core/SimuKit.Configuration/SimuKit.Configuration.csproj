@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Configuration</AssemblyName>
+    <RootNamespace>SimuKit.Configuration</RootNamespace>
+    <Description>JSON profile loading and validation for SimuKit.</Description>
+    <PackageId>SimuKit.Configuration</PackageId>
+    <Version>0.1.0-alpha</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+    <ProjectReference Include="../SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+    <EmbeddedResource Include="../../../schemas/*.schema.json" LogicalName="SimuKit.Configuration.Schemas.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

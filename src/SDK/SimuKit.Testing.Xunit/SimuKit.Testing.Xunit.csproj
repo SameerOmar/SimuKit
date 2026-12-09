@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+    <AssemblyName>SimuKit.Testing.Xunit</AssemblyName>
+    <RootNamespace>SimuKit.Testing.Xunit</RootNamespace>
+    <PackageId>SimuKit.Testing.Xunit</PackageId>
+    <Version>0.1.0-alpha</Version>
+    <Description>xUnit lifecycle adapter for SimuKit.Testing.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit" />
+    <ProjectReference Include="../SimuKit.Testing/SimuKit.Testing.csproj" />
+  </ItemGroup>
+</Project>

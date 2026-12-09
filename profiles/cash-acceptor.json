@@ -1,0 +1,208 @@
+{
+  "$schema": "../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "enabled": true,
+  "id": "cash-acceptor",
+  "name": "Generic Cash Acceptor",
+  "transport": {
+    "plugin": "transport.serial",
+    "settings": {
+      "portMode": "virtual",
+      "baudRate": 9600,
+      "dataBits": 8,
+      "parity": "None",
+      "stopBits": "One",
+      "handshake": "None"
+    },
+    "virtualPort": {
+      "plugin": "auto",
+      "requiredCapabilities": {
+        "dynamicAllocation": true,
+        "parallelSessions": true
+      },
+      "settings": {
+        "clientPort": "auto",
+        "simulatorPort": "auto",
+        "deleteOnDispose": true
+      }
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.binary"
+  },
+  "framing": {
+    "plugin": "framing.delimiter",
+    "settings": {
+      "startBytes": "02",
+      "endBytes": "03",
+      "maximumFrameSize": 1024
+    }
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Disabled",
+    "states": [
+      "Disabled",
+      "Enabled",
+      "Jammed"
+    ],
+    "variables": {
+      "totalAccepted": 0,
+      "banknoteCount": 0,
+      "statusCode": 0
+    }
+  },
+  "rules": [
+    {
+      "id": "initialize",
+      "match": {
+        "type": "hex",
+        "value": "02 01 03"
+      },
+      "response": {
+        "encoding": "hex",
+        "value": "06",
+        "applyFraming": false
+      },
+      "transitionTo": "Disabled",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "statusCode",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "enable",
+      "match": {
+        "type": "hex",
+        "value": "02 02 03"
+      },
+      "response": {
+        "encoding": "hex",
+        "value": "06",
+        "applyFraming": false
+      },
+      "conditions": [
+        {
+          "state": "Disabled"
+        }
+      ],
+      "transitionTo": "Enabled",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "statusCode",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "status",
+      "match": {
+        "type": "hex",
+        "value": "02 03 03"
+      },
+      "response": {
+        "encoding": "hex",
+        "value": "02 ${hex8(variables.statusCode)} 03",
+        "applyFraming": false
+      }
+    },
+    {
+      "id": "disable",
+      "match": {
+        "type": "hex",
+        "value": "02 04 03"
+      },
+      "response": {
+        "encoding": "hex",
+        "value": "06",
+        "applyFraming": false
+      },
+      "conditions": [
+        {
+          "state": "Enabled"
+        }
+      ],
+      "transitionTo": "Disabled",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "statusCode",
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "InsertBanknote",
+      "requiredState": "Enabled",
+      "parameters": {
+        "denomination": {
+          "type": "integer",
+          "allowedValues": [
+            5,
+            10,
+            20,
+            50,
+            100,
+            200
+          ]
+        }
+      },
+      "actions": [
+        {
+          "type": "increment",
+          "variable": "banknoteCount",
+          "value": 1
+        },
+        {
+          "type": "increment",
+          "variable": "totalAccepted",
+          "value": "${parameters.denomination}"
+        },
+        {
+          "type": "send",
+          "encoding": "hex",
+          "value": "02 10 ${hex8(parameters.denomination)} 03",
+          "applyFraming": false
+        }
+      ]
+    },
+    {
+      "id": "JamDevice",
+      "actions": [
+        {
+          "type": "setState",
+          "value": "Jammed"
+        },
+        {
+          "type": "setVariable",
+          "variable": "statusCode",
+          "value": 2
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "initialization-timeout",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "initialize",
+        "occurrence": 1
+      },
+      "action": {
+        "plugin": "fault.timeout"
+      }
+    }
+  ],
+  "defaultResponse": {
+    "encoding": "hex",
+    "value": "15",
+    "applyFraming": false
+  }
+}

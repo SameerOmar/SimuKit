@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>SimuKit.Reference</AssemblyName><RootNamespace>SimuKit.Reference</RootNamespace></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" /></ItemGroup>
+</Project>

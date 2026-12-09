@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:framing-escaped-delimiter-settings:v1",
+  "title": "Escaped delimiter framing settings",
+  "type": "object",
+  "properties": {
+    "startByte": { "type": "string", "pattern": "^[0-9A-Fa-f]{2}$" },
+    "endByte": { "type": "string", "pattern": "^[0-9A-Fa-f]{2}$" },
+    "escapeByte": { "type": "string", "pattern": "^[0-9A-Fa-f]{2}$" },
+    "escapeXor": { "type": "integer", "minimum": 0, "maximum": 255 },
+    "maximumFrameSize": { "type": "integer", "minimum": 3, "maximum": 67108864 }
+  },
+  "required": ["startByte", "endByte", "escapeByte"],
+  "additionalProperties": false
+}

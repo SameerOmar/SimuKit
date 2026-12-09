@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/simulator.schema.json",
+  "schemaVersion": "1.0",
+  "name": "Kiosk simulation",
+  "settings": {
+    "randomSeed": 12345,
+    "defaultTimeoutMs": 5000
+  },
+  "plugins": {
+    "loadExternalPlugins": false,
+    "directory": "./plugins"
+  },
+  "virtualPortProviders": {
+    "preferredProviders": {
+      "windows": [
+        "virtualport.serialloom",
+        "virtualport.com0com"
+      ],
+      "linux": [
+        "virtualport.socat"
+      ],
+      "macos": [
+        "virtualport.socat"
+      ]
+    }
+  },
+  "devices": [
+    {
+      "profile": "cash-acceptor.json",
+      "enabled": true
+    },
+    {
+      "profile": "payment-terminal.json",
+      "enabled": true
+    }
+  ]
+}

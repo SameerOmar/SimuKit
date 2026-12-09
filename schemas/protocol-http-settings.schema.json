@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:protocol-http:v1",
+  "title": "HTTP JSON protocol settings",
+  "type": "object",
+  "maxProperties": 0,
+  "additionalProperties": false
+}

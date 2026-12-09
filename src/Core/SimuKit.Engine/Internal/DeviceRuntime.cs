@@ -1,0 +1,860 @@
+// -----------------------------------------------------------------------
+//  <copyright file="DeviceRuntime.cs" company="Excerya">
+//      Author: Sameer Omar
+//      Copyright (c) Excerya. All rights reserved.
+//  </copyright>
+// -----------------------------------------------------------------------
+
+using System.Buffers;
+using System.Collections.Immutable;
+using System.Text.Json;
+using System.Threading.Channels;
+using SimuKit.Abstractions.Diagnostics;
+using SimuKit.Abstractions.Models;
+using SimuKit.Abstractions.Plugins;
+
+namespace SimuKit.Engine.Internal;
+
+internal sealed class DeviceRuntime : IAsyncDisposable
+{
+    private readonly Guid _sessionId;
+    private readonly DeviceDefinition _definition;
+    private readonly ITransportAdapter _transport;
+    private readonly IFramingAdapter? _framing;
+    private readonly IProtocolAdapter _protocol;
+    private readonly IDeviceBehaviorAdapter _behavior;
+    private readonly SimulationEngineOptions _options;
+    private readonly EngineTraceBuffer _trace;
+    private readonly CancellationTokenSource _lifetime;
+    private readonly Channel<ActorCommand> _mailbox;
+    private readonly OutboundScheduler _outbox;
+    private readonly ProtocolContext _protocolContext;
+    private readonly FramingContext _framingContext;
+    private readonly JsonElement _behaviorSettings;
+    private readonly JsonElement _profileDocument;
+    private readonly FaultPipeline _faults;
+    private readonly SemaphoreSlim _framingGate = new(1, 1);
+    private readonly string _initialState;
+    private readonly ImmutableDictionary<string, JsonElement> _initialVariables;
+    private DeviceSnapshot _snapshot;
+    private Task? _actorTask;
+    private Task? _receiveTask;
+    private Action<Diagnostic>? _fatalHandler;
+    private readonly TaskCompletionSource _actorStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _receiveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _transportStarted;
+    private int _disposed;
+    private long _generation;
+
+    private DeviceRuntime(
+        Guid sessionId,
+        DeviceDefinition definition,
+        ITransportAdapter transport,
+        IFramingAdapter? framing,
+        IProtocolAdapter protocol,
+        IDeviceBehaviorAdapter behavior,
+        SimulationEngineOptions options,
+        EngineTraceBuffer trace,
+        CancellationToken startupToken,
+        JsonElement profileDocument)
+    {
+        _sessionId = sessionId;
+        _definition = definition;
+        _transport = transport;
+        _framing = framing;
+        _protocol = protocol;
+        _behavior = behavior;
+        _options = options;
+        _trace = trace;
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(startupToken);
+        _mailbox = Channel.CreateBounded<ActorCommand>(new BoundedChannelOptions(options.MailboxCapacity)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
+            AllowSynchronousContinuations = false
+        });
+        _behaviorSettings = definition.Behavior.Settings.Clone();
+        _profileDocument = profileDocument.ValueKind == JsonValueKind.Object ? profileDocument.Clone() : default;
+        _faults = new FaultPipeline(_profileDocument, definition.Id);
+        (_initialState, _initialVariables) = ReadInitialState(profileDocument);
+        _snapshot = new DeviceSnapshot(definition.Id, _initialState, _initialVariables);
+        _protocolContext = new ProtocolContext(definition.Id, definition.Protocol.Settings.Clone());
+        _framingContext = new FramingContext(definition.Id, definition.Framing?.Settings.Clone() ?? EmptyObject());
+        _outbox = new OutboundScheduler(
+            transport,
+            options,
+            () => Interlocked.Read(ref _generation),
+            (code, correlation, length) => trace.Record("Diagnostic", definition.Id, correlation, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, "Outbound transport operation failed or was rejected.", SessionId: sessionId, DeviceId: definition.Id, CorrelationId: correlation)),
+            (kind, correlation, length) => trace.Record(kind, definition.Id, correlation, length));
+    }
+
+    public string DeviceId => _definition.Id;
+    public SimulationEndpoint Endpoint { get; private set; } = null!;
+    public DeviceSnapshot Snapshot => Volatile.Read(ref _snapshot);
+    public long Generation => Interlocked.Read(ref _generation);
+
+    public IReadOnlyList<Diagnostic> ValidateBehaviorProfile()
+    {
+        if (_behavior is not IDeviceProfileValidator validator)
+        {
+            return [];
+        }
+
+        if (_profileDocument.ValueKind != JsonValueKind.Object)
+        {
+            return [new Diagnostic("CFG_BEHAVIOR_PROFILE_REQUIRED", DiagnosticSeverity.Error,
+                "The selected behavior requires the full validated device profile.", JsonPointer: "/behavior")];
+        }
+
+        return validator.ValidateProfile(_profileDocument)
+            .Select(diagnostic => diagnostic with { SessionId = _sessionId, DeviceId = DeviceId })
+            .ToArray();
+    }
+
+    public void SetFatalHandler(Action<Diagnostic> fatalHandler)
+    {
+        _fatalHandler = fatalHandler;
+    }
+
+    public static async ValueTask<DeviceRuntime> CreateAsync(
+        Guid sessionId,
+        DeviceDefinition definition,
+        JsonElement profileDocument,
+        IExtensionResolver resolver,
+        SimulationEngineOptions options,
+        EngineTraceBuffer trace,
+        CancellationToken startupToken)
+    {
+        ITransportAdapter? transport = null;
+        IFramingAdapter? framing = null;
+        IProtocolAdapter? protocol = null;
+        IDeviceBehaviorAdapter? behavior = null;
+        ExtensionContext extensionContext = new ExtensionContext(resolver, options.TimeProvider, diagnostic => trace.Record("PluginDiagnostic", definition.Id, diagnostic: diagnostic with { SessionId = sessionId, DeviceId = definition.Id }));
+        try
+        {
+            transport = resolver.Create<ITransportAdapter>(definition.Transport.PluginId, definition.Transport.Settings, extensionContext);
+            if (definition.Framing is { } framingSelection)
+            {
+                framing = resolver.Create<IFramingAdapter>(framingSelection.PluginId, framingSelection.Settings, extensionContext);
+            }
+
+            protocol = resolver.Create<IProtocolAdapter>(definition.Protocol.PluginId, definition.Protocol.Settings, extensionContext);
+            behavior = resolver.Create<IDeviceBehaviorAdapter>(definition.Behavior.PluginId, definition.Behavior.Settings, extensionContext);
+            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, startupToken, profileDocument);
+        }
+        catch
+        {
+            await DisposeCreatedAsync(behavior, transport, trace, definition.Id).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async ValueTask StartTransportAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            Endpoint = await _transport.StartAsync(new TransportStartContext(DeviceId, cancellationToken), cancellationToken).ConfigureAwait(false);
+            _transportStarted = true;
+            _trace.Record("DeviceEndpointReady", DeviceId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new AdapterOperationException("TRANSPORT_START_FAILED", "A device transport failed to start.", exception);
+        }
+    }
+
+    public async ValueTask InitializeBehaviorAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _behavior.InitializeAsync(new DeviceContext(DeviceId, _behaviorSettings, _options.TimeProvider), cancellationToken).ConfigureAwait(false);
+            _trace.Record("BehaviorInitialized", DeviceId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new AdapterOperationException("BEHAVIOR_INITIALIZE_FAILED", "A device behavior failed to initialize.", exception);
+        }
+    }
+
+    public async ValueTask StartWorkersAsync(CancellationToken cancellationToken)
+    {
+        _actorTask = Task.Run(ProcessActorAsync);
+        await _actorStarted.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _outbox.StartAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask StartIngressAsync(CancellationToken sessionToken)
+    {
+        _receiveTask = Task.Run(() => ReceiveAsync(sessionToken));
+        await _receiveStarted.Task.WaitAsync(sessionToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask TriggerEventAsync(DeviceEvent deviceEvent, CancellationToken cancellationToken)
+    {
+        EventCommand command = new EventCommand(deviceEvent, cancellationToken);
+        await WriteCommandAsync(command, cancellationToken).ConfigureAwait(false);
+        await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask ResetAsync(CancellationToken cancellationToken)
+    {
+        ResetCommand command = new ResetCommand(cancellationToken);
+        await WriteCommandAsync(command, cancellationToken).ConfigureAwait(false);
+        await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public ValueTask ScheduleSendAsync(TransportEnvelope envelope, TimeSpan delay, CancellationToken cancellationToken)
+    {
+        return _outbox.EnqueueAsync(envelope, delay, Generation, cancellationToken);
+    }
+
+    public async ValueTask StopAndDisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _lifetime.Cancel();
+        }
+        catch (AggregateException) { _trace.Record("CancellationCallbackFailed", DeviceId); }
+
+        _mailbox.Writer.TryComplete();
+
+        if (_transportStarted)
+        {
+            try
+            {
+                await _transport.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch { _trace.Record("TransportStopFailed", DeviceId); }
+        }
+
+        await ObserveWorkerAsync(_receiveTask).ConfigureAwait(false);
+        await ObserveWorkerAsync(_actorTask).ConfigureAwait(false);
+        Exception? cleanupFailure = null;
+        try
+        {
+            await _outbox.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) { cleanupFailure = exception; _trace.Record("OutboxDisposeFailed", DeviceId); }
+
+        try
+        {
+            await DisposeCreatedAsync(_behavior, _transport).ConfigureAwait(false);
+        }
+        catch (Exception exception) { cleanupFailure ??= exception; }
+        finally
+        {
+            _framingGate.Dispose();
+            _lifetime.Dispose();
+            _trace.Record("DeviceDisposed", DeviceId);
+        }
+
+        if (cleanupFailure is not null)
+        {
+            throw new SimulationEngineException("ENGINE_CLEANUP_FAILED", "One or more device resources failed to dispose.", innerException: cleanupFailure);
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        return StopAndDisposeAsync();
+    }
+
+    private async Task ReceiveAsync(CancellationToken sessionToken)
+    {
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(sessionToken, _lifetime.Token);
+        CancellationToken cancellationToken = linked.Token;
+        Dictionary<string, BufferedStreamState> streamBuffer = new Dictionary<string, BufferedStreamState>(StringComparer.Ordinal);
+        try
+        {
+            _receiveStarted.TrySetResult();
+            IAsyncEnumerator<TransportEnvelope> receiver = _transport.ReceiveAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
+            try
+            {
+                Task<bool> pendingRead = receiver.MoveNextAsync().AsTask();
+                while (true)
+                {
+                    if (_framing is not null && streamBuffer.Count > 0)
+                    {
+                        TimeSpan? timeout = _framing.GetIdleFrameTimeout(_framingContext);
+                        BufferedStreamState[] pendingBuffers = streamBuffer.Values.Where(state => state.Bytes.Count > 0 && state.LastEnvelope is not null).ToArray();
+                        if (timeout is { } idleTimeout && idleTimeout > TimeSpan.Zero && pendingBuffers.Length > 0)
+                        {
+                            DateTimeOffset now = _options.TimeProvider.GetUtcNow();
+                            DateTimeOffset nextDue = pendingBuffers.Min(state => state.LastReceivedAt + idleTimeout);
+                            TimeSpan remaining = nextDue - now;
+                            if (remaining <= TimeSpan.Zero)
+                            {
+                                foreach (BufferedStreamState? state in pendingBuffers.Where(state => now - state.LastReceivedAt >= idleTimeout))
+                                {
+                                    await DrainFramesAsync(state.Bytes, state.LastEnvelope!, cancellationToken, idleFlush: true).ConfigureAwait(false);
+                                    if (state.Bytes.Count == 0)
+                                    {
+                                        state.LastEnvelope = null;
+                                    }
+                                    else
+                                    {
+                                        state.LastReceivedAt = now;
+                                    }
+                                }
+
+                                continue;
+                            }
+
+                            using CancellationTokenSource timerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                            Task timer = Task.Delay(remaining, _options.TimeProvider, timerCancellation.Token);
+                            Task completed = await Task.WhenAny(pendingRead, timer).ConfigureAwait(false);
+                            if (completed == timer)
+                            {
+                                try
+                                {
+                                    await timer.ConfigureAwait(false);
+                                }
+                                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+
+                                continue;
+                            }
+
+                            timerCancellation.Cancel();
+                        }
+                    }
+
+                    if (!await pendingRead.ConfigureAwait(false))
+                    {
+                        break;
+                    }
+
+                    TransportEnvelope envelope = receiver.Current;
+                    pendingRead = receiver.MoveNextAsync().AsTask();
+                    _trace.Record("TransportReceived", DeviceId, envelope.CorrelationId, envelope.Payload.Length);
+                    if (_framing is null)
+                    {
+                        if (envelope.Payload.Length > _options.MaximumFrameBytes)
+                        {
+                            Report("FRAME_LIMIT", "Transport message exceeds the configured frame bound.", envelope.CorrelationId);
+                            continue;
+                        }
+
+                        await DecodeAndQueueAsync(envelope, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    string connectionKey = envelope.ConnectionId ?? string.Empty;
+                    if (!streamBuffer.TryGetValue(connectionKey, out BufferedStreamState? stream))
+                    {
+                        if (streamBuffer.Count >= _options.MaximumStreamConnections)
+                        {
+                            Report("FRAME_CONNECTION_LIMIT", "Device exceeded its bounded number of stream frame buffers.", envelope.CorrelationId);
+                            continue;
+                        }
+
+                        streamBuffer.Add(connectionKey, stream = new BufferedStreamState());
+                    }
+
+                    long totalBufferedBytes = streamBuffer.Values.Sum(existing => (long)existing.Bytes.Count);
+                    if (stream.Bytes.Count + envelope.Payload.Length > _options.MaximumFrameBytes ||
+                        totalBufferedBytes + envelope.Payload.Length > _options.MaximumBufferedBytes)
+                    {
+                        stream.Bytes.Clear();
+                        Report("FRAME_BUFFER_LIMIT", "Buffered stream data exceeds a configured per-frame or aggregate bound.", envelope.CorrelationId);
+                        continue;
+                    }
+
+                    foreach (byte value in envelope.Payload)
+                    {
+                        stream.Bytes.Add(value);
+                    }
+
+                    stream.LastEnvelope = envelope;
+                    stream.LastReceivedAt = _options.TimeProvider.GetUtcNow();
+                    await DrainFramesAsync(stream.Bytes, envelope, cancellationToken).ConfigureAwait(false);
+                    if (stream.Bytes.Count == 0)
+                    {
+                        stream.LastEnvelope = null;
+                    }
+                }
+
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    ReportFatal("TRANSPORT_RECEIVE_CLOSED", "A device transport receive loop ended unexpectedly.");
+                }
+            }
+            finally
+            {
+                await receiver.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            ReportFatal("TRANSPORT_RECEIVE_FAILED", "A device transport receive loop failed.");
+        }
+    }
+
+    private async ValueTask DrainFramesAsync(List<byte> buffer, TransportEnvelope source, CancellationToken cancellationToken, bool idleFlush = false)
+    {
+        int currentInputByteCount = idleFlush ? 0 : source.Payload.Length;
+        while (buffer.Count > 0)
+        {
+            byte[] bytes = buffer.ToArray();
+            FrameDecodeResult result;
+            await _framingGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                result = _framing!.TryReadFrame(new ReadOnlySequence<byte>(bytes), _framingContext with
+                {
+                    ReceiveTimestamp = idleFlush ? _options.TimeProvider.GetUtcNow() : source.Timestamp,
+                    CurrentInputByteCount = currentInputByteCount,
+                    TimeProvider = _options.TimeProvider,
+                    IsIdleFlush = idleFlush
+                });
+            }
+            catch (Exception)
+            {
+                Report("FRAME_INVALID", "Framing adapter failed while processing transport data.", source.CorrelationId);
+                buffer.Clear();
+                return;
+            }
+            finally { _framingGate.Release(); }
+
+            if (result.Consumed < 0 || result.Consumed > bytes.Length || result.Examined < 0 || result.Examined > bytes.Length)
+            {
+                Report("FRAME_INVALID", "Framing adapter returned positions outside the supplied buffer.", source.CorrelationId);
+                buffer.Clear();
+                return;
+            }
+
+            if (result.Status == FrameDecodeStatus.Incomplete)
+            {
+                if (result.Consumed != 0 || buffer.Count > _options.MaximumFrameBytes)
+                {
+                    Report("FRAME_INVALID", "Incomplete framing result did not preserve buffered data.", source.CorrelationId);
+                    buffer.Clear();
+                }
+
+                return;
+            }
+
+            if (result.Status == FrameDecodeStatus.Invalid)
+            {
+                Report("FRAME_INVALID", "Framing adapter rejected input; the engine advanced to guarantee progress.", source.CorrelationId);
+                RemovePrefix(buffer, result.Consumed == 0 ? 1 : result.Consumed);
+                currentInputByteCount = 0;
+                continue;
+            }
+
+            if (result.Consumed == 0 || result.Frame.IsDefault || result.Frame.Length > _options.MaximumFrameBytes)
+            {
+                Report("FRAME_INVALID", "Framing adapter returned an empty, unbounded, or non-progressing frame.", source.CorrelationId);
+                RemovePrefix(buffer, result.Consumed == 0 ? 1 : result.Consumed);
+                currentInputByteCount = 0;
+                continue;
+            }
+
+            TransportEnvelope frame = new TransportEnvelope(source.EndpointId, result.Frame.AsSpan(), source.ConnectionId, source.CorrelationId, source.Timestamp, source.Metadata);
+            RemovePrefix(buffer, result.Consumed);
+            currentInputByteCount = 0;
+            await DecodeAndQueueAsync(frame, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask DecodeAndQueueAsync(TransportEnvelope envelope, CancellationToken cancellationToken)
+    {
+        ProtocolDecodeResult decoded;
+        try
+        {
+            decoded = _protocol.Decode(envelope, _protocolContext);
+        }
+        catch (Exception)
+        {
+            Report("PROTOCOL_INVALID", "Protocol adapter failed to decode a complete frame.", envelope.CorrelationId);
+            return;
+        }
+
+        if (decoded.Status != ProtocolDecodeStatus.Valid || decoded.Message is null)
+        {
+            Report(decoded.ErrorCode ?? "PROTOCOL_INVALID", "Protocol adapter rejected a complete frame.", envelope.CorrelationId);
+            return;
+        }
+
+        MessageCommand command = new MessageCommand(decoded.Message);
+        try
+        {
+            await _mailbox.Writer.WriteAsync(command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ChannelClosedException) { }
+    }
+
+    private async Task ProcessActorAsync()
+    {
+        try
+        {
+            _actorStarted.TrySetResult();
+            await foreach (ActorCommand? command in _mailbox.Reader.ReadAllAsync(_lifetime.Token).ConfigureAwait(false))
+            {
+                switch (command)
+                {
+                    case MessageCommand message:
+                        await ProcessMessageAsync(message.Message, _lifetime.Token).ConfigureAwait(false);
+                        break;
+                    case EventCommand eventCommand:
+                        await ProcessEventAsync(eventCommand).ConfigureAwait(false);
+                        break;
+                    case ResetCommand resetCommand:
+                        await ProcessResetAsync(resetCommand).ConfigureAwait(false);
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            while (_mailbox.Reader.TryRead(out ActorCommand? pending))
+            {
+                pending.Fail(new OperationCanceledException("Device actor stopped."));
+            }
+        }
+    }
+
+    private async ValueTask ProcessMessageAsync(ProtocolMessage message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            DeviceActionPlan plan = await _behavior.HandleMessageAsync(message, Snapshot, cancellationToken).ConfigureAwait(false);
+            await CommitPlanAsync(plan, message.CorrelationId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception) { Report("BEHAVIOR_FAILED", "Device behavior failed while handling a message.", message.CorrelationId); }
+    }
+
+    private async ValueTask ProcessEventAsync(EventCommand command)
+    {
+        try
+        {
+            command.CancellationToken.ThrowIfCancellationRequested();
+            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, command.CancellationToken);
+            DeviceActionPlan plan = await _behavior.HandleEventAsync(command.Event, Snapshot, linked.Token).ConfigureAwait(false);
+            await CommitPlanAsync(plan, null, linked.Token).ConfigureAwait(false);
+            command.Completion.TrySetResult();
+        }
+        catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
+        {
+            command.Completion.TrySetCanceled(command.CancellationToken);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            command.Completion.TrySetCanceled(_lifetime.Token);
+        }
+        catch (Exception exception) { command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_EVENT_FAILED", "Device behavior failed while handling an event.", innerException: exception)); }
+    }
+
+    private async ValueTask ProcessResetAsync(ResetCommand command)
+    {
+        try
+        {
+            command.CancellationToken.ThrowIfCancellationRequested();
+            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, command.CancellationToken);
+            await _behavior.ResetAsync(linked.Token).ConfigureAwait(false);
+            _faults.Reset();
+            long generation = Interlocked.Increment(ref _generation);
+            DeviceSnapshot reset = new DeviceSnapshot(DeviceId, _initialState, _initialVariables, Snapshot.Revision + 1);
+            Volatile.Write(ref _snapshot, reset);
+            _trace.Record("DeviceReset", DeviceId, revision: reset.Revision);
+            _ = generation;
+            command.Completion.TrySetResult();
+        }
+        catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
+        {
+            command.Completion.TrySetCanceled(command.CancellationToken);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            command.Completion.TrySetCanceled(_lifetime.Token);
+        }
+        catch (Exception exception) { command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_RESET_FAILED", "Device behavior reset failed.", innerException: exception)); }
+    }
+
+    private async ValueTask CommitPlanAsync(DeviceActionPlan plan, string? correlationId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (plan is null)
+        {
+            throw new SimulationEngineException("BEHAVIOR_PLAN_INVALID", "Device behavior returned no action plan.");
+        }
+
+        string? matchedRuleId = null;
+        foreach (Diagnostic diagnostic in plan.Diagnostics.IsDefault ? [] : plan.Diagnostics)
+        {
+            _trace.Record("BehaviorDiagnostic", DeviceId, correlationId, diagnostic: diagnostic with
+            {
+                SessionId = _sessionId,
+                DeviceId = this.DeviceId,
+                CorrelationId = correlationId ?? diagnostic.CorrelationId
+            });
+            const string rulePrefix = "Behavior rule matched: ";
+            if (diagnostic.Code == "BEHAVIOR_RULE_MATCHED" && diagnostic.Message.StartsWith(rulePrefix, StringComparison.Ordinal))
+            {
+                matchedRuleId = diagnostic.Message[rulePrefix.Length..];
+            }
+        }
+
+        DeviceSnapshot previous = Snapshot;
+        ImmutableDictionary<string, JsonElement>.Builder variables = previous.Variables.ToBuilder();
+        if (plan.VariableUpdates is not null)
+        {
+            foreach (KeyValuePair<string, JsonElement> pair in plan.VariableUpdates)
+            {
+                variables[pair.Key] = pair.Value.Clone();
+            }
+        }
+
+        DeviceSnapshot next = new DeviceSnapshot(DeviceId, plan.TransitionTo ?? previous.State, variables.ToImmutable(), previous.Revision + 1);
+        Volatile.Write(ref _snapshot, next);
+        _trace.Record("StateCommitted", DeviceId, correlationId, revision: next.Revision);
+
+        if (!plan.Outgoing.IsDefault)
+        {
+            IReadOnlyList<TransportEnvelope> effectiveOutgoing = _faults.Apply(matchedRuleId, plan.Outgoing,
+                (capability, correlation, length) =>
+                {
+                    if (_transport.Capabilities.Supports(capability))
+                    {
+                        return true;
+                    }
+
+                    Report("FAULT_CAPABILITY_UNSUPPORTED", $"Transport does not support the requested '{capability}' fault capability.", correlation);
+                    return false;
+                },
+                (kind, correlation, length) => _trace.Record(kind, DeviceId, correlation, length), correlationId);
+            foreach (TransportEnvelope envelope in effectiveOutgoing)
+            {
+                try
+                {
+                    TransportEnvelope outgoing = envelope;
+                    ImmutableDictionary<string, string> metadata = envelope.Metadata;
+                    if (metadata.TryGetValue("simukit.applyFraming", out string? applyFraming))
+                    {
+                        metadata = metadata.Remove("simukit.applyFraming");
+                        if (StringComparer.OrdinalIgnoreCase.Equals(applyFraming, "true") && _framing is not null)
+                        {
+                            await _framingGate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+                            ImmutableArray<byte> framed;
+                            try
+                            {
+                                framed = _framing.Frame(envelope.Payload.ToArray(), _framingContext);
+                            }
+                            finally { _framingGate.Release(); }
+
+                            outgoing = new TransportEnvelope(Endpoint.Address, framed.AsSpan(), envelope.ConnectionId,
+                                envelope.CorrelationId ?? correlationId, envelope.Timestamp, metadata);
+                        }
+                    }
+
+                    if (StringComparer.Ordinal.Equals(outgoing.EndpointId, "simukit.behavior"))
+                    {
+                        outgoing = new TransportEnvelope(Endpoint.Address, outgoing.Payload.AsSpan(), outgoing.ConnectionId,
+                            outgoing.CorrelationId ?? correlationId, outgoing.Timestamp, metadata);
+                    }
+
+                    TimeSpan delay = metadata.TryGetValue("simukit.send.delayMs", out string? delayText)
+                        && int.TryParse(delayText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int delayMs)
+                        && delayMs >= 0
+                            ? TimeSpan.FromMilliseconds(delayMs)
+                            : TimeSpan.Zero;
+                    metadata = metadata.Remove("simukit.send.delayMs");
+                    if (metadata != outgoing.Metadata)
+                    {
+                        outgoing = new TransportEnvelope(outgoing.EndpointId, outgoing.Payload.AsSpan(), outgoing.ConnectionId, outgoing.CorrelationId, outgoing.Timestamp, metadata);
+                    }
+
+                    await _outbox.EnqueueAsync(outgoing, delay, Generation, _lifetime.Token).ConfigureAwait(false);
+                }
+                catch (SimulationEngineException exception) when (exception.Code == "QUEUE_LIMIT")
+                {
+                    Report("QUEUE_LIMIT", "Behavior response was rejected because the bounded outbox is full.", envelope.CorrelationId);
+                }
+                catch (Exception)
+                {
+                    Report("RESPONSE_ENCODE_FAILED", "Behavior response could not be prepared for outbound delivery.", envelope.CorrelationId);
+                }
+            }
+        }
+    }
+
+    private async ValueTask WriteCommandAsync(ActorCommand command, CancellationToken cancellationToken)
+    {
+        if (_lifetime.IsCancellationRequested)
+        {
+            throw new SimulationEngineException("DEVICE_STOPPED", "Device is stopping.");
+        }
+
+        try
+        {
+            await _mailbox.Writer.WriteAsync(command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ChannelClosedException) { throw new SimulationEngineException("DEVICE_STOPPED", "Device is stopping."); }
+    }
+
+    private void Report(string code, string message, string? correlationId = null)
+    {
+        _trace.Record("Diagnostic", DeviceId, correlationId, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, message, SessionId: _sessionId, DeviceId: DeviceId, CorrelationId: correlationId));
+    }
+
+    private void ReportFatal(string code, string message)
+    {
+        Diagnostic diagnostic = new Diagnostic(code, DiagnosticSeverity.Error, message, SessionId: _sessionId, DeviceId: DeviceId);
+        _trace.Record("Diagnostic", DeviceId, diagnostic: diagnostic);
+        _fatalHandler?.Invoke(diagnostic);
+    }
+
+    private static (string State, ImmutableDictionary<string, JsonElement> Variables) ReadInitialState(JsonElement profile)
+    {
+        if (profile.ValueKind != JsonValueKind.Object || !profile.TryGetProperty("behavior", out JsonElement behavior) || behavior.ValueKind != JsonValueKind.Object)
+        {
+            return ("ready", ImmutableDictionary<string, JsonElement>.Empty.WithComparers(StringComparer.Ordinal));
+        }
+
+        string state = behavior.TryGetProperty("initialState", out JsonElement initial) && initial.ValueKind == JsonValueKind.String
+            ? initial.GetString()!
+            : "ready";
+        ImmutableDictionary<string, JsonElement>.Builder variables = ImmutableDictionary.CreateBuilder<string, JsonElement>(StringComparer.Ordinal);
+        if (behavior.TryGetProperty("variables", out JsonElement values) && values.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty property in values.EnumerateObject())
+            {
+                variables.Add(property.Name, property.Value.Clone());
+            }
+        }
+
+        return (state, variables.ToImmutable());
+    }
+
+    private static JsonElement EmptyObject()
+    {
+        using JsonDocument document = JsonDocument.Parse("{}");
+        return document.RootElement.Clone();
+    }
+
+    private static void RemovePrefix(List<byte> buffer, int count)
+    {
+        buffer.RemoveRange(0, Math.Min(count, buffer.Count));
+    }
+
+    private static async ValueTask ObserveWorkerAsync(Task? task)
+    {
+        if (task is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private async ValueTask DisposeCreatedAsync(IDeviceBehaviorAdapter? behavior, ITransportAdapter? transport)
+    {
+        await DisposeCreatedAsync(behavior, transport, _trace, DeviceId).ConfigureAwait(false);
+    }
+
+    private static async ValueTask DisposeCreatedAsync(IDeviceBehaviorAdapter? behavior, ITransportAdapter? transport, EngineTraceBuffer trace, string deviceId)
+    {
+        Exception? failure = null;
+        if (behavior is not null)
+        {
+            try
+            {
+                await behavior.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception) { failure = exception; trace.Record("BehaviorDisposeFailed", deviceId); }
+        }
+
+        if (transport is not null)
+        {
+            try
+            {
+                await transport.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception) { failure ??= exception; trace.Record("TransportDisposeFailed", deviceId); }
+        }
+
+        if (failure is not null)
+        {
+            throw new SimulationEngineException("ENGINE_CLEANUP_FAILED", "One or more adapter instances failed to dispose.", innerException: failure);
+        }
+    }
+
+    private sealed class BufferedStreamState
+    {
+        public List<byte> Bytes { get; } = [];
+        public TransportEnvelope? LastEnvelope
+        {
+            get; set;
+        }
+        public DateTimeOffset LastReceivedAt
+        {
+            get; set;
+        }
+    }
+
+    private abstract class ActorCommand
+    {
+        public abstract void Fail(Exception exception);
+    }
+
+    private sealed class MessageCommand(ProtocolMessage message) : ActorCommand
+    {
+        public ProtocolMessage Message { get; } = message;
+        public override void Fail(Exception exception)
+        {
+            _ = exception;
+        }
+    }
+
+    private sealed class EventCommand(DeviceEvent deviceEvent, CancellationToken cancellationToken) : ActorCommand
+    {
+        public DeviceEvent Event { get; } = deviceEvent;
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override void Fail(Exception exception)
+        {
+            if (exception is OperationCanceledException)
+            {
+                Completion.TrySetCanceled();
+            }
+            else
+            {
+                Completion.TrySetException(exception);
+            }
+        }
+    }
+
+    private sealed class ResetCommand(CancellationToken cancellationToken) : ActorCommand
+    {
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override void Fail(Exception exception)
+        {
+            if (exception is OperationCanceledException)
+            {
+                Completion.TrySetCanceled();
+            }
+            else
+            {
+                Completion.TrySetException(exception);
+            }
+        }
+    }
+}

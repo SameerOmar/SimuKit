@@ -1,0 +1,18 @@
+# SimuKit repository instructions
+
+Implement only the requested phase; read codex/README.md and relevant docs first. Maintain the architecture, do not invent requirements silently. If a contract must change, document the reason and update affected schemas, examples and tests together. Prefer small vertical slices and straightforward code over speculative abstractions.
+
+## Mandatory rules
+- C# on .NET 10; WPF targets net10.0-windows only. No WPF or concrete plugin references in engine, contracts or framework-independent testing library. No database required to run the engine.
+- Public contracts depend only on BCL or explicitly approved stable abstractions. Built-in and third-party plugins use identical contracts. Identifiers are extensible strings; no protocol-specific switch in core. Composition roots alone reference concrete plugins.
+- JSON is the canonical profile format. Profiles are immutable after validation; each session creates isolated mutable runtime state. Validate structural and semantic configuration before allocating resources.
+- Static registration and manifest-based trusted dynamic loading. Do not execute arbitrary code from profiles. AssemblyLoadContext is not a security boundary. No silent driver installation, privilege escalation, network exposure or in-memory fallback for OS-level serial tests.
+- Async operations honor cancellation; deterministic IAsyncDisposable cleanup; transactional startup with rollback; bounded queues, packet sizes, body sizes, histories and event recursion. Never hold locks during external I/O. Copy buffers crossing async ownership boundaries or explicitly transfer ownership.
+- Per-device state transitions are serialized; never block that actor waiting for a later event it must process. Delayed sends use a scheduler and retain correlation. Define response/state ordering and test it. Use TimeProvider and seeded randomness for engine-controlled timing.
+- Default to loopback, redact secrets, disable callbacks except allowlisted targets, restrict file references to workspace. Never log payment credentials or real card data. Treat external plugins as trusted executable code only with explicit opt-in.
+- Write tests alongside implementation; use real Kestrel and OS-level serial tests where supported. Missing driver tests must be marked skipped with reasons and never silently simulated. Test parallel sessions, malformed inputs, cancellation, startup rollback and cleanup.
+- Use central package management, nullable, analyzers, XML docs on public APIs, deterministic builds, and meaningful typed diagnostics. Pin compatible dependencies; verify current upstream docs and licenses before adopting. Avoid placeholder production methods, fake success, and unnecessary packages.
+- Build/test before concluding each phase. Report actual commands, results, skips, blockers and remaining work. Do not claim success for unexecuted commands. Update docs/implementation-status.md. Do not proceed to next phase automatically.
+
+## Standard validation
+Run `dotnet restore`, `dotnet build -c Release --no-restore`, `dotnet test -c Release --no-build` for applicable projects/solution filters. On non-Windows, use cross-platform solution filter and report WPF not executed. Validate schema fixtures and enforce architecture dependency tests. Phase-specific checks are in codex/PHASES.md.

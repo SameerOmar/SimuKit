@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SimuKit device",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "transport": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "virtualPort": {
+          "type": "object",
+          "properties": {
+            "plugin": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]*$"
+            },
+            "settings": {
+              "type": "object",
+              "properties": {
+                "clientPort": { "type": "string", "minLength": 1 },
+                "simulatorPort": { "type": "string", "minLength": 1 },
+                "deleteOnDispose": { "type": "boolean" }
+              },
+              "required": ["clientPort", "simulatorPort", "deleteOnDispose"],
+              "additionalProperties": false
+            },
+            "requiredCapabilities": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            },
+            "providerSettings": {
+              "type": "object",
+              "description": "Optional provider-specific settings keyed by virtual-port extension ID.",
+              "additionalProperties": { "type": "object" }
+            }
+          },
+          "required": [
+            "plugin"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "protocol": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "settings": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "framing": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "settings": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "behavior": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "initialState": {
+          "type": "string",
+          "minLength": 1
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "variables": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "match": {
+            "type": "object"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": { "enum": ["increment", "setVariable", "setState", "send", "callback"] },
+                "variable": { "type": "string", "minLength": 1 },
+                "target": { "type": "string", "minLength": 1 },
+                "method": { "enum": ["POST", "PUT", "PATCH"] },
+                "contentType": { "type": "string", "minLength": 1 },
+                "body": {},
+                "value": {},
+                "encoding": { "enum": ["hex", "ascii", "utf8", "base64"] },
+                "applyFraming": { "type": "boolean" },
+                "delayMs": { "type": "integer", "minimum": 0 }
+              },
+              "required": ["type"],
+              "additionalProperties": true
+            }
+          },
+          "response": {
+            "type": "object"
+          },
+          "transitionTo": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "match"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requiredState": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": { "enum": ["increment", "setVariable", "setState", "send"] },
+                "variable": { "type": "string", "minLength": 1 },
+                "value": {},
+                "encoding": { "enum": ["hex", "ascii", "utf8", "base64"] },
+                "applyFraming": { "type": "boolean" },
+                "delayMs": { "type": "integer", "minimum": 0 }
+              },
+              "required": ["type"],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "id",
+          "actions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "trigger": {
+            "type": "object",
+            "properties": {
+              "ruleId": { "type": "string", "minLength": 1 },
+              "occurrence": { "type": "integer", "minimum": 1 },
+              "probability": { "type": "number", "minimum": 0, "maximum": 1 }
+            },
+            "required": ["ruleId"],
+            "additionalProperties": false
+          },
+          "action": {
+            "type": "object",
+            "properties": {
+              "plugin": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "settings": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "plugin"
+            ],
+            "additionalProperties": false
+          },
+          "stage": {
+            "type": "string",
+            "enum": ["outbound", "send"]
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "defaultResponse": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "transport",
+    "protocol",
+    "behavior"
+  ],
+  "additionalProperties": false
+}

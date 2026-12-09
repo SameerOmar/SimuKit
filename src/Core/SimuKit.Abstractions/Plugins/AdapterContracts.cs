@@ -1,0 +1,327 @@
+// -----------------------------------------------------------------------
+//  <copyright file="AdapterContracts.cs" company="Excerya">
+//      Author: Sameer Omar
+//      Copyright (c) Excerya. All rights reserved.
+//  </copyright>
+// -----------------------------------------------------------------------
+
+using System.Buffers;
+using System.Collections.Immutable;
+using System.Text.Json;
+using SimuKit.Abstractions.Diagnostics;
+using SimuKit.Abstractions.Models;
+
+namespace SimuKit.Abstractions.Plugins;
+
+/// <summary>Receives immutable context for transport startup.</summary>
+public sealed record TransportStartContext(string DeviceId, CancellationToken CancellationToken);
+
+/// <summary>Receives settings for a framing operation.</summary>
+public sealed record FramingContext
+{
+    /// <summary>Creates the original framing context without transport timing metadata.</summary>
+    public FramingContext(string DeviceId, JsonElement Settings) : this(DeviceId, Settings, null, 0, null, false) { }
+
+    /// <summary>Creates a framing context with source timestamp and current input chunk size.</summary>
+    public FramingContext(string DeviceId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount)
+        : this(DeviceId, Settings, ReceiveTimestamp, CurrentInputByteCount, null, false) { }
+
+    /// <summary>Creates a framing context with source timing and engine clock data.</summary>
+    public FramingContext(string DeviceId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount, TimeProvider? TimeProvider)
+        : this(DeviceId, Settings, ReceiveTimestamp, CurrentInputByteCount, TimeProvider, false) { }
+
+    /// <summary>Creates a framing context with source timing, engine clock, and idle-flush state.</summary>
+    public FramingContext(string DeviceId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount, TimeProvider? TimeProvider, bool IsIdleFlush)
+    {
+        this.DeviceId = DeviceId;
+        this.Settings = Settings;
+        this.ReceiveTimestamp = ReceiveTimestamp;
+        this.CurrentInputByteCount = CurrentInputByteCount;
+        this.TimeProvider = TimeProvider;
+        this.IsIdleFlush = IsIdleFlush;
+    }
+
+    /// <summary>Device whose framing adapter is running.</summary>
+    public string DeviceId
+    {
+        get; init;
+    }
+    /// <summary>Immutable adapter settings.</summary>
+    public JsonElement Settings
+    {
+        get; init;
+    }
+    /// <summary>Optional timestamp attached to the received transport chunk.</summary>
+    public DateTimeOffset? ReceiveTimestamp
+    {
+        get; init;
+    }
+    /// <summary>Number of newly received bytes at the end of the current accumulated buffer.</summary>
+    public int CurrentInputByteCount
+    {
+        get; init;
+    }
+    /// <summary>Engine clock used when the transport does not supply a timestamp.</summary>
+    public TimeProvider? TimeProvider
+    {
+        get; init;
+    }
+    /// <summary>True when the engine calls the adapter after its declared idle-frame timeout.</summary>
+    public bool IsIdleFlush
+    {
+        get; init;
+    }
+
+    /// <summary>Deconstructs the original device/settings contract.</summary>
+    public void Deconstruct(out string DeviceId, out JsonElement Settings)
+    {
+        DeviceId = this.DeviceId;
+        Settings = this.Settings;
+    }
+}
+
+/// <summary>Receives settings for protocol encoding or decoding.</summary>
+public sealed record ProtocolContext(string DeviceId, JsonElement Settings);
+
+/// <summary>Receives device identity and behavior settings during initialization.</summary>
+public sealed record DeviceContext(string DeviceId, JsonElement Settings, TimeProvider TimeProvider);
+
+/// <summary>Result status for incremental frame decoding.</summary>
+public enum FrameDecodeStatus
+{
+    /// <summary>More bytes are required.</summary>
+    Incomplete,
+    /// <summary>A complete frame was decoded.</summary>
+    Complete,
+    /// <summary>The input was invalid and the caller must advance to make progress.</summary>
+    Invalid
+}
+
+/// <summary>Result of an incremental framing operation.</summary>
+public sealed record FrameDecodeResult(FrameDecodeStatus Status, int Consumed, int Examined, ImmutableArray<byte> Frame);
+
+/// <summary>Outcome of protocol decoding.</summary>
+public enum ProtocolDecodeStatus
+{
+    /// <summary>Message was decoded.</summary>
+    Valid,
+    /// <summary>Input did not represent a valid message.</summary>
+    Invalid
+}
+
+/// <summary>Normalized protocol message.</summary>
+public sealed record ProtocolMessage(
+    string ProtocolId,
+    string Command,
+    ImmutableArray<byte> RawFrame,
+    JsonElement Payload,
+    ImmutableDictionary<string, string> Metadata,
+    string? CorrelationId = null);
+
+/// <summary>Result of protocol decoding.</summary>
+public sealed record ProtocolDecodeResult(ProtocolDecodeStatus Status, ProtocolMessage? Message, string? ErrorCode = null);
+
+/// <summary>Transport adapter lifecycle and message exchange.</summary>
+public interface ITransportAdapter : IAsyncDisposable
+{
+    /// <summary>Capabilities available from this transport instance.</summary>
+    TransportCapabilities Capabilities
+    {
+        get;
+    }
+
+    /// <summary>Starts the endpoint and returns its published address.</summary>
+    ValueTask<SimulationEndpoint> StartAsync(TransportStartContext context, CancellationToken cancellationToken);
+
+    /// <summary>Receives transport-owned envelopes until cancellation or completion.</summary>
+    IAsyncEnumerable<TransportEnvelope> ReceiveAsync(CancellationToken cancellationToken);
+
+    /// <summary>Sends an envelope using this transport.</summary>
+    ValueTask SendAsync(TransportEnvelope envelope, CancellationToken cancellationToken);
+
+    /// <summary>Stops accepting or producing messages.</summary>
+    ValueTask StopAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Creates transport adapters.</summary>
+public interface ITransportAdapterFactory : IExtensionFactory<ITransportAdapter>
+{
+}
+
+/// <summary>Frames and unframes transport bytes.</summary>
+public interface IFramingAdapter
+{
+    /// <summary>Returns a timeout after which the engine should retry buffered input with an idle-flush context; null disables idle callbacks.</summary>
+    TimeSpan? GetIdleFrameTimeout(FramingContext context)
+    {
+        return null;
+    }
+
+    /// <summary>Attempts to read one frame from a sequence.</summary>
+    FrameDecodeResult TryReadFrame(ReadOnlySequence<byte> buffer, FramingContext context);
+
+    /// <summary>Frames a payload into an immutable owned byte sequence.</summary>
+    ImmutableArray<byte> Frame(ReadOnlyMemory<byte> payload, FramingContext context);
+}
+
+/// <summary>Creates framing adapters.</summary>
+public interface IFramingAdapterFactory : IExtensionFactory<IFramingAdapter>
+{
+}
+
+/// <summary>Decodes and encodes normalized protocol messages.</summary>
+public interface IProtocolAdapter
+{
+    /// <summary>Decodes a complete transport envelope.</summary>
+    ProtocolDecodeResult Decode(TransportEnvelope completeFrame, ProtocolContext context);
+
+    /// <summary>Encodes a normalized message as an owned transport envelope.</summary>
+    TransportEnvelope Encode(ProtocolMessage message, ProtocolContext context);
+}
+
+/// <summary>Creates protocol adapters.</summary>
+public interface IProtocolAdapterFactory : IExtensionFactory<IProtocolAdapter>
+{
+}
+
+/// <summary>Declarative changes and outbound work proposed by a behavior adapter.</summary>
+public sealed record DeviceActionPlan(
+    string? TransitionTo = null,
+    ImmutableDictionary<string, JsonElement>? VariableUpdates = null,
+    ImmutableArray<TransportEnvelope> Outgoing = default,
+    ImmutableArray<Diagnostic> Diagnostics = default);
+
+/// <summary>Processes messages and external events for one device instance.</summary>
+public interface IDeviceBehaviorAdapter : IAsyncDisposable
+{
+    /// <summary>Initializes behavior state for a device instance.</summary>
+    ValueTask InitializeAsync(DeviceContext context, CancellationToken cancellationToken);
+
+    /// <summary>Plans state changes and responses for an incoming message.</summary>
+    ValueTask<DeviceActionPlan> HandleMessageAsync(ProtocolMessage message, DeviceSnapshot snapshot, CancellationToken cancellationToken);
+
+    /// <summary>Plans state changes and responses for a named event.</summary>
+    ValueTask<DeviceActionPlan> HandleEventAsync(DeviceEvent deviceEvent, DeviceSnapshot snapshot, CancellationToken cancellationToken);
+
+    /// <summary>Resets behavior state.</summary>
+    ValueTask ResetAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Optional pure preflight validation for a behavior-owned device profile.</summary>
+/// <remarks>Implementations must not allocate runtime resources or mutate runtime state while validating.</remarks>
+public interface IDeviceProfileValidator
+{
+    /// <summary>Validates profile semantics before the engine starts any transport resources.</summary>
+    IReadOnlyList<Diagnostic> ValidateProfile(JsonElement profile);
+}
+
+/// <summary>Creates per-device behavior adapters.</summary>
+public interface IDeviceBehaviorAdapterFactory : IExtensionFactory<IDeviceBehaviorAdapter>
+{
+}
+
+/// <summary>Named event with typed JSON parameters.</summary>
+public sealed class DeviceEvent
+{
+    /// <summary>Creates an event and clones its parameter values.</summary>
+    public DeviceEvent(string name, ImmutableDictionary<string, JsonElement>? parameters = null, DateTimeOffset? timestamp = null, string? source = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name;
+        Parameters = (parameters ?? ImmutableDictionary<string, JsonElement>.Empty)
+            .ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
+        Timestamp = timestamp;
+        Source = source;
+    }
+
+    /// <summary>Extensible event name.</summary>
+    public string Name
+    {
+        get;
+    }
+
+    /// <summary>Cloned immutable parameter values.</summary>
+    public ImmutableDictionary<string, JsonElement> Parameters
+    {
+        get;
+    }
+
+    /// <summary>Optional event timestamp.</summary>
+    public DateTimeOffset? Timestamp
+    {
+        get;
+    }
+
+    /// <summary>Optional event source.</summary>
+    public string? Source
+    {
+        get;
+    }
+}
+
+/// <summary>Availability result from a virtual port provider.</summary>
+public sealed record ProviderAvailability(bool IsAvailable, string? Reason = null);
+
+/// <summary>Configuration for acquiring a virtual serial port pair.</summary>
+public sealed record VirtualSerialPortOptions(string ClientPort, string SimulatorPort, bool DeleteOnDispose);
+
+/// <summary>Provider for OS-visible virtual serial endpoints.</summary>
+public interface IVirtualSerialPortProvider
+{
+    /// <summary>Provider identifier.</summary>
+    string Id
+    {
+        get;
+    }
+
+    /// <summary>Provider capabilities.</summary>
+    VirtualPortCapabilities Capabilities
+    {
+        get;
+    }
+
+    /// <summary>Checks whether the provider can acquire a lease.</summary>
+    ValueTask<ProviderAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken);
+
+    /// <summary>Acquires a provider-owned lease.</summary>
+    ValueTask<IVirtualSerialPortLease> AcquireAsync(VirtualSerialPortOptions options, CancellationToken cancellationToken);
+}
+
+/// <summary>Owned or externally managed OS-visible virtual serial endpoints.</summary>
+public interface IVirtualSerialPortLease : IAsyncDisposable
+{
+    /// <summary>Stable lease identifier.</summary>
+    string Id
+    {
+        get;
+    }
+
+    /// <summary>Provider that created the lease.</summary>
+    string ProviderId
+    {
+        get;
+    }
+
+    /// <summary>Client-facing serial endpoint.</summary>
+    string ClientPort
+    {
+        get;
+    }
+
+    /// <summary>Simulator-facing serial endpoint.</summary>
+    string SimulatorPort
+    {
+        get;
+    }
+
+    /// <summary>Whether disposal owns cleanup of the endpoints.</summary>
+    bool IsOwned
+    {
+        get;
+    }
+}
+
+/// <summary>Creates virtual serial providers.</summary>
+public interface IVirtualSerialPortProviderFactory : IExtensionFactory<IVirtualSerialPortProvider>
+{
+}

@@ -1,0 +1,717 @@
+# Implementation status
+
+## P00 — Foundation
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404. This repository did not contain Git metadata, so there is no commit identifier to report.
+
+### Delivered
+
+- P00 solution and project shells: portable `SimuKit.Engine`, Windows-only `SimuKit.Studio`, and `SimuKit.ArchitectureTests`.
+- SDK pin (`global.json`), shared nullable/analyzer/documentation/deterministic build settings, central package versions, and `.editorconfig`.
+- Full solution plus `SimuKit.Headless.slnf`, excluding the WPF Studio project.
+- GitHub Actions workflow for Ubuntu/macOS headless validation and full Windows solution validation.
+- Architecture tests asserting the engine's portable target and lack of project/plugin references, Studio's WPF isolation, and Studio exclusion from the headless filter.
+- `LICENSE` records the proposed MIT choice only; it is not a grant of license pending maintainer/legal review.
+
+### Architectural decisions
+
+- At the P00 gate, the engine was a portable `net10.0` shell with no contracts, runtime behavior, WPF, package dependencies or concrete plugins. P01 has since connected it to the canonical contracts assembly.
+- Studio is isolated in its own `net10.0-windows` WPF project. The headless filter contains only the engine and architecture tests.
+- Test dependencies are limited to centrally versioned xUnit and the .NET test SDK. No runtime package dependencies were added.
+- CI runs ordinary build/test jobs on unprivileged hosted runners. Hardware/provider tests do not exist in P00 and no privileged runners are configured.
+
+### Validation evidence
+
+All commands below were run from the repository root using SDK 10.0.404 on Windows 10. The initial architecture test run exposed that the engine target is inherited from `Directory.Build.props`; the test was corrected to assert that shared setting. The final runs succeeded.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; Engine, Studio and ArchitectureTests restored. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes Windows-targeted WPF project build. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 3 passed, 0 failed, 0 skipped. |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 3 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- GitHub Actions workflow syntax and hosted runner results have not been exercised by a remote CI run. The workflow pins setup-dotnet and actions to major tags (`@v4`); dependency/action update policy remains future maintenance work.
+- The Studio project is only a WPF build shell; no UI is implemented in P00.
+- At the P00 gate, product contracts, plugins, configuration loading, profile/schema validation, engine behavior and runtime integration were not implemented; P01 has since delivered the contract assembly, while the remaining items belong to later phases.
+- The proposed MIT license, project/package naming, trademark clearance, and license inventory remain unresolved as documented in `docs/10-security-release.md`.
+- Serial/virtual-port drivers, operating-system endpoint behavior, and hardware tests were not applicable and were not simulated.
+- At the P00 gate, dependency checks covered only initial project shells; P01 expanded them to cover Abstractions, Engine and the external consumer.
+
+### P00 acceptance
+
+- [x] .NET 10 SDK pinned and project defaults centralized.
+- [x] Full and cross-platform headless solutions established.
+- [x] CI matrix configuration added.
+- [x] WPF kept in the Windows Studio project and excluded from headless projects.
+- [x] Architecture tests pass.
+- [x] Implementation decisions and actual command results recorded.
+- [ ] Remote CI execution and legal/name review remain outstanding; neither is claimed as completed.
+
+P00 gate completed. P01 proceeded only after a separate request.
+
+## P01 — Domain and public contracts
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P00 gate review
+
+- P00's full and headless builds passed with zero warnings/errors, and all three P00 architecture tests passed on the prior phase run.
+- SDK pin, central package versions, nullable/analyzer settings, full/headless solutions and Windows-only WPF separation remain present.
+- The outstanding remote CI run, license/name clearance and absent hardware validation were P00 limitations, not prerequisites to P01. No P00 production runtime behavior existed to preserve.
+
+### Delivered
+
+- `src/Core/SimuKit.Abstractions`: canonical BCL-only `net10.0` assembly for immutable shared model snapshots, typed diagnostics, plugin/extension metadata, registry/factory/resolver contracts, transport/framing/protocol/behavior adapters, and virtual serial provider/lease contracts.
+- Engine now references only the canonical Abstractions project; Abstractions has no project or package references.
+- `tests/ContractConsumer`: separately compiled protocol extension registers and implements contracts while referencing only Abstractions.
+- `tests/Unit/SimuKit.Abstractions.Tests`: ownership and model behavior tests. Architecture tests now enforce the contracts and consumer dependency boundaries.
+- `docs/public-api/P01.md`: public API surface and compatibility baseline. Package remains prerelease 0.1.0-alpha.
+- `codex/README.md` now reflects that the contracts are buildable while runtime implementation remains pending.
+- Headless and full solutions include the new assembly and applicable tests.
+
+### Architectural decisions
+
+- Used the single canonical `SimuKit.Abstractions` assembly prescribed by `docs/02-architecture.md`; did not introduce a second Domain or SDK copy. The engine depends on that assembly, while the compile-only external consumer proves independent implementations use the same identities.
+- IDs and capability names remain extensible strings; capability sets use ordinal names, and the core contracts add no transport/protocol-specific branching.
+- `PluginSelection` and `DeviceSnapshot` clone JSON values; `TransportEnvelope` copies payload bytes. Runtime contracts use immutable collection types for shared snapshots.
+- No architecture change requiring an ADR was made. API details refine the signature sketches from `docs/04-plugin-sdk.md` and are listed in the P01 public API baseline.
+
+### Validation evidence
+
+Commands ran from repository root on Windows with SDK 10.0.404. The first compile attempt found a missing diagnostics namespace import and nullable project-reference assertions; both were corrected before the recorded successful runs.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; new contracts, engine, unit tests, and consumer restored. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes WPF shell build. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 9 passed, 0 failed, 0 skipped (5 architecture, 4 contract model tests). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors. Builds the independent consumer. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 9 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- The external consumer is compiled against the project reference to prove interface compatibility; a packed NuGet consumer and separate-process plugin load are later-phase/release checks and were not performed.
+- The API baseline is a reviewed inventory document plus compile-time consumer, not yet analyzer-enforced or generated from binary API compatibility tooling.
+- At the P01 gate, registry implementation, manifest loading, configuration validation, runtime adapters, session API, and provider implementation remained for later phases; P02 has since implemented the plugin registry/loader only.
+- No hardware/serial tests apply to this contracts-only phase. No tests were skipped.
+- Remote CI, license/name clearance and the P00 release limitations remain open.
+
+### P01 acceptance
+
+- [x] Immutable shared models and typed diagnostics added.
+- [x] Plugin and extension descriptors, extensible capabilities, factory and adapter contracts added.
+- [x] Async virtual serial lease/provider contracts added.
+- [x] Public API baseline documented.
+- [x] External contract consumer compiles against Abstractions only.
+- [x] No concrete plugin or WPF dependency in Abstractions, Engine, or consumer.
+- [x] Full/headless build and test commands pass; results recorded.
+
+P01 is complete. Stop here; do not begin P02 until separately requested.
+
+## P02 — Plugin host
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P01 gate review
+
+- P01's prior full/headless build and test evidence was present: the external contract consumer compiled, the API baseline was documented, and architecture tests enforced that Engine references only Abstractions.
+- P02 preserved `SimuKit.Abstractions` public contracts. `SimuKit.PluginHost` references only Abstractions and the BCL; no concrete runtime/plugin dependency was added to Engine.
+
+### Delivered
+
+- Added `src/Core/SimuKit.PluginHost` with a frozen `PluginCatalog`, explicit static plugin registration, per-call extension factory creation, descriptor discovery, and typed `PluginHostException` diagnostics.
+- Added transactional staging: a plugin's extension entries are committed only after its `Register` callback succeeds; duplicate plugin IDs and duplicate `(contract type, extension ID)` keys are rejected.
+- Added opt-in manifest discovery at an explicitly trusted directory and its immediate children. Dynamic loading defaults off and requires both an allowlisted plugin ID and an exact allowlisted directory.
+- Added contract range and platform checks before entry assembly loading, manifest/runtime descriptor matching, bounded/duplicate-key manifest parsing, relative entry path containment, and reparse-point checks.
+- Added collectible `AssemblyLoadContext` and `AssemblyDependencyResolver` handling. The canonical `SimuKit.Abstractions` assembly is always shared from the default context. Private managed/native dependencies must resolve within the plugin directory; missing dependencies produce a typed diagnostic.
+- Added a separately compiled host fixture plugin with a private dependency and real dynamic-load integration tests. The test verifies shared interface identity and the Engine assembly hash remains unchanged after loading.
+- Added plugin host package README, [usage and trust documentation](/D:/MyProjects/SimuKit/docs/plugin-host.md), and [P02 public API baseline](/D:/MyProjects/SimuKit/docs/public-api/P02.md). Updated repository README and full/headless solution membership.
+
+### Architectural decisions
+
+- Implemented the plugin host as its own framework-independent project following the dependency graph in `docs/02-architecture.md`; it depends only on the canonical contracts and does not depend on Engine or concrete plugins.
+- Kept all P01 public interfaces unchanged. P02 introduces host-side implementations and options; no profile schema change was needed because the existing plugin manifest schema already describes the fields used by this loader.
+- Static plugins are executable because the composition root supplies the instance explicitly. Dynamic disk loading requires explicit host opt-in, ID allowlisting, and trusted directory allowlisting. `AssemblyLoadContext` is used for dependency identity/isolation and unload requests only; it is not a security boundary.
+- Registration staging guarantees registry atomicity, not rollback of arbitrary side effects performed by trusted plugin code. The catalog does not own instances returned by factories. Disposing the catalog requests collectible context unload; outstanding plugin type/instance references can delay unload.
+- Discovery is intentionally limited to `plugin.json` at the configured root and one directory level. Numeric `System.Version` ranges follow the already-published P01 contract and do not parse SemVer prerelease labels.
+- No architecture change required an ADR. These choices implement the existing documented registry/loading design.
+
+### Validation evidence
+
+Commands ran from repository root on Windows with SDK 10.0.404. Final full and headless runs completed successfully. One earlier Windows test attempt found that loaded plugin files could not be removed while the test retained plugin type references; test scope was revised to release references and collect the unloadable context before cleanup.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 10 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes the Windows-targeted Studio shell. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 22 passed, 0 failed, 0 skipped (6 architecture, 4 Abstractions, 12 PluginHost). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all headless projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 22 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- Plugin manifest parsing covers the loader's identity, version, entry assembly/type, and supported-platform fields. `externalDependencies` is not interpreted as a separate manifest-level package policy; compiled assembly dependencies are resolved from the entry assembly `.deps.json` and plugin directory.
+- The test fixture proves a separate assembly can register and resolve with stable contract identity and unchanged Engine binary. It is not a packed NuGet consumer, published host, or production plugin package test.
+- Dynamic plugins execute in-process with host permissions. The allowlist is an explicit trust decision, not a sandbox or code-signing verification. No signature verification, process isolation, hot reload, or adversarial plugin safety is claimed.
+- Collectible load contexts can remain alive while returned extension instances, delegates, or types are referenced. The host requests unload but cannot guarantee immediate collection.
+- Registry registration is transactional; arbitrary plugin initialization side effects cannot be rolled back. No concrete product plugin was implemented in P02.
+- CI was not run remotely. License/name clearance and hardware support remain open. No hardware tests applied or were skipped.
+
+### P02 acceptance
+
+- [x] Frozen registry and explicit static registration implemented.
+- [x] Per-resolution factory creation and extension descriptors implemented.
+- [x] Manifest discovery, dependency resolution, compatibility checks, trust allowlist, and staged registration implemented.
+- [x] Separate DLL integration test loads/registers against unchanged Engine binary.
+- [x] Duplicate, missing dependency, and shared contract identity tests pass.
+- [x] Full/headless builds and tests pass; actual results recorded.
+
+P02 is complete. P03 proceeded only after a separate request.
+
+## P03 — JSON configuration
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P02 gate review
+
+- P02's prior full/headless builds passed with zero warnings/errors; its 22 tests passed, including separate-DLL plugin registration, duplicate handling, dependency resolution, and contract identity.
+- The canonical contracts and public API remain unchanged. Configuration depends on Abstractions, not Engine, Studio, or concrete plugin implementations. P02's trusted plugin-loading policy remains independent; P03 manifest validation never loads an assembly.
+
+### Delivered
+
+- Added framework-independent `SimuKit.Configuration` with bounded asynchronous JSON reads; duplicate property detection; embedded Draft 2020-12 validation for workspace, device, and plugin manifest schemas; schema version and semantic checks; immutable JSON snapshots; and typed diagnostics.
+- Added workspace/device profile loading, explicit deep object overlays (arrays replace, `null` is a value), profile enabled overrides, state/reference and ID checks, optional resolver-based plugin availability/platform/capability checks, and host-supplied plugin settings schemas.
+- Added workspace/trusted-root path containment, traversal and reparse-point rejection, plus plugin manifest version and entry-assembly containment checks. Manifest validation treats entry assemblies as data and does not load or execute them.
+- Aligned plugin selector and manifest schema IDs with P02's canonical lowercase ID rule. Added [ADR-012](adr/ADR-012-configuration-validation-boundary.md), [the loader guide](configuration-loader.md), and updated the configuration architecture and repository README.
+- Added six configuration acceptance tests and extended architecture dependency checks. Added the new project and tests to full and headless solutions.
+
+### Architectural decisions
+
+- Configuration schema evaluation is isolated from the BCL-only contracts assembly. The schema validator uses embedded schemas and a local schema registry; it does not perform implicit network fetching.
+- A host may provide its frozen resolver and approved local plugin settings schemas. If no resolver is supplied, plugin availability and plugin-owned settings validation are deferred to composition/startup. Configuration loading never creates plugins.
+- Common plugin IDs are lowercase in schemas to match the existing P02 host validator. No public contract changed. Detailed rationale and consequences are in ADR-012.
+- The loader returns immutable typed selections and retains cloned JSON documents for later phases; it does not interpret later-phase runtime behavior or allocate runtime resources.
+
+### Validation evidence
+
+Commands ran from repository root on Windows with SDK 10.0.404. A first schema-validator compile/test iteration exposed an API location type mismatch and schema registry URI collision; both were corrected before the final runs. The final test runs include shipped profile fixture validation, syntax/duplicate/reference/traversal rejection, override immutability, plugin settings schema rejection, manifest metadata validation, and all previous phase tests.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 12 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes Windows-targeted Studio build. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 29 passed, 0 failed, 0 skipped (7 architecture, 4 Abstractions, 12 PluginHost, 6 Configuration). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all headless projects restored or were up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 29 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- Plugin settings schemas are accepted as trusted local JSON input from the host; there is no automatic schema discovery or remote resolution. Hosts must supply them when plugin-owned settings checks are required.
+- Without an `IExtensionResolver`, plugin existence/platform/capability checks are deferred. A host must complete those checks before startup.
+- Generic profile fields owned by later phases are preserved as JSON but their execution semantics are not implemented here. This phase does not start a session or allocate transports.
+- Manifest validation checks metadata and entry-path containment only. It does not duplicate P02 trust authorization, load plugins, or prove an assembly is a valid plugin; callers must use P02 host policy before loading.
+- Tests ran on Windows only. Headless project/test filtering passed on Windows; Linux/macOS runtime validation and remote GitHub Actions execution remain outstanding. No hardware tests applied and no tests were skipped.
+- License/name clearance and P00 release issues remain open.
+
+### P03 acceptance
+
+- [x] Versioned workspace, device profile, and plugin manifest loader implemented.
+- [x] Shipped workspace and device profile fixtures structurally and semantically validate.
+- [x] Malformed JSON, duplicate keys, missing profile references, and path traversal are rejected before startup/resource allocation.
+- [x] Plugin settings schema validation, immutable override merge, bounded diagnostics, and path containment are covered by implementation/tests.
+- [x] Full/headless builds and tests pass with actual results recorded.
+
+P03 is complete. P04 proceeded only after a separate request.
+
+## P04 — Simulation engine
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P03 gate review
+
+- P03's recorded full/headless gates passed with 29 tests each, including shipped workspace/device fixture validation, malformed JSON and duplicate-key rejection, invalid reference/traversal rejection, plugin settings schema checks, and immutable overrides.
+- Engine continues to reference only `SimuKit.Abstractions`; it does not reference WPF, Configuration, PluginHost, or a concrete plugin. The caller composes the configuration loader and plugin resolver with the Engine.
+- P01 public contracts and P03 schemas were preserved. No Abstractions contract change was needed for this runtime slice.
+
+### Delivered
+
+- Added a single-use `SimulationBuilder`, ready `SimulationSession`, session-scoped `SimulationDevice` handles, lifecycle values, typed engine exceptions, and `SimulationEngineOptions` with validated finite device, queue, frame, aggregate stream buffer, connection and trace bounds plus injected `TimeProvider`.
+- Added transactional session startup: validates duplicate IDs before allocating adapters; creates per-device transport/framing/protocol/behavior instances; starts all transports, initializes all behaviors, starts actor/outbox workers and receive loops, and only then returns a ready session. Startup failure/cancellation rolls back in reverse acquisition order.
+- Added bounded single-reader device mailboxes, per-device receive tasks, bounded per-connection stream frame accumulation/validation, protocol decoding, serialized behavior event/message calls, immutable snapshot commits, reset state generations, ordered bounded outboxes, delayed sends retaining correlation, and a bounded metadata-only trace/diagnostic buffer.
+- Added deterministic session/device stop and disposal. Cleanup cancels ingress, stops transports, observes workers, disposes behavior then transport adapters, and continues to other devices if cleanup reports failures.
+- Added six engine unit tests and thirteen fake-adapter integration tests covering resource bounds, readiness, actor serialization and command cancellation, reset generation, per-device and parallel-session state isolation, fragment framing, commit-before-send ordering, rollback, startup cancellation, bounded trace, unexpected transport completion, and reverse-order deterministic disposal.
+- Added [engine runtime guidance](engine-runtime.md), documented the P04 implementation boundary in [the engine architecture](03-engine.md), updated the README, and included new tests in full/headless solutions.
+
+### Architectural decisions
+
+- Kept orchestration in the existing portable Engine and left contracts, Configuration, and PluginHost independent. `SimulationBuilder` consumes the canonical `SimulationDefinition`, resolver, and optional cloned full device-profile documents for state/variables not represented in common contracts.
+- Mailbox actor owns behavior state changes; transport receive and outbound send I/O run on separate workers. State snapshots commit before responses enter the outbox. No engine lock is held during adapter calls.
+- Each device owns isolated adapter instances, queues, cancellation lifetime, reset generation, and immutable snapshot. Session history uses a bounded metadata-only ring to avoid retaining payloads or secret configuration values.
+- No architecture change required an ADR. P04 adds Engine APIs without changing public Abstractions contracts or schemas.
+
+### Validation evidence
+
+Commands ran from repository root on Windows with SDK 10.0.404. Final full and headless builds completed with zero warnings and errors. The headless filter excludes Studio; both test suites report the same framework-independent test set.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 14 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes Windows-targeted Studio build. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 48 passed, 0 failed, 0 skipped (7 architecture, 4 Abstractions, 12 PluginHost, 6 Configuration, 6 Engine unit, 13 Engine integration). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all headless projects restored or were up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 48 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- P04 does not implement the generic behavior interpreter, rules, variable type validation, profile event declarations, scheduled events/faults, response templates, or semantic validation of `DeviceActionPlan`; these remain later-phase work.
+- The caller must pass validated definitions and, when needed, cloned full profile documents to the engine builder. Engine does not directly depend on Configuration or supply a one-call workspace-to-session composition API.
+- Only fake adapters were exercised. No concrete transport, real Kestrel endpoint, serial provider, OS-level port, hardware, Linux/macOS runtime, or remote CI run was applicable or executed. No tests were skipped.
+- Reset suppresses queued delayed sends by generation. A send already in its transport call cannot be withdrawn. Adapter implementations are trusted in-process code and must honor cancellation; a permanently blocked adapter may delay shutdown.
+- An unexpected receive-loop close or exception faults the session; automatic retry, partial device restart, and configurable per-device versus session fault policy are not implemented.
+- State and diagnostic history are bounded metadata snapshots; no payload history, wait/subscription API, or history truncation cursor is implemented in P04.
+- License/name clearance and earlier-phase release limitations remain open.
+
+### P04 acceptance
+
+- [x] Builder, session/device handles, lifecycle, actor mailbox, framing/protocol ingress, scheduler/outbox, snapshots, bounded trace and cancellation implemented.
+- [x] Readiness barrier and startup rollback covered by fake adapters.
+- [x] Ordering, reset generation, device/session isolation and deterministic reverse cleanup covered by integration tests.
+- [x] Full/headless builds and tests pass; actual results and limitations recorded.
+
+P04 was complete at its prior gate. P05 proceeded only after a separate request.
+
+## P05 — Generic behavior plugin
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P04 gate review
+
+- P04's recorded gate passed with 48 full/headless tests and clean Release builds. Existing engine tests cover readiness, actor ordering, reset generation, isolation, rollback, bounded trace and cleanup.
+- The new plugin project references only `SimuKit.Abstractions`; the Engine still references only Abstractions and has no WPF, Configuration, PluginHost, or concrete plugin dependency.
+
+### Delivered
+
+- Added `SimuKit.Behavior.Generic`, registering `behavior.generic` as a portable behavior adapter.
+- Added pre-transport profile semantic validation through optional `IDeviceProfileValidator`; startup rejects invalid states, duplicate events, unsupported actions, unknown variables and invalid event state references before any transport starts.
+- Implemented first-match priority/declaration order, hex/ascii and method/path/body matchers, state and variable conditions, typed event parameters with allowed values, increment/set variable/set state/send actions, response templates, default responses, seeded UUID/random, TimeProvider-based UTC, sequence and `hex8`.
+- Variable/action evaluation uses a per-command working copy; errors produce no plan and no partial state commit. Response templates render against action results and proposed state. Engine routes response envelopes, preserves request correlation, serializes framing access, and passes delay metadata to the bounded scheduler.
+- Added behavior unit tests, engine startup integration coverage, and an architecture check that the plugin references only Abstractions. Tightened action schema shape for supported P05 action types.
+- Added [generic behavior guidance](generic-behavior.md), [ADR-013](adr/ADR-013-generic-behavior-preflight-and-egress.md), and updated the public API baseline and configuration semantics.
+
+### Architectural decisions
+
+- Added the optional validator interface rather than exposing full profile JSON in existing adapter contexts or adding Engine dependencies to Configuration/plugin code. This is additive for existing adapters and documented in ADR-013.
+- Behavior egress uses protocol-agnostic envelope metadata. Engine interprets framing, correlation, endpoint routing and delay generically; HTTP response metadata is ready for a future HTTP transport. Engine does not inspect plugin IDs or implement HTTP behavior.
+- No external package was added. The evaluator is a bounded built-in expression subset; profiles cannot invoke code, reflection, filesystem, process, or network APIs.
+
+### Validation evidence
+
+Commands ran from repository root on Windows with .NET SDK 10.0.404. Full solution build includes the Windows-targeted Studio project. The headless filter excludes Studio. No tests were skipped.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 17 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 57 passed, 0 failed, 0 skipped (8 architecture, 4 Abstractions, 12 PluginHost, 6 Configuration, 6 Engine unit, 13 Engine integration, 7 generic behavior unit, 1 generic behavior integration). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all headless projects restored or were up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 57 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- The supported expression subset has no arithmetic operators, nested expressions, array-index JSONPath, regular expressions, wildcards, request fields/headers, rule occurrence counters, or CRC functions. Unsupported action forms, including schedule/callback/fault actions, are not active in P05.
+- HTTP-shaped response bodies/status/headers are carried as metadata for a future transport; P05 includes no concrete HTTP server or client path. No concrete serial/transport plugin is present.
+- P05 integration uses fake adapters to verify preflight ordering. No hardware, real Kestrel, serial driver, Linux/macOS runner, or remote GitHub Actions execution was run; no tests were skipped.
+- Plugin code remains trusted in-process code. The expression evaluator is restricted but is not a security boundary for executable plugins.
+- Earlier license/name, driver compatibility, and remote CI release items remain open.
+
+### P05 acceptance
+
+- [x] First-match rule ordering, state/variable constraints, and typed event parameters implemented and tested.
+- [x] Type errors and failed action plans do not partially update state.
+- [x] Deterministic seeded UUID behavior and unmatched/default response behavior tested.
+- [x] Engine preflight rejects invalid profiles before transport startup.
+- [x] Generic behavior dependency boundary validated by architecture test.
+- [x] Full/headless restore, Release build and test gates pass with actual results recorded.
+
+P05 was complete at its prior gate. P06 proceeded only after a separate request.
+
+## P06 — In-memory and reference plugins
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P05 gate review
+
+- P05's recorded full/headless gate passed with 57 tests, no failures/skips, and clean Release builds. Its acceptance covers first-match rules, typed events, type/atomicity errors, deterministic UUID, unmatched response, startup preflight, and the portable plugin dependency check.
+- P06 adds three concrete portable plugin/composition projects. Engine and Abstractions remain free of references to these plugins; only the composition package joins them.
+
+### Delivered
+
+- Added `SimuKit.Transport.InMemory`: two bounded channel directions, explicit client hub, unique `memory://` endpoints, per-envelope payload bounds, cancellable backpressure, split chunk writes, and deterministic endpoint cleanup.
+- Added `SimuKit.Reference`: binary Base64/raw-byte and strict ASCII codecs plus pass-through, fixed-length, and incremental delimiter framers with bounded sizes and framing validation.
+- Added `SimuKit.Defaults` as an initial static-only composition package registering P05 generic behavior with the memory transport and reference protocol/framing adapters.
+- Added local settings schemas for the memory and fixed/delimiter framing extensions. Descriptors use matching URN schema identifiers; there is no network schema lookup.
+- Added four adapter unit tests, an end-to-end shipped cash profile integration test, and architecture checks for portable plugin and composition boundaries. The cash profile test explicitly overrides transport selection to memory, exercises split/coalesced frames and a fake-clock event, and runs two concurrent sessions with isolated state.
+- Added [reference plugin guidance](reference-plugins.md), updated transport/configuration guidance and solution membership.
+
+### Architectural decisions
+
+- No public Abstractions contract changed. The in-memory client API belongs to the transport plugin assembly; the default composition package references concrete plugins, while Engine stays plugin-agnostic.
+- The memory endpoint uses a unique runtime address, rather than a process-global device ID, so identical device IDs in concurrent sessions do not collide. Client APIs connect to the endpoint returned by the session.
+- `transport.memory` is an explicit definition override. It does not install drivers or impersonate OS serial endpoints. The local plugin schemas use URNs and are supplied by a host to the existing local schema registry when desired.
+- The reference codecs normalize bytes and ASCII only; they do not implement vendor protocols. The generic behavior plugin continues to own matchers and response templates.
+
+### Validation evidence
+
+Commands ran from the repository root on Windows with .NET SDK 10.0.404. Full solution build includes the Windows-targeted Studio project; the headless solution filter excludes Studio. No tests were skipped.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 22 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. Includes Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 64 passed, 0 failed, 0 skipped (10 architecture, 4 Abstractions, 12 PluginHost, 6 Configuration, 6 Engine unit, 13 Engine integration, 7 behavior unit, 1 behavior integration, 4 reference plugin unit, 1 in-memory integration). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all headless projects restored or were up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 64 passed, 0 failed, 0 skipped. |
+
+### Limitations and remaining issues
+
+- Memory transport is in-process only, has one client per endpoint at a time, and does not satisfy serial/OS-level transport tests.
+- Delimiter framing has no escaping/quoting. Fixed framing accepts a fixed positive length. Pass-through treats each transport envelope as a complete frame. Time-gap, length-prefix, checksums, and packet-field codecs remain later work.
+- Binary normalized payload uses Base64 JSON strings. ASCII is strict seven-bit. These reference codecs are generic building blocks, not vendor protocol emulation.
+- Only Windows/.NET 10 was executed. No real serial driver, Kestrel, Linux/macOS runner, or remote CI was tested; none applies to the in-memory P06 acceptance. No tests were skipped.
+- Existing expression, generic action, and remote CI/license limitations from earlier phases remain open.
+
+### P06 acceptance
+
+- [x] Bounded duplex in-memory transport and explicit endpoint client implemented.
+- [x] Binary/ASCII codecs and delimiter/fixed/pass-through framing implemented and unit tested.
+- [x] Default static composition package registers the initial plugin set.
+- [x] Shipped cash profile runs through the explicit memory override with split/coalesced input and fake-time event behavior.
+- [x] Concurrent sessions with matching device IDs retain independent endpoint and state.
+- [x] Full/headless restore, Release build, and test gates pass with actual results recorded.
+
+P06 was complete at its prior gate. P07 proceeded only after a separate request.
+
+## P07 — Serial transport
+
+**Status:** Implemented and locally validated on Windows with .NET SDK 10.0.404.
+
+### Prerequisite and P06 gate review
+
+- P06's recorded full/headless gates passed with 64 tests, no failures/skips, and clean Release builds.
+- The existing contracts already define `ITransportAdapter`, `IVirtualSerialPortProvider`, and owned `IVirtualSerialPortLease`; P07 added no public contract changes and no provider implementation.
+- Architecture tests confirm the serial project references only Abstractions and `System.IO.Ports`, and has no concrete provider reference. Engine remains free of transport, WPF, and provider dependencies.
+
+### Delivered
+
+- Added `SimuKit.Transport.Serial`, registering `transport.serial` for physical or virtual serial operation using the pinned `System.IO.Ports` 10.0.15 package.
+- Implemented bounded binary reads and outbound writes, single-reader serialized writes, configurable serial line settings, millisecond timeout handling, cancellation, and close/dispose cleanup. Receive buffers are copied into immutable transport envelopes.
+- Virtual mode resolves explicit or `auto` providers through the existing extension resolver, checks availability and required capabilities, acquires an OS-endpoint lease, opens the simulator-facing port, and publishes the client-facing endpoint with provider/lease metadata. No provider is available in default composition yet; there is no in-memory fallback.
+- Added the serial settings schema and included serial in `SimuKit.Defaults` as a statically registered transport. Physical mode can therefore be selected wherever a supported OS serial port exists.
+- Corrected configuration normalization so sibling `transport.virtualPort` selection validated by P03 is copied into the opaque transport settings passed to the serial factory. The immutable profile source snapshot keeps the authored sibling structure. This change is recorded in [ADR-014](adr/ADR-014-serial-transport-settings-normalization.md).
+- Added fake-port unit/contract tests for binary integrity and buffer ownership, physical/virtual endpoint selection, provider lease cleanup order, cancellation, timeout defaults, and invalid settings. Added config-schema fixture validation and architecture dependency/schema checks.
+- Added an OS-level serial integration test explicitly skipped until P08 supplies a real provider and supported OS-visible loopback configuration.
+- Updated [transport architecture guidance](06-transports.md), README phase capability table, solution membership, and headless solution filter.
+
+### Architectural decisions
+
+- The authored virtual provider selection remains at `transport.virtualPort` so provider-aware configuration validation is independent of serial settings validation. Loader normalization copies it into transport plugin settings only in the immutable runtime definition; the original JSON is not modified.
+- The serial plugin owns the acquired provider instance, lease, and port handle. It closes/disposes the serial handle before releasing the lease and provider. This preserves the provider contract and avoids adding provider-specific behavior to Engine or Abstractions.
+- `System.IO.Ports` is isolated to the serial plugin and pinned centrally to version 10.0.15. Zero timeout maps to the serial API's infinite timeout while adapter-managed timeout cancellation remains active where configured.
+- No ADR changed public contracts. ADR-014 records the configuration normalization and ownership decision.
+
+### Validation evidence
+
+Commands ran from the repository root on Windows with .NET SDK 10.0.404. Full solution build includes Windows-targeted Studio; headless build excludes Studio. The serial hardware test is explicitly skipped because a P08 provider/OS-visible loopback environment is not yet implemented.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 25 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 74 passed, 0 failed, 1 skipped (12 architecture, 4 Abstractions, 12 PluginHost, 7 Configuration, 6 Engine unit, 13 Engine integration, 7 behavior unit, 1 behavior integration, 4 reference plugin unit, 1 in-memory integration, 7 serial unit; 1 serial OS integration skipped). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects restored or were up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 74 passed, 0 failed, 1 skipped. |
+
+### Limitations and remaining issues
+
+- No virtual-port provider is included. Virtual mode requires an independently composed provider plugin; the default composition package only registers the serial transport.
+- No physical serial hardware or OS-visible virtual pair was exercised. The explicitly skipped OS integration test is the P08 gate; POC integrity, multi-lease, conflict/preservation, cancellation, restart/orphan and supported OS claims remain open.
+- SerialPort.Open is synchronous in `System.IO.Ports`; cancellation is checked before and after opening, but cannot interrupt the platform open call while it is blocked.
+- Read operations emit each OS read chunk; stream packet boundaries still depend on a selected framing adapter. The adapter applies bounded read buffers and outbound payload limits but does not claim line-level behavior fidelity across all drivers.
+- Only Windows/.NET 10 was executed; Linux/macOS runtime behavior and remote GitHub Actions remain unverified. Earlier license/name and release-readiness items remain open.
+
+### P07 acceptance
+
+- [x] Physical and virtual `System.IO.Ports` modes, endpoint metadata, timeout and cancellation behavior, binary ownership, and deterministic cleanup implemented.
+- [x] Virtual providers resolve through the provider contract only; serial project has no concrete provider dependency or fallback.
+- [x] Fake-port contract tests and serial configuration schema validation pass.
+- [x] OS-level serial test is explicitly skipped with the P08 provider/environment reason.
+- [x] Full/headless restore, Release build and tests pass; actual outcomes, skips and limitations recorded.
+
+P07 was accepted before P08 work began.
+
+## P08 — Virtual port plugins
+
+### Implementation
+
+- Added the optional `SimuKit.VirtualPort.Providers` plugin package. It registers `virtualport.existing`, `virtualport.serialloom` and `virtualport.socat` providers through the existing `IVirtualSerialPortProvider` contract. The framework-independent contracts and Engine remain free of concrete provider dependencies.
+- The Existing provider leases two distinct preconfigured OS-visible endpoint names, rejects deletion requests, reserves endpoints against concurrent in-process leases and never removes endpoints on disposal.
+- Added the Windows SerialLoom candidate and Unix socat PTY candidate behind the same provider contract. Process launch uses an absolute executable path and argument lists (no shell), bounded output capture, operation timeout and process-tree cleanup. Provider settings have local schemas and are separate from common virtual-port lease settings.
+- Process-backed provider descriptors originally withheld `parallelSessions` pending real endpoint evidence. After the Windows SerialLoom and Ubuntu WSL socat POCs passed, both descriptors were updated to advertise parallel sessions. They remain opt-in and are not included in the default plugin set. The default composition registers only the Existing provider, which does not install or create OS resources.
+- Loader normalization copies workspace provider preferences into immutable runtime transport settings; authored profile JSON remains unchanged. Provider selection validates candidate-specific settings and capability/platform constraints before lease allocation.
+- Evaluated com0com, SerialLoom and socat. SerialLoom was selected as the Windows candidate because its CLI offers explicit pair creation/deletion; socat remains a Unix candidate. com0com was not implemented because its driver signing and installation model is unsuitable for unattended framework setup. See [ADR-015](adr/ADR-015-virtual-port-provider-isolation-and-POC-policy.md).
+- Added provider unit tests, architecture boundary/schema tests, and opt-in OS POC tests for byte integrity in both directions, multiple leases, cancellation cleanup and Existing endpoint preservation. POC tests require explicit environment opt-in and preinstalled OS tools/pairs.
+
+### Validation evidence
+
+Commands ran from the repository root on Windows 11 with .NET SDK 10.0.404. The host exposed `COM1`; no preconfigured pair, `serialloom-cli`, or `socat` executable was available. No driver or external tool was installed.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Windows-targeted Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 85 passed, 0 failed, 4 skipped. Skips: the existing serial hardware test (no operator-provisioned pair); SerialLoom POC (explicit opt-in/tool absent); Existing-pair POC (pair environment variables/endpoints absent); socat POC (Unix-only and executable absent). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 85 passed, 0 failed, 4 skipped (same reasons as full solution). |
+
+### Acceptance gate, limitations and remaining issues
+
+- [x] Provider contract implementations, isolated registration, owned/non-owned lease behavior, schemas, diagnostics, unit tests and architecture dependency validation are implemented and pass.
+- [x] Real endpoint byte integrity, ten parallel leases, cancellation cleanup, and Existing-provider preservation have been demonstrated by Windows and Linux POCs below.
+- [x] SerialLoom and socat report the `parallelSessions` capability after their parallel lease POCs passed. Existing provider continues to make no parallel-session claim.
+- Restart/orphan recovery and macOS behavior remain unverified. macOS validation was explicitly excluded by the operator.
+- No physical serial hardware was exercised. Third-party providers remain explicit opt-in; they are not installed or launched by default composition. External provider code/processes remain trusted executable code.
+
+P08 implementation and its required real OS POC acceptance gate are complete for Windows SerialLoom, Linux socat, and Windows Existing-provider preservation. No macOS or physical serial support claim is made.
+
+### P08 follow-up — Linux WSL POC
+
+After the Linux POC was requested, Ubuntu WSL 2 was provisioned with `socat` from the Ubuntu repository and the repository-pinned .NET SDK 10.0.404. macOS validation was explicitly excluded by the operator. The test ran against the checked-out workspace mounted at `/mnt/d/MyProjects/SimuKit`.
+
+| Command | Result |
+|---|---|
+| `SIMUKIT_RUN_SOCAT_POC=1 SIMUKIT_SOCAT_PATH=/usr/bin/socat dotnet test tests/Integration/SimuKit.VirtualPort.PocTests/SimuKit.VirtualPort.PocTests.csproj -c Release --filter FullyQualifiedName~SocatCreatesParallelPtysTransfersBytesAndCleansOwnedLinks` (Ubuntu WSL 2, SDK 10.0.404) | Passed; 1 passed, 0 failed, 0 skipped. Real PTYs transferred all 256 byte values in both directions, ten concurrent leases produced 20 unique endpoints, and cancellation/owned-link cleanup checks passed. |
+| Same POC project without a filter, with socat opt-in enabled | Passed; 1 passed, 0 failed, 2 skipped. SerialLoom was skipped because this is not Windows; Existing-pair was skipped because WSL's serial-port enumerator does not expose temporary PTY aliases as configured serial endpoints. |
+| Existing-pair POC with a temporary socat PTY pair aliased under `/dev/ttyS98` and `/dev/ttyS99` | Skipped before test execution; `SerialPort.GetPortNames()` did not recognize the aliases. The temporary aliases and socat process were removed by the command cleanup trap. This is not evidence of Existing-provider preservation. |
+
+This establishes the socat provider POC on Linux only. The Windows and Existing-provider evidence follows.
+
+### P08 follow-up — Windows SerialLoom and Existing provider
+
+Installed the official SerialLoom v0.5.0 release on Windows after verifying the GitHub release asset digest (`SHA-256 db061f1060c5f0cc469dd7e6f4749c40093f6fd3153c132f0eade6cf0349d545`). The installation added the virtual USB serial controller and SerialLoom Helper. The app's local automation API was enabled for the same Windows user as the tests; the vendor documents that this API is not network reachable. SerialLoom reported its virtual USB serial driver ready, and `serialloom-cli status` returned success.
+
+| Command | Result |
+|---|---|
+| `SIMUKIT_RUN_SERIALLOOM_POC=1 SIMUKIT_SERIALLOOM_CLI="C:\\Program Files\\SerialLoom\\serialloom-cli.exe" dotnet test tests/Integration/SimuKit.VirtualPort.PocTests/SimuKit.VirtualPort.PocTests.csproj -c Release --filter FullyQualifiedName~SerialLoomCreatesParallelPairsTransfersBytesAndRollsBackCancellation` | Passed; 1 passed, 0 failed, 0 skipped on Windows 11 / .NET SDK 10.0.404. Transfers all 256 byte values both ways; allocates ten simultaneous pairs; cancellation rollback passes. |
+| Existing-provider POC using a separate CLI-created SerialLoom COM3/COM4 pair | Passed; 1 passed, 0 failed, 0 skipped. Both endpoints remained OS-visible after non-owned lease disposal. The pair was then removed using `serialloom-cli delete COM3`. |
+| `dotnet restore SimuKit.sln`; `dotnet build SimuKit.sln -c Release --no-restore`; `dotnet test SimuKit.sln -c Release --no-build` (SerialLoom opt-in enabled) | Restore passed; build passed with 0 warnings/errors; tests 116 passed, 0 failed, 3 skipped. Skips: physical serial test remains explicitly skipped pending operator-provisioned physical/serial integration configuration; Existing-pair and socat POCs are platform/environment gated in this full Windows run, but Existing and socat POCs passed in their separate runs above. |
+| `dotnet restore SimuKit.Headless.slnf`; `dotnet build SimuKit.Headless.slnf -c Release --no-restore`; `dotnet test SimuKit.Headless.slnf -c Release --no-build` (SerialLoom opt-in enabled) | Restore passed; build passed with 0 warnings/errors; tests 116 passed, 0 failed, 3 skipped (same reasons as full solution). |
+
+The Windows installer added the helper service and an OS-level device driver. SerialLoom's installer is unsigned according to vendor installation docs; this release was verified against its published GitHub SHA-256 digest before launch. The external installation is machine state, not a repository file. Future clean runners need a trusted, explicitly provisioned SerialLoom environment to rerun this POC.
+
+## P09 — HTTP plugins
+
+### Prerequisite review
+
+- P06's recorded acceptance gate passed for the in-memory transport, reference adapters, profile execution and parallel sessions.
+- P09 declares P06 as its prerequisite. P08's required OS serial POC remains incomplete, but P08 is not a declared P09 dependency; the open serial support blocker is retained above and no provider support claim is made here.
+- Existing transport/protocol contracts carry the correlation, byte payload and metadata needed for this implementation. No public contract or Engine HTTP-specific branch was added.
+
+### Delivered
+
+- Added separate SimuKit.Transport.Http and SimuKit.Protocol.Http plugin projects. The transport uses the .NET 10 ASP.NET Core shared framework (no NuGet dependency) and starts one Kestrel listener per device on an explicit loopback IP, using port zero by default. The published address comes from the running server.
+- The HTTP transport has bounded connections, request ingress, pending correlations, callback queue, request/response body sizes and wall-clock request deadlines. It copies raw body bytes into owned envelopes, records a unique correlation ID, preserves method/path/query/header arrays/content type, and correlates exactly one response with each live request. Cancellation, request timeout and shutdown release pending entries; late/duplicate replies are diagnosed. Ingress overload returns 503, oversized bodies return 413, and request deadlines return 504.
+- Response status, content type and headers are validated; CR/LF and Kestrel-managed framing headers are rejected. Kestrel owns content length and wire framing. HEAD, 204, 205 and 304 do not write an entity body. HTTP TLS listeners and custom certificates are not implemented.
+- protocol.http normalizes JSON request bodies and leaves non-JSON bodies available as strings while retaining the raw bytes. Generic behavior matches method, path segments with route captures, query/header values, media type and the supported JSON body comparisons. Response templates can read route, query and header values.
+- Added a generic callback action that emits a symbolic target ID and rendered JSON payload. The transport sends only IDs in callbackAllowlist, on a separate bounded worker, with redirects and proxy use disabled. It permits POST/PUT/PATCH only, uses platform TLS validation, bounds the body, reports outcomes without payload logging, requires an explicit private/loopback opt-in, and accepts IP literal targets only to avoid DNS rebinding.
+- Updated the payment profile to the implemented loopback HTTP settings. Added transport/protocol settings schemas, HTTP plugin registration in default composition, unit/integration tests, architecture boundary assertions and ADR-016.
+- P09 exposed that the payment profile's lastTransactionId null must be able to receive its first concrete type. Generic behavior now allows null-as-uninitialized assignment, treats true/false as the same JSON boolean type, and enforces type stability after initialization. This behavior refinement and callback action schema change are documented in ADR-016 and covered by tests.
+
+### Validation evidence
+
+Commands ran from the repository root on Windows 11 with .NET SDK 10.0.404. HTTP integration tests used real loopback Kestrel and HttpClient; callback integration used a second real loopback Kestrel listener. No external network target, certificate override, driver, or external tool was used.
+
+| Command | Result |
+|---|---|
+| dotnet restore SimuKit.sln | Passed; 32 projects restored or up to date. |
+| dotnet build SimuKit.sln -c Release --no-restore | Passed; 0 warnings, 0 errors; includes Windows-targeted Studio. |
+| dotnet test SimuKit.sln -c Release --no-build | Passed; 99 passed, 0 failed, 4 skipped. The skips are the serial OS test (no operator-provisioned pair), SerialLoom POC (not opted in and CLI absent), Existing-pair POC (pair variables/endpoints absent), and socat POC (requires Unix and installed socat). |
+| dotnet restore SimuKit.Headless.slnf | Passed; all filtered projects up to date. |
+| dotnet build SimuKit.Headless.slnf -c Release --no-restore | Passed; 0 warnings, 0 errors; Studio excluded. |
+| dotnet test SimuKit.Headless.slnf -c Release --no-build | Passed; 99 passed, 0 failed, 4 skipped (same serial environment reasons as full solution). |
+| Targeted architecture, generic behavior, HTTP unit and HTTP integration tests | Passed: 15 architecture, 8 behavior unit, 8 HTTP unit, 4 HTTP integration tests; zero failures/skips. |
+
+### Limitations and remaining issues
+
+- The listener is HTTP only. TLS listener certificates, custom client-certificate policy, streaming request/response bodies and duplicate HTTP response semantics are unsupported.
+- Callback targets must use IP literal hosts; DNS targets are rejected because P09 does not perform connect-time DNS/IP pinning. Private and loopback targets require explicit transport-setting opt-in. Callback responses are not used by behavior; only outcome/status diagnostics are recorded.
+- Generic behavior's supported HTTP JSON matcher is intentionally bounded and is not full JSONPath. Request bodies outside JSON are exposed as strings. The transport has no protocol-specific route table; route templates are evaluated by generic behavior.
+- Unmatched behavior returns the configured profile default response (404 in payment-terminal.json). With no response produced, the bounded request deadline returns 504.
+- P08's independent OS serial provider POC remains skipped on this runner (see the P08 record). P09 itself used loopback HTTP and completed its local acceptance checks.
+
+### P09 acceptance
+
+- [x] Kestrel binds to loopback with a dynamic port and publishes the actual address.
+- [x] Payment profile runs through real HttpClient with status, payment, invalid-payment, and state-event behavior.
+- [x] Concurrent request correlation, client cancellation, request/body bounds, response status/headers, and listener cleanup are exercised.
+- [x] Route captures, query/header matching, and controlled callback allow/deny policy pass using real local Kestrel endpoints.
+- [x] Full and headless restore, Release build, tests, schemas and architecture boundaries pass; results, skips and limitations are recorded below.
+
+P09 is complete. Stop here; do not begin P10 until separately requested.
+
+## P10 — Framing and configurable protocols
+
+### Prerequisite review
+
+- P07's serial transport acceptance record is complete. P09's full and headless HTTP gates passed, including real Kestrel integration tests.
+- The P08 OS serial provider POC remains unverified as documented above; P10 depends on P07 and P09, so that independent platform support gate did not block this work.
+- Existing adapter contracts remain plugin based. P10 adds optional receive timestamp/chunk fields to the BCL-only `FramingContext`; the original two-argument construction remains valid. ADR-017 records the change and time-gap behavior.
+
+### Delivered
+
+- Registered `framing.length-prefix`, `framing.time-gap`, `framing.escaped-delimiter`, and `protocol.packet` in the existing `SimuKit.Reference` plugin and default composition. No protocol-specific branch was added to the plugin host or behavior engine.
+- Length-prefix framing supports 1, 2, or 4 byte fields, configurable offset, byte order, prefix-included length semantics, and bounded frames. Escaped delimiter framing supports start/end/escape bytes and XOR escaping. Invalid/oversized prefixes return progress-making results.
+- Time-gap framing uses a transport timestamp when present and falls back to the engine `TimeProvider`. It separates previously buffered bytes from the latest input chunk, and Engine also races pending stream reads against the framer's generic idle timeout so a terminal frame flushes after the configured gap.
+- `protocol.packet` supports bounded fixed-offset fields: signed/unsigned 8/16/32-bit values, fixed-width hex, Base64 byte sequences, and strict ASCII. It rejects duplicate names, overlapping/out-of-range fields, unsupported types, invalid byte order, and mismatched packet lengths.
+- Checksums include sum8, xor8, CRC-16/MODBUS, CRC-32/ISO-HDLC and a parameterized CRC with width, polynomial, initial value, input/output reflection, xor-out, byte order, and optional coverage range. CRC-16/MODBUS and CRC-32/ISO-HDLC use standard reflected definitions.
+- Added four local settings schemas, loader validation tests for packet and length-prefix profiles, deterministic malformed-input fuzz coverage, standard checksum vectors, packet encode/decode/corruption checks, and an in-memory integration test through transport ingress, framing, protocol decode, generic behavior, and response egress.
+- ADR-017 records the optional `FramingContext` data and supported P10 profile behavior. Updated transport guidance and README phase status.
+
+### Architectural decisions and limitations
+
+- Time-gap framing uses the default idle-timeout hook on `IFramingAdapter`; Engine races the next receive against the pending frame deadline using its `TimeProvider` and flushes idle frames without requiring another input chunk.
+- Packet layouts use fixed offsets and lengths and are bounded to 1 MiB. Variable-length expressions, BCD, bit fields, enum constraints, and protocol-specific command semantics are not implemented. These profiles must use a custom adapter when needed.
+- CRC presets are fixed standard definitions; the `crc` option provides generic 8/16/32-bit polynomial parameters. CRC settings are validated to fit width; checksum coverage excludes the checksum bytes themselves.
+- Schema documents are local and P03's host-supplied plugin-schema mechanism remains unchanged. Hosts must pass the new schema documents to the configuration loader for structural preflight. The reference adapter performs semantic layout validation during adapter creation, before transport startup.
+- P08's unverified OS serial POC remains an independent support limitation. P10 did not run a physical serial endpoint test.
+
+### Validation evidence
+
+Commands ran on Windows 11 with .NET SDK 10.0.404. The focused P10 end-to-end path used the real Engine pipeline with the in-memory transport and deterministic transport timestamps. All P10 tests ran without skips.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all projects restored or up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Windows-targeted Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 115 passed, 0 failed, 4 skipped. Skips are the existing serial OS test and three P08 provider POC tests (operator endpoints/tools/opt-in unavailable, and socat requires Unix). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects restored or up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; excludes Studio. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build` | Passed; 115 passed, 0 failed, 4 skipped (same serial environment reasons). |
+| Focused reference plugin tests | Passed; 17 passed, 0 failed, 0 skipped, including seeded malformed-frame sequences, encoding boundaries and checksum vectors. |
+| Focused configuration loader tests | Passed; 9 passed, 0 failed, 0 skipped, including packet and length-prefix schema fixtures. |
+| Focused architecture tests | Passed; 16 passed, 0 failed, 0 skipped. |
+| Focused in-memory integration tests | Passed; 2 passed, 0 failed, 0 skipped. |
+
+### P10 acceptance
+
+- [x] Length-prefix, idle-timed and observed time-gap, escaped delimiter framing, configurable packet fields and checksums implemented as plugins.
+- [x] Packet protocol and length-prefix framing schemas validate through the local plugin-schema loader path; semantic packet layout checks run before transport startup.
+- [x] Standard checksum vectors, malformed-input bounds/progress, packet encode/decode, corruption detection, and end-to-end framed behavior are tested.
+- [x] Full and headless restore/build/test gates pass; actual skips, limitations and independent P08 blocker are recorded.
+
+P10 is complete. Stop here; do not begin P11 until separately requested.
+
+## P11 — Testing SDK
+
+**Status:** Implemented. Prerequisites P08, P09 and P10 have recorded acceptance evidence above.
+
+### Delivered
+
+- Added framework-neutral `SimuKit.Testing` host, validated workspace/device loading, immutable test overrides, device handles, async waits, state/variable/rule checks, sequence assertions, truncation detection, trace access and sanitized reports.
+- Added separate optional `SimuKit.Testing.Defaults` and `SimuKit.Testing.Xunit` packages. Engine, contracts and base testing package have no WPF or concrete plugin dependency.
+- Added real Kestrel HTTP sessions, 20-way independent sessions, one-device profile startup, history truncation and Windows SerialLoom + HTTP same-session integration coverage.
+- Corrected xUnit fixture disposal to match xUnit v2's `Task` contract. Set a consistent default prerelease version so project-reference packages can be consumed from a local package feed.
+- Added `docs/testing-sdk.md`, P11 API baseline, and architecture tests for testing/composition dependency separation.
+
+### Validation evidence
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.sln -c Release --no-build` with SerialLoom opt-in | Passed; all test projects except the xUnit support library completed. The initial run incorrectly attempted to execute the support library and reported a missing testhost dependency; `IsTestProject=false` was added and the final P12 full run below confirms the corrected behavior. One physical serial integration test was skipped as operator-provisioned hardware is not configured. Provider POC opt-in tests were skipped in that run but were separately passed as documented in P08. |
+| `dotnet pack SimuKit.sln -c Release --no-restore -o D:\Temp\SimuKitP11Packages` | Passed after package versions were aligned; generated local packages for the runtime, composition and testing SDKs. |
+| Clean external package consumer `dotnet run --project D:\Temp\SimuKitP11Consumer\Consumer.csproj -c Release` | Passed; restored `SimuKit.Testing.Defaults` and transitive packages from a clean project and started the configured real HTTP endpoint without a project reference or WPF. |
+| Serial + HTTP SDK test with SerialLoom v0.5.0 | Passed; 1 passed, 0 failed, 0 skipped (see P08 Windows environment details). |
+| Testing SDK integration tests | Passed; 5 passed, 0 failed, including 20 independent HTTP sessions, history truncation and single-device profile startup. |
+
+### Limitations
+
+- The SDK's optional default composition is built-in plugin convenience; third-party plugins remain explicitly trusted and are supplied by the application.
+- The package consumer used a local package feed built from this checkout, not a public NuGet feed. No package was published.
+- OS physical serial hardware and macOS were not validated. macOS testing was explicitly excluded.
+
+P11 acceptance is complete.
+
+## P12 — Faults and diagnostics
+
+**Status:** Implemented with documented limitations; MVP gates G1–G10 were reviewed using the completed P08–P11 evidence and current test runs below.
+
+### Delivered and decisions
+
+- Added a bounded per-device outbound fault pipeline after behavior state commit. It supports seeded probability, per-rule occurrence, scheduler-based delay, response drop/timeout, byte corruption and ordered fragmentation. Fault counters and seeded selection reset with device reset.
+- Unsupported disconnect faults are capability checked and diagnosed; no transport currently advertises or implements disconnect. Fault selection and built-in strategy dispatch are documented in ADR-019; custom fault plugin strategies and receive-side faults remain future work.
+- Added sanitized `SimulationRunReport` counts for retained trace kinds, dropped trace records and diagnostic codes. Reports do not include payload bytes.
+- Updated device schema for fault trigger rule, occurrence and probability values. Added deterministic integration coverage proving state commit is retained when response bytes are corrupted.
+
+### Validation evidence
+
+Commands ran on Windows 11 with .NET SDK 10.0.404. Windows SerialLoom tests used the explicitly installed SerialLoom v0.5.0 and local automation configuration recorded in P08. The package consumer used a temporary clean project and local packages from this checkout.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all projects restored or up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Windows Studio. |
+| `SIMUKIT_RUN_SERIALLOOM_POC=1 SIMUKIT_SERIALLOOM_CLI="C:\Program Files\SerialLoom\serialloom-cli.exe" dotnet test SimuKit.sln -c Release --no-build --logger trx --results-directory D:\Temp\SimuKitP12Final4Full` | Passed; 129 passed, 0 failed, 3 skipped. Skips: physical serial integration requires a separately operator-provisioned physical pair; Existing-provider POC requires pair variables; socat POC requires Unix. SerialLoom provider POC and serial+HTTP Testing SDK integration ran and passed. |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects restored or up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `SIMUKIT_RUN_SERIALLOOM_POC=1 SIMUKIT_SERIALLOOM_CLI="C:\Program Files\SerialLoom\serialloom-cli.exe" dotnet test SimuKit.Headless.slnf -c Release --no-build --logger trx --results-directory D:\Temp\SimuKitP12Final4Headless` | Passed; 129 passed, 0 failed, 3 skipped (same stated environment reasons). |
+| Focused in-memory fault tests `dotnet test tests/Integration/SimuKit.InMemory.IntegrationTests/SimuKit.InMemory.IntegrationTests.csproj -c Release --filter FullyQualifiedName~Configured` | Passed; 4 passed, 0 failed, 0 skipped. Confirms state commit before fault, corrupted output bytes, dropped reply, multi-chunk ordered fragmentation, fake-time delay and report/trace visibility. |
+| `dotnet pack SimuKit.sln -c Release --no-restore -o D:\Temp\SimuKitP11Packages` | Passed; runtime and testing packages produced. |
+| Clean package consumer `dotnet run --project D:\Temp\SimuKitP11Consumer\Consumer.csproj -c Release` | Passed; package-only dependency restore and real configured HTTP endpoint startup without WPF or source project references. |
+| WSL Ubuntu socat POC (P08 follow-up) | Passed separately; 1 passed, 0 failed, 0 skipped for real byte integrity, ten parallel leases, cancellation and owned endpoint cleanup. macOS was explicitly excluded by the operator. |
+
+### G1–G10 MVP gate review
+
+| Gate | Evidence and result |
+|---|---|
+| G1 serial profile/provider | Passed by real SerialLoom SerialPort exchange in the same-session SDK test and the dedicated P08 SerialLoom POC. |
+| G2 HTTP JSON endpoint | Passed by real Kestrel/HttpClient payment integration tests. |
+| G3 serial + HTTP same session | Passed by `SerialAndHttpEndpointsRunInOneSession` using real COM endpoints and Kestrel in one host. |
+| G4 20 parallel HTTP sessions | Passed by the Testing SDK integration test with isolated endpoints/state. |
+| G5 isolated serial leases | Passed in the P08 Windows SerialLoom and Ubuntu WSL socat POCs (ten simultaneous pairs/leases each). |
+| G6 deterministic timing and state/event behavior | Passed by engine fake-time scheduling/time-gap tests and behavior event/state integration tests. No engine-controlled real sleep was introduced for faults. |
+| G7 cancellation/startup cleanup | Passed by engine rollback, HTTP cancellation, SerialLoom cancellation rollback and socat lease cleanup tests. |
+| G8 external plugin contract | Passed by separately compiled contract/plugin fixture and plugin host identity/registration tests. |
+| G9 target results | Windows full and headless Release validations passed; Linux provider POC passed in WSL. macOS was explicitly excluded. No remote GitHub Actions run is claimed. |
+| G10 clean consumer without WPF | Passed by the package-only consumer run above. |
+
+### Limitations and unresolved work
+
+- Faults currently affect outbound behavior responses. Receive-side faults and third-party fault strategy plugins are not implemented; internal built-in dispatch is recorded in ADR-019 pending a future public strategy contract.
+- Disconnect is capability checked and diagnosed, but no current transport implements disconnect. A requested unsupported action is never reported as completed.
+- The report summarizes only retained bounded trace records; dropped-record count indicates that older event detail is unavailable.
+- The shipped cash profile's `status` command contains the configured delimiter byte inside its frame. The P12 fragmentation test uses an unframed test override to exercise multi-chunk delivery; the profile command issue is not changed in this phase.
+- Physical serial hardware, macOS provider behavior, and remote hosted CI were not exercised. macOS testing was explicitly excluded by the operator; no physical pair was provisioned.
+- Earlier failed attempts were corrected: package packing exposed mixed stable/prerelease defaults; an initial fragmentation test through the sample's delimiter framer hit the status command delimiter conflict and was replaced by an unframed test override; a fault corruption test initially targeted the initialization rule; and the first full suite exposed duplicate match diagnostics. These are not counted as passes; the final successful pack, focused tests and full suites are recorded above.
+
+### P12 acceptance
+
+- [x] Seeded probability and occurrence selection, scheduled delay, drop/timeout, corruption and ordered fragmentation are implemented for bounded outbound envelopes.
+- [x] State commits precede fault effects; reset restores the fault sequence and deterministic random seed. Engine timing uses `TimeProvider` scheduling, not sleep.
+- [x] Unsupported disconnect is capability checked; trace and sanitized report surfaces expose applied fault kinds and diagnostic codes without response payloads.
+- [x] Full/headless Release builds and test suites pass; P08 real endpoint evidence, P11 clean package consumer, G1–G10 evidence, skips and limitations are recorded.
+
+P12 is complete. Stop here; do not begin P13 until separately requested.

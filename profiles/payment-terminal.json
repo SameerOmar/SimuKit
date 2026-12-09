@@ -1,0 +1,182 @@
+{
+  "$schema": "../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "enabled": true,
+  "id": "payment-terminal",
+  "name": "Payment Terminal Simulator",
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+        "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready",
+      "Approved",
+      "Declined"
+    ],
+    "variables": {
+      "transactionCount": 0,
+      "totalProcessed": 0,
+      "paymentApproved": true,
+      "lastTransactionId": null
+    }
+  },
+  "rules": [
+    {
+      "id": "status",
+      "match": {
+        "method": "GET",
+        "path": "/api/status"
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "status": "${state}",
+          "transactionCount": "${variables.transactionCount}"
+        }
+      }
+    },
+    {
+      "id": "process-payment",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/api/payments",
+        "body": [
+          {
+            "jsonPath": "$.amount",
+            "operator": "greaterThan",
+            "value": 0
+          }
+        ]
+      },
+      "conditions": [
+        {
+          "variable": "paymentApproved",
+          "operator": "equals",
+          "value": true
+        }
+      ],
+      "actions": [
+        {
+          "type": "increment",
+          "variable": "transactionCount",
+          "value": 1
+        },
+        {
+          "type": "increment",
+          "variable": "totalProcessed",
+          "value": "${request.body.amount}"
+        },
+        {
+          "type": "setVariable",
+          "variable": "lastTransactionId",
+          "value": "${uuid()}"
+        }
+      ],
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "status": "Approved",
+          "amount": "${request.body.amount}",
+          "transactionId": "${variables.lastTransactionId}"
+        }
+      },
+      "transitionTo": "Approved"
+    },
+    {
+      "id": "decline-payment",
+      "priority": 90,
+      "match": {
+        "method": "POST",
+        "path": "/api/payments",
+        "body": [
+          {
+            "jsonPath": "$.amount",
+            "operator": "greaterThan",
+            "value": 0
+          }
+        ]
+      },
+      "conditions": [
+        {
+          "variable": "paymentApproved",
+          "operator": "equals",
+          "value": false
+        }
+      ],
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "status": "Declined"
+        }
+      },
+      "transitionTo": "Declined"
+    },
+    {
+      "id": "invalid-payment",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/api/payments"
+      },
+      "response": {
+        "statusCode": 400,
+        "body": {
+          "error": "Invalid amount"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "paymentApproved",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "paymentApproved",
+          "value": true
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "slow-payment",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "process-payment"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "No matching rule"
+    }
+  }
+}

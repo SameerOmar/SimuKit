@@ -1,0 +1,43 @@
+{
+  "solution": {
+    "path": "SimuKit.sln",
+    "projects": [
+      "src\\Core\\SimuKit.Engine\\SimuKit.Engine.csproj",
+      "src\\Core\\SimuKit.Abstractions\\SimuKit.Abstractions.csproj",
+      "src\\Core\\SimuKit.PluginHost\\SimuKit.PluginHost.csproj",
+      "src\\Core\\SimuKit.Configuration\\SimuKit.Configuration.csproj",
+      "src\\SDK\\SimuKit.Testing\\SimuKit.Testing.csproj",
+      "src\\SDK\\SimuKit.Testing.Xunit\\SimuKit.Testing.Xunit.csproj",
+      "src\\SDK\\SimuKit.Testing.Defaults\\SimuKit.Testing.Defaults.csproj",
+      "tests\\Architecture\\SimuKit.ArchitectureTests.csproj",
+      "tests\\Unit\\SimuKit.Abstractions.Tests\\SimuKit.Abstractions.Tests.csproj",
+      "tests\\ContractConsumer\\SimuKit.ExternalContractConsumer.csproj",
+      "tests\\Fixtures\\SimuKit.PluginDependency\\SimuKit.PluginDependency.csproj",
+      "tests\\Fixtures\\SimuKit.HostLoadPlugin\\SimuKit.HostLoadPlugin.csproj",
+      "tests\\Unit\\SimuKit.PluginHost.Tests\\SimuKit.PluginHost.Tests.csproj",
+      "tests\\Unit\\SimuKit.Configuration.Tests\\SimuKit.Configuration.Tests.csproj",
+      "tests\\Unit\\SimuKit.Testing.Tests\\SimuKit.Testing.Tests.csproj",
+      "tests\\Unit\\SimuKit.Engine.Tests\\SimuKit.Engine.Tests.csproj",
+      "tests\\Integration\\SimuKit.Engine.IntegrationTests\\SimuKit.Engine.IntegrationTests.csproj",
+      "tests\\Integration\\SimuKit.Testing.IntegrationTests\\SimuKit.Testing.IntegrationTests.csproj",
+      "src\\Plugins\\SimuKit.Behavior.Generic\\SimuKit.Behavior.Generic.csproj",
+      "tests\\Unit\\SimuKit.Behavior.Generic.Tests\\SimuKit.Behavior.Generic.Tests.csproj",
+      "tests\\Integration\\SimuKit.Behavior.Generic.IntegrationTests\\SimuKit.Behavior.Generic.IntegrationTests.csproj",
+      "src\\Plugins\\SimuKit.Transport.InMemory\\SimuKit.Transport.InMemory.csproj",
+      "src\\Plugins\\SimuKit.Reference\\SimuKit.Reference.csproj",
+      "src\\Composition\\SimuKit.Defaults\\SimuKit.Defaults.csproj",
+      "tests\\Unit\\SimuKit.ReferencePlugins.Tests\\SimuKit.ReferencePlugins.Tests.csproj",
+      "tests\\Integration\\SimuKit.InMemory.IntegrationTests\\SimuKit.InMemory.IntegrationTests.csproj",
+      "src\\Plugins\\SimuKit.Transport.Serial\\SimuKit.Transport.Serial.csproj",
+      "tests\\Unit\\SimuKit.Transport.Serial.Tests\\SimuKit.Transport.Serial.Tests.csproj",
+      "tests\\Integration\\SimuKit.Serial.IntegrationTests\\SimuKit.Serial.IntegrationTests.csproj",
+      "src\\Plugins\\SimuKit.VirtualPort.Providers\\SimuKit.VirtualPort.Providers.csproj",
+      "tests\\Unit\\SimuKit.VirtualPort.Providers.Tests\\SimuKit.VirtualPort.Providers.Tests.csproj",
+      "tests\\Integration\\SimuKit.VirtualPort.PocTests\\SimuKit.VirtualPort.PocTests.csproj",
+      "src\\Plugins\\SimuKit.Transport.Http\\SimuKit.Transport.Http.csproj",
+      "src\\Plugins\\SimuKit.Protocol.Http\\SimuKit.Protocol.Http.csproj",
+      "tests\\Integration\\SimuKit.Http.IntegrationTests\\SimuKit.Http.IntegrationTests.csproj",
+      "tests\\Unit\\SimuKit.Http.Tests\\SimuKit.Http.Tests.csproj"
+    ]
+  }
+}

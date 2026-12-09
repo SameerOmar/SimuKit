@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>SimuKit.Defaults</AssemblyName><RootNamespace>SimuKit.Defaults</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Core/SimuKit.PluginHost/SimuKit.PluginHost.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Behavior.Generic/SimuKit.Behavior.Generic.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Transport.InMemory/SimuKit.Transport.InMemory.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Transport.Serial/SimuKit.Transport.Serial.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Transport.Http/SimuKit.Transport.Http.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Protocol.Http/SimuKit.Protocol.Http.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Reference/SimuKit.Reference.csproj" />
+  </ItemGroup>
+</Project>

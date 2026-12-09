@@ -1,0 +1,11 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup><ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="SimuKit.Http.Tests" /></ItemGroup>
+</Project>

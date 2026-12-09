@@ -1,0 +1,36 @@
+# 08 — SimuKit Studio (WPF)
+
+Windows-only `net10.0-windows`, UseWPF, MVVM with CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting/DI. No framework assembly references WPF. Studio is composition root; uses same host API as SDK. Separate UI-specific plugin extensions optional and trusted, never mandatory for headless use.
+
+## Structure
+Studio shell (App.xaml, MainWindow, navigation and composition); Studio.Core (workspace services, settings, document abstractions); Studio.ViewModels (ObservableObject, async commands, validation); Studio.Controls (hex viewer, schema form, packet/state visual controls). Avoid project fragmentation beyond demonstrated need. Model/service calls async; marshal snapshot/trace batches to Dispatcher; never mutate ObservableCollection from worker. Bound UI buffer, virtualized lists, throttle refresh (e.g. 100 ms), no unbounded log append. Cancellation per workspace/tab and command; disable duplicate start/stop; dispose host on workspace close. Handle unsaved changes and errors with actionable messages.
+
+## Screens and interaction requirements
+| Screen | Main controls / workflow |
+|---|---|
+| Welcome/workspace | new/open/import, recent workspaces, sample profiles, validation summary |
+| Dashboard | device cards, lifecycle/state, endpoints copy, start/stop/reset all, fault badges |
+| Device editor | name/id, transport/protocol/framing/behavior selectors, plugin schema settings, JSON preview |
+| Serial editor | physical/virtual mode, provider selection, capability/availability diagnostics, baud/parity/flow control, lease preview |
+| HTTP editor | bind/port/TLS, method/path/header/body matcher, status/body/response delay |
+| Rule editor | priority, conditions, actions, response, state transition, dry-run sample input |
+| Protocol designer | ordered fields, offsets, length, endian, checksum coverage, encode/decode preview |
+| State/event editor | state nodes/transitions, initial state, typed variable editor, event parameter definitions |
+| Live device controls | state snapshot, variable controls, dynamically generated event fields, trigger and fault toggles |
+| Traffic monitor | virtualized RX/TX list, filters by session/device/direction/rule, timestamp, hex/ascii/json inspectors, pause display, sanitized export |
+| Scenario designer | ordered steps, conditions/parallel groups, run/cancel, assertion results |
+| Plugin manager | installed IDs/version/platform, validation failures, trust opt-in, reload requires stopped host |
+| Virtual port manager | available providers, dependency diagnostics, owned leases, explicit safe cleanup |
+| Test reports | assertions, timeline, trace tail, export JSON/HTML/JUnit |
+| Settings | theme, accessibility, log limits, default provider preference, workspace paths |
+
+Navigation: left workspace tree and module navigation, central tabbed editors, right property/event inspector, bottom collapsible live traffic panel, status bar with active session and device count. Use keyboard shortcuts (Ctrl+O/S, F5 start, Shift+F5 stop), confirm destructive actions, provide non-color status labels. Support light/dark/high contrast and DPI scaling.
+
+## Viewmodel contracts
+WorkspaceVM owns editable draft and validation state, not runtime state; SessionVM owns host handle and read-only snapshots; DeviceVM exposes start/stop/reset/trigger commands; PluginCatalogVM reads descriptors; TrafficVM batches subscriptions and disposes on close. Services: IWorkspaceStore (atomic save via temp file + replace), IProfileValidator, ISimulationController, IUiDispatcher, IFileDialogService, INotificationService. All viewmodels testable without WPF window. Dirty flag changes on edit; running session uses immutable snapshot; editing requires restart or explicit supported runtime control. Do not silently hot apply profile edits.
+
+## Dynamic schema forms
+Render supported JSON Schema subset: string/number/integer/bool, enum, object, arrays, required, defaults, descriptions, min/max, pattern, simple conditional visibility via UI hints. Plugin settings editor schema supplied by descriptor, no plugin ID switch. Unsupported complex schema falls back to validated raw JSON editor. UI hints optional (order, group, multiline, secret, file picker); mask secrets and never log them. Structural and semantic validator remains authority. Unknown plugin settings preserved on load/save. Custom WPF editor extensions can register separate trusted assembly against UI contract; headless plugin remains independent.
+
+## Delivery slices
+P19.01 shell/navigation; .02 workspace/dashboard; .03 device/profile editor; .04 JSON editor/validation; .05 serial/provider forms; .06 HTTP route editor; .07 protocol designer; .08 rules; .09 states; .10 events; .11 traffic; .12 faults; .13 scenarios; .14 plugins; .15 ports; .16 reports; .17 workspace export; .18 installer. Each slice includes VM tests, screenshot/manual smoke acceptance on Windows, no duplicated engine logic. Basic Studio preview can ship before visual graph editors; full P19 gate requires all planned screens or documented scope revision.

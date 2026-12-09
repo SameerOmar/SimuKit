@@ -1,0 +1,295 @@
+// -----------------------------------------------------------------------
+//  <copyright file="ArchitectureBoundaryTests.cs" company="Excerya">
+//      Author: Sameer Omar
+//      Copyright (c) Excerya. All rights reserved.
+//  </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+using System.Xml.Linq;
+using Xunit;
+
+namespace SimuKit.ArchitectureTests;
+
+/// <summary>Guards the initial project dependency boundaries.</summary>
+public sealed class ArchitectureBoundaryTests
+{
+    private static readonly string RepositoryRoot = FindRepositoryRoot();
+
+    /// <summary>Confirms the engine references only the canonical portable contracts.</summary>
+    [Fact]
+    public void EngineTargetsPortableDotNetAndReferencesOnlyAbstractions()
+    {
+        XDocument project = LoadProject("src/Core/SimuKit.Engine/SimuKit.Engine.csproj");
+        Dictionary<string, string> properties = LoadProject("Directory.Build.props").Root!.Elements("PropertyGroup").SelectMany(group => group.Elements())
+            .ToDictionary(element => element.Name.LocalName, element => element.Value, StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal("net10.0", properties["TargetFramework"]);
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "TargetFramework");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+        Assert.Equal(["../SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+        Assert.DoesNotContain(project.Descendants(), element =>
+            element.Name.LocalName == "PackageReference" &&
+            (element.Attribute("Include")?.Value.Contains("Windows", StringComparison.OrdinalIgnoreCase) ?? false));
+    }
+
+    /// <summary>Confirms the public contracts have no framework or plugin dependencies.</summary>
+    [Fact]
+    public void AbstractionsHaveNoProjectOrPackageReferences()
+    {
+        XDocument project = LoadProject("src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj");
+
+        Assert.Empty(project.Descendants("ProjectReference"));
+        Assert.Empty(project.Descendants("PackageReference"));
+        Assert.DoesNotContain(project.Descendants(), element =>
+            element.Name.LocalName is "UseWPF" or "TargetFramework" ||
+            element.Name.LocalName == "PackageReference");
+    }
+
+    /// <summary>Confirms PluginHost depends only on canonical contracts and the BCL.</summary>
+    [Fact]
+    public void PluginHostReferencesOnlyAbstractions()
+    {
+        XDocument project = LoadProject("src/Core/SimuKit.PluginHost/SimuKit.PluginHost.csproj");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+
+        Assert.Equal(["../SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+        Assert.Empty(project.Descendants("PackageReference"));
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
+    /// <summary>Confirms Configuration depends only on contracts and its schema validator.</summary>
+    [Fact]
+    public void ConfigurationReferencesOnlyAbstractionsAndJsonSchemaValidator()
+    {
+        XDocument project = LoadProject("src/Core/SimuKit.Configuration/SimuKit.Configuration.csproj");
+        string[] projectReferences = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+        string[] packageReferences = project.Descendants("PackageReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Package reference has no Include."))
+            .ToArray();
+
+        Assert.Equal(["../SimuKit.Abstractions/SimuKit.Abstractions.csproj"], projectReferences);
+        Assert.Equal(["JsonSchema.Net"], packageReferences);
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
+    /// <summary>Confirms the generic behavior plugin depends only on the canonical contracts.</summary>
+    [Fact]
+    public void GenericBehaviorPluginReferencesOnlyAbstractions()
+    {
+        XDocument project = LoadProject("src/Plugins/SimuKit.Behavior.Generic/SimuKit.Behavior.Generic.csproj");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+        Assert.Empty(project.Descendants("PackageReference"));
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
+    /// <summary>Confirms reference codec/framer and memory transport plugins depend only on contracts.</summary>
+    [Fact]
+    public void ReferencePluginsHaveNoEngineOrUiDependency()
+    {
+        foreach (string? path in new[]
+        {
+            "src/Plugins/SimuKit.Reference/SimuKit.Reference.csproj",
+            "src/Plugins/SimuKit.Transport.InMemory/SimuKit.Transport.InMemory.csproj"
+        })
+        {
+            XDocument project = LoadProject(path);
+            string[] references = project.Descendants("ProjectReference")
+                .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+                .ToArray();
+            Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+            Assert.Empty(project.Descendants("PackageReference"));
+            Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+        }
+    }
+
+    /// <summary>Confirms serial depends on portable contracts and System.IO.Ports, never a concrete provider.</summary>
+    [Fact]
+    public void SerialTransportResolvesProvidersOnlyThroughTheContract()
+    {
+        XDocument project = LoadProject("src/Plugins/SimuKit.Transport.Serial/SimuKit.Transport.Serial.csproj");
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], project.Descendants("ProjectReference").Select(e => e.Attribute("Include")!.Value));
+        Assert.Equal(["System.IO.Ports"], project.Descendants("PackageReference").Select(e => e.Attribute("Include")!.Value));
+        Assert.DoesNotContain(project.Descendants("ProjectReference"), e => e.Attribute("Include")!.Value.Contains("Virtual", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Confirms the serial settings schema is valid JSON and matches the extension descriptor's local schema URI.</summary>
+    [Fact]
+    public void SerialSettingsSchemaMatchesTheTransportDescriptor()
+    {
+        using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas/transport-serial-settings.schema.json")));
+        Assert.Equal("urn:simukit:settings:transport-serial:v1", schema.RootElement.GetProperty("$id").GetString());
+        Assert.Equal("object", schema.RootElement.GetProperty("type").GetString());
+        Assert.True(schema.RootElement.GetProperty("properties").TryGetProperty("baudRate", out _));
+    }
+
+    /// <summary>Confirms virtual-port providers remain optional portable plugins, isolated from Engine and concrete transports.</summary>
+    [Fact]
+    public void VirtualPortProvidersReferenceOnlyContractsAndSystemSerialApi()
+    {
+        XDocument project = LoadProject("src/Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj");
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], project.Descendants("ProjectReference").Select(e => e.Attribute("Include")!.Value));
+        Assert.Equal(["System.IO.Ports"], project.Descendants("PackageReference").Select(e => e.Attribute("Include")!.Value));
+        Assert.DoesNotContain(project.Descendants("ProjectReference"), e => e.Attribute("Include")!.Value.Contains("Engine", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Checks all shipped provider settings fixtures are valid JSON with stable local schema identifiers.</summary>
+    [Fact]
+    public void VirtualPortProviderSchemasHaveStableIdentifiers()
+    {
+        Dictionary<string, string> expected = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["virtualport-existing-settings.schema.json"] = "urn:simukit:settings:virtualport-existing:v1",
+            ["virtualport-serialloom-settings.schema.json"] = "urn:simukit:settings:virtualport-serialloom:v1",
+            ["virtualport-socat-settings.schema.json"] = "urn:simukit:settings:virtualport-socat:v1"
+        };
+        foreach ((string? file, string? id) in expected)
+        {
+            using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas", file)));
+            Assert.Equal(id, schema.RootElement.GetProperty("$id").GetString());
+        }
+    }
+
+    /// <summary>Confirms HTTP server dependencies are isolated to the transport plugin and shipped schemas match plugin IDs.</summary>
+    [Fact]
+    public void HttpPluginDependenciesAndSchemasStayAtThePluginBoundary()
+    {
+        XDocument transport = LoadProject("src/Plugins/SimuKit.Transport.Http/SimuKit.Transport.Http.csproj");
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], transport.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value));
+        Assert.Equal(["Microsoft.AspNetCore.App"], transport.Descendants("FrameworkReference").Select(element => element.Attribute("Include")!.Value));
+        XDocument protocol = LoadProject("src/Plugins/SimuKit.Protocol.Http/SimuKit.Protocol.Http.csproj");
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], protocol.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value));
+        Assert.Empty(protocol.Descendants("FrameworkReference"));
+
+        foreach ((string? file, string? id) in new[]
+        {
+            ("transport-http-settings.schema.json", "urn:simukit:settings:transport-http:v1"),
+            ("protocol-http-settings.schema.json", "urn:simukit:settings:protocol-http:v1")
+        })
+        {
+            using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas", file)));
+            Assert.Equal(id, schema.RootElement.GetProperty("$id").GetString());
+        }
+    }
+
+    /// <summary>Confirms P10 framing and packet schema documents have stable local identifiers.</summary>
+    [Fact]
+    public void ConfigurableProtocolAndFramingSchemasHaveStableIdentifiers()
+    {
+        Dictionary<string, string> expected = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["protocol-packet-settings.schema.json"] = "urn:simukit:settings:protocol-packet-settings:v1",
+            ["framing-length-prefix-settings.schema.json"] = "urn:simukit:settings:framing-length-prefix-settings:v1",
+            ["framing-time-gap-settings.schema.json"] = "urn:simukit:settings:framing-time-gap-settings:v1",
+            ["framing-escaped-delimiter-settings.schema.json"] = "urn:simukit:settings:framing-escaped-delimiter-settings:v1"
+        };
+        foreach ((string? file, string? id) in expected)
+        {
+            using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas", file)));
+            Assert.Equal(id, schema.RootElement.GetProperty("$id").GetString());
+            Assert.Equal("https://json-schema.org/draft/2020-12/schema", schema.RootElement.GetProperty("$schema").GetString());
+        }
+    }
+
+    /// <summary>Confirms concrete extensions are combined only by the composition package.</summary>
+    [Fact]
+    public void DefaultCompositionDoesNotReferenceEngineOrStudio()
+    {
+        XDocument project = LoadProject("src/Composition/SimuKit.Defaults/SimuKit.Defaults.csproj");
+        Assert.DoesNotContain(project.Descendants("ProjectReference"), element =>
+            element.Attribute("Include")?.Value.Contains("SimuKit.Engine", StringComparison.OrdinalIgnoreCase) == true ||
+            element.Attribute("Include")?.Value.Contains("Studio", StringComparison.OrdinalIgnoreCase) == true);
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
+    /// <summary>Confirms the external consumer compiles against only the public contract assembly.</summary>
+    [Fact]
+    public void ExternalConsumerReferencesOnlyAbstractions()
+    {
+        XDocument project = LoadProject("tests/ContractConsumer/SimuKit.ExternalContractConsumer.csproj");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+
+        Assert.Equal(["../../src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+        Assert.Empty(project.Descendants("PackageReference"));
+    }
+
+    /// <summary>Confirms WPF is isolated to the Windows Studio application.</summary>
+    [Fact]
+    public void StudioTargetsWindowsAndIsTheOnlyWpfProject()
+    {
+        XDocument project = LoadProject("src/Apps/SimuKit.Studio/SimuKit.Studio.csproj");
+        Dictionary<string, string> properties = project.Root!.Elements("PropertyGroup").SelectMany(group => group.Elements())
+            .ToDictionary(element => element.Name.LocalName, element => element.Value, StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal("net10.0-windows", properties["TargetFramework"]);
+        Assert.Equal("true", properties["UseWPF"]);
+
+        string[] wpfProjects = Directory.EnumerateFiles(RepositoryRoot, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => XDocument.Load(path).Descendants().Any(element =>
+                element.Name.LocalName == "UseWPF" && bool.TryParse(element.Value, out bool enabled) && enabled))
+            .Select(Path.GetFullPath)
+            .ToArray();
+
+        Assert.Equal([Path.GetFullPath(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/SimuKit.Studio.csproj"))], wpfProjects);
+    }
+
+    /// <summary>Confirms cross-platform builds exclude the Studio project.</summary>
+    [Fact]
+    public void HeadlessSolutionFilterDoesNotIncludeStudio()
+    {
+        using JsonDocument filter = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "SimuKit.Headless.slnf")));
+        string[] projects = filter.RootElement.GetProperty("solution").GetProperty("projects")
+            .EnumerateArray().Select(element => element.GetString()!).ToArray();
+
+        Assert.Contains("src\\Core\\SimuKit.Engine\\SimuKit.Engine.csproj", projects);
+        Assert.DoesNotContain(projects, path => path.Contains("Studio", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Ensures the core testing SDK uses public portable APIs and does not reference concrete plugins or WPF.</summary>
+    [Fact]
+    public void TestingSdkKeepsFrameworkAndCompositionAdaptersSeparate()
+    {
+        XDocument testing = LoadProject("src/SDK/SimuKit.Testing/SimuKit.Testing.csproj");
+        Assert.Equal(
+            ["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj", "../../Core/SimuKit.Configuration/SimuKit.Configuration.csproj", "../../Core/SimuKit.Engine/SimuKit.Engine.csproj"],
+            testing.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value).Order(StringComparer.Ordinal));
+        Assert.Empty(testing.Descendants("PackageReference"));
+        Assert.DoesNotContain(testing.Descendants(), element => element.Name.LocalName == "UseWPF");
+
+        XDocument xunit = LoadProject("src/SDK/SimuKit.Testing.Xunit/SimuKit.Testing.Xunit.csproj");
+        Assert.Equal(["../SimuKit.Testing/SimuKit.Testing.csproj"], xunit.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value));
+        Assert.Equal(["xunit"], xunit.Descendants("PackageReference").Select(element => element.Attribute("Include")!.Value));
+
+        XDocument defaults = LoadProject("src/SDK/SimuKit.Testing.Defaults/SimuKit.Testing.Defaults.csproj");
+        Assert.Contains(defaults.Descendants("ProjectReference"), element => element.Attribute("Include")!.Value.Contains("SimuKit.Defaults", StringComparison.Ordinal));
+        Assert.Contains(defaults.Descendants("EmbeddedResource"), element => element.Attribute("Include")!.Value.Contains("settings.schema.json", StringComparison.Ordinal));
+    }
+
+    private static XDocument LoadProject(string relativePath)
+    {
+        return XDocument.Load(Path.Combine(RepositoryRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "SimuKit.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new DirectoryNotFoundException("Could not locate SimuKit.sln.");
+    }
+}

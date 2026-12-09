@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    name: Headless (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - run: dotnet restore SimuKit.Headless.slnf
+      - run: dotnet build SimuKit.Headless.slnf -c Release --no-restore
+      - run: dotnet test SimuKit.Headless.slnf -c Release --no-build
+
+  windows:
+    name: Full solution (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - run: dotnet restore SimuKit.sln
+      - run: dotnet build SimuKit.sln -c Release --no-restore
+      - run: dotnet test SimuKit.sln -c Release --no-build

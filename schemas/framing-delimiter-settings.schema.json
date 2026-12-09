@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:framing-delimiter-settings:v1",
+  "title": "Delimiter framing settings",
+  "type": "object",
+  "properties": {
+    "startBytes": { "type": "string", "pattern": "^(?:[0-9A-Fa-f]{2}\\s*)+$" },
+    "endBytes": { "type": "string", "pattern": "^(?:[0-9A-Fa-f]{2}\\s*)+$" },
+    "maximumFrameSize": { "type": "integer", "minimum": 1, "maximum": 67108864 }
+  },
+  "required": ["startBytes", "endBytes"],
+  "additionalProperties": false
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:virtualport-existing:v1",
+  "title": "Existing virtual serial endpoints settings",
+  "description": "Endpoint names are configured in transport.virtualPort.settings.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

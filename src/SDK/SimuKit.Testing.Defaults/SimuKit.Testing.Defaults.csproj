@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Testing.Defaults</AssemblyName>
+    <RootNamespace>SimuKit.Testing.Defaults</RootNamespace>
+    <PackageId>SimuKit.Testing.Defaults</PackageId>
+    <Version>0.1.0-alpha</Version>
+    <Description>Default SimuKit plugin composition for the framework-neutral testing SDK.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
+    <ProjectReference Include="../SimuKit.Testing/SimuKit.Testing.csproj" />
+    <EmbeddedResource Include="../../../schemas/*-settings.schema.json" Link="schemas/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

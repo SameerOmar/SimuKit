@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:virtualport-socat:v1",
+  "title": "socat PTY provider settings",
+  "type": "object",
+  "required": ["executablePath"],
+  "properties": {
+    "executablePath": { "type": "string", "minLength": 1 },
+    "operationTimeoutMs": { "type": "integer", "minimum": 100, "maximum": 120000 }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.HostLoadPlugin</AssemblyName>
+    <RootNamespace>SimuKit.HostLoadPlugin</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+    <ProjectReference Include="../SimuKit.PluginDependency/SimuKit.PluginDependency.csproj" />
+  </ItemGroup>
+</Project>

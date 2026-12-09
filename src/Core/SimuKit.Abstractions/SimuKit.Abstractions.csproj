@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Abstractions</AssemblyName>
+    <RootNamespace>SimuKit.Abstractions</RootNamespace>
+    <Description>Canonical framework-independent public contracts for SimuKit.</Description>
+    <PackageId>SimuKit.Abstractions</PackageId>
+    <Version>0.1.0-alpha</Version>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

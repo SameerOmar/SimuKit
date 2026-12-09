@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <ProjectReference Include="../../../src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+    <ProjectReference Include="../../../src/Core/SimuKit.PluginHost/SimuKit.PluginHost.csproj" />
+    <ProjectReference Include="../../Fixtures/SimuKit.HostLoadPlugin/SimuKit.HostLoadPlugin.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyHostPluginFixture" AfterTargets="Build">
+    <ItemGroup>
+      <HostPluginFixture Include="$(MSBuildThisFileDirectory)..\..\Fixtures\SimuKit.HostLoadPlugin\bin\$(Configuration)\net10.0\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HostPluginFixture)" DestinationFolder="$(OutDir)PluginFixture" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

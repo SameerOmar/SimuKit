@@ -1,0 +1,215 @@
+// -----------------------------------------------------------------------
+//  <copyright file="SimuKitTestDevice.cs" company="Excerya">
+//      Author: Sameer Omar
+//      Copyright (c) Excerya. All rights reserved.
+//  </copyright>
+// -----------------------------------------------------------------------
+
+using System.Collections.Immutable;
+using System.Text.Json;
+using SimuKit.Abstractions.Models;
+using SimuKit.Abstractions.Plugins;
+using SimuKit.Engine;
+
+namespace SimuKit.Testing;
+
+/// <summary>Framework-neutral endpoint, event, wait, and assertion helpers for one device.</summary>
+public sealed class SimuKitTestDevice
+{
+    private const string MatchedRuleCode = "BEHAVIOR_RULE_MATCHED";
+    private readonly SimuKitHost _host;
+    private readonly SimulationDevice _device;
+    private readonly long _historyStartSequence;
+
+    internal SimuKitTestDevice(SimuKitHost host, SimulationDevice device, long historyStartSequence)
+    {
+        _host = host;
+        _device = device;
+        _historyStartSequence = historyStartSequence;
+    }
+
+    /// <summary>Stable profile device ID.</summary>
+    public string Id => _device.Id;
+
+    /// <summary>Published generic endpoint metadata (for example a COM name or HTTP base URL).</summary>
+    public SimulationEndpoint Endpoint => _device.Endpoint;
+
+    /// <summary>Current immutable state and variable snapshot.</summary>
+    public DeviceSnapshot Snapshot => _device.Snapshot;
+
+    /// <summary>Triggers a named profile event with JSON-serialized parameters.</summary>
+    public ValueTask TriggerEventAsync(string name, CancellationToken cancellationToken = default)
+    {
+        return _device.TriggerEventAsync(new DeviceEvent(name), cancellationToken);
+    }
+
+    /// <summary>Triggers a named profile event with JSON-serialized parameters.</summary>
+    public ValueTask TriggerEventAsync<T>(string name, T parameters, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ImmutableDictionary<string, JsonElement> values = JsonSerializer.SerializeToElement(parameters).EnumerateObject().ToImmutableDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
+        return _device.TriggerEventAsync(new DeviceEvent(name, values), cancellationToken);
+    }
+
+    /// <summary>Resets device state and invalidates delayed work from the previous generation.</summary>
+    public ValueTask ResetAsync(CancellationToken cancellationToken = default)
+    {
+        return _device.ResetAsync(cancellationToken);
+    }
+
+    /// <summary>Waits for a state reached after the host's readiness barrier.</summary>
+    public async ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(state);
+        ValidateTimeout(timeout);
+        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
+        long sequence = _historyStartSequence;
+        try
+        {
+            while (true)
+            {
+                if (StringComparer.Ordinal.Equals(_device.Snapshot.State, state))
+                {
+                    return _device.Snapshot;
+                }
+
+                EngineTraceSnapshot history = _host.GetHistorySince(sequence);
+                sequence = history.LatestSequence;
+                if (StringComparer.Ordinal.Equals(_device.Snapshot.State, state))
+                {
+                    return _device.Snapshot;
+                }
+
+                await _host.WaitForTraceChangeAsync(sequence, linked.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw Failure($"Timed out waiting for device state '{state}'.");
+        }
+    }
+
+    /// <summary>Waits until a named rule-match diagnostic is retained in session history.</summary>
+    public async ValueTask<EngineTraceRecord> WaitForRuleAsync(string ruleId, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
+        ValidateTimeout(timeout);
+        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
+        long sequence = _historyStartSequence;
+        try
+        {
+            while (true)
+            {
+                EngineTraceSnapshot history = _host.GetHistorySince(sequence);
+                EngineTraceRecord? match = history.Records.FirstOrDefault(record => record.Sequence > _historyStartSequence &&
+                    record.Diagnostic?.Code == MatchedRuleCode &&
+                    StringComparer.Ordinal.Equals(ParseRuleId(record.Diagnostic.Message), ruleId));
+                if (match is not null)
+                {
+                    return match;
+                }
+
+                sequence = history.LatestSequence;
+                await _host.WaitForTraceChangeAsync(sequence, linked.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw Failure($"Timed out waiting for rule '{ruleId}' to match.");
+        }
+    }
+
+    /// <summary>Checks current behavior state.</summary>
+    public void VerifyState(string expected)
+    {
+        if (!StringComparer.Ordinal.Equals(expected, Snapshot.State))
+        {
+            throw Failure($"Expected state '{expected}', actual state was '{Snapshot.State}'.");
+        }
+    }
+
+    /// <summary>Checks a JSON variable by deserializing it to the requested BCL type.</summary>
+    public void VerifyVariable<T>(string name, T expected)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (!Snapshot.Variables.TryGetValue(name, out JsonElement actual))
+        {
+            throw Failure($"Variable '{name}' is not declared.");
+        }
+
+        T? value = actual.Deserialize<T>();
+        if (!EqualityComparer<T>.Default.Equals(expected, value))
+        {
+            throw Failure($"Variable '{name}' expected '{expected}', actual value was '{actual.GetRawText()}'.");
+        }
+    }
+
+    /// <summary>Checks a rule's occurrence count in complete retained history since host readiness.</summary>
+    public void VerifyRuleMatched(string ruleId, Times times)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
+        ArgumentNullException.ThrowIfNull(times);
+        EngineTraceSnapshot history = _host.GetHistorySince(_historyStartSequence);
+        int count = history.Records.Count(record => record.Sequence > _historyStartSequence &&
+            record.Diagnostic?.Code == MatchedRuleCode &&
+            StringComparer.Ordinal.Equals(ParseRuleId(record.Diagnostic.Message), ruleId));
+        if (!times.Matches(count))
+        {
+            throw Failure($"Rule '{ruleId}' expected {times}, actual match count was {count}.");
+        }
+    }
+
+    /// <summary>Verifies an ordered subsequence (or exact sequence) of metadata-only trace records.</summary>
+    public void VerifySequence(IReadOnlyList<TraceExpectation> expected, bool exact = false)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        EngineTraceSnapshot history = _host.GetHistorySince(_historyStartSequence);
+        EngineTraceRecord[] actual = history.Records.Where(record => record.Sequence > _historyStartSequence && record.DeviceId == Id).ToArray();
+        if (exact)
+        {
+            if (actual.Length != expected.Count || actual.Where((record, index) => !expected[index].Matches(record)).Any())
+            {
+                throw Failure($"Expected exact trace sequence [{string.Join(", ", expected)}], actual kinds were [{string.Join(", ", actual.Select(record => record.Kind))}].");
+            }
+
+            return;
+        }
+
+        int index = 0;
+        foreach (EngineTraceRecord? record in actual)
+        {
+            if (index < expected.Count && expected[index].Matches(record))
+            {
+                index++;
+            }
+        }
+
+        if (index != expected.Count)
+        {
+            throw Failure($"Expected ordered trace sequence [{string.Join(", ", expected)}], actual kinds were [{string.Join(", ", actual.Select(record => record.Kind))}].");
+        }
+    }
+
+    private SimulationAssertionException Failure(string message)
+    {
+        IEnumerable<string> tail = _host.GetTraceSnapshot().Records.TakeLast(12)
+            .Select(record => $"#{record.Sequence} {record.Kind} device={record.DeviceId ?? "-"} diagnostic={record.Diagnostic?.Code ?? "-"}");
+        return new SimulationAssertionException($"{message} Device '{Id}' is in state '{Snapshot.State}'. Trace tail: {string.Join(" | ", tail)}");
+    }
+
+    private static string? ParseRuleId(string message)
+    {
+        const string prefix = "Behavior rule matched: ";
+        return message.StartsWith(prefix, StringComparison.Ordinal) ? message[prefix.Length..] : null;
+    }
+
+    private static void ValidateTimeout(TimeSpan timeout)
+    {
+        if (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromMinutes(10))
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        }
+    }
+}

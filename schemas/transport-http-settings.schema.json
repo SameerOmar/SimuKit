@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:transport-http:v1",
+  "title": "HTTP loopback transport settings",
+  "type": "object",
+  "properties": {
+    "host": { "enum": ["127.0.0.1", "::1"] },
+    "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "maximumRequestBodyBytes": { "type": "integer", "minimum": 1, "maximum": 16777216 },
+    "maximumResponseBodyBytes": { "type": "integer", "minimum": 1, "maximum": 16777216 },
+    "queueCapacity": { "type": "integer", "minimum": 1, "maximum": 8192 },
+    "requestTimeoutMs": { "type": "integer", "minimum": 1, "maximum": 600000 },
+    "callbackAllowlist": {
+      "type": "object",
+      "description": "Explicit callback IDs mapped to fixed HTTP(S) targets with IP literal hosts.",
+      "propertyNames": { "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" },
+      "additionalProperties": { "type": "string", "format": "uri" }
+    },
+    "allowPrivateCallbackTargets": { "type": "boolean", "default": false }
+  },
+  "additionalProperties": false
+}

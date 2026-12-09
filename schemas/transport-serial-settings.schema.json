@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:transport-serial:v1",
+  "title": "Serial transport settings",
+  "type": "object",
+  "properties": {
+    "portMode": { "enum": ["physical", "virtual"] },
+    "portName": { "type": "string", "minLength": 1 },
+    "baudRate": { "type": "integer", "minimum": 1, "maximum": 12000000 },
+    "dataBits": { "type": "integer", "minimum": 5, "maximum": 8 },
+    "parity": { "enum": ["None", "Odd", "Even", "Mark", "Space"] },
+    "stopBits": { "enum": ["One", "OnePointFive", "Two"] },
+    "handshake": { "enum": ["None", "XOnXOff", "RequestToSend", "RequestToSendXOnXOff"] },
+    "dtrEnable": { "type": "boolean" }, "rtsEnable": { "type": "boolean" },
+    "readTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 600000 },
+    "writeTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 600000 },
+    "readBufferSize": { "type": "integer", "minimum": 1, "maximum": 65536 },
+    "maximumWriteBytes": { "type": "integer", "minimum": 1, "maximum": 67108864 },
+    "queueCapacity": { "type": "integer", "minimum": 1, "maximum": 8192 }
+  },
+  "allOf": [
+    { "if": { "properties": { "portMode": { "const": "physical" } }, "required": ["portMode"] }, "then": { "required": ["portName"] } }
+  ],
+  "additionalProperties": false
+}

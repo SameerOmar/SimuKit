@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Engine</AssemblyName>
+    <RootNamespace>SimuKit.Engine</RootNamespace>
+    <Description>Framework-independent simulation microkernel.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

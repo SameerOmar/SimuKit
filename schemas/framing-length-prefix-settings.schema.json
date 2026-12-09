@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:framing-length-prefix-settings:v1",
+  "title": "Length-prefix framing settings",
+  "type": "object",
+  "properties": {
+    "lengthFieldOffset": { "type": "integer", "minimum": 0, "maximum": 67108863 },
+    "lengthFieldWidth": { "enum": [1, 2, 4] },
+    "byteOrder": { "enum": ["bigEndian", "littleEndian"] },
+    "lengthIncludesPrefix": { "type": "boolean" },
+    "maximumFrameSize": { "type": "integer", "minimum": 1, "maximum": 67108864 }
+  },
+  "required": ["lengthFieldWidth"],
+  "additionalProperties": false
+}

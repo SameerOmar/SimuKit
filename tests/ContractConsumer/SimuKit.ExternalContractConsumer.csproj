@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.ExternalContractConsumer</AssemblyName>
+    <RootNamespace>SimuKit.ExternalContractConsumer</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

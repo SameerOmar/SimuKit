@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>SimuKit.VirtualPort.Providers</AssemblyName><RootNamespace>SimuKit.VirtualPort.Providers</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" />
+    <ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="SimuKit.VirtualPort.Providers.Tests" /></ItemGroup>
+</Project>

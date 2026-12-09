@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:transport-memory:v1",
+  "title": "In-memory transport settings",
+  "type": "object",
+  "properties": {
+    "queueCapacity": { "type": "integer", "minimum": 1, "maximum": 8192 },
+    "maximumPayloadBytes": { "type": "integer", "minimum": 1, "maximum": 67108864 }
+  },
+  "additionalProperties": false
+}

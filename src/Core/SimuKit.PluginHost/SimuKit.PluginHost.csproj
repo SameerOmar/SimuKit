@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.PluginHost</AssemblyName>
+    <RootNamespace>SimuKit.PluginHost</RootNamespace>
+    <Description>Plugin registration, trust policy, and extension resolution for SimuKit.</Description>
+    <PackageId>SimuKit.PluginHost</PackageId>
+    <Version>0.1.0-alpha</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
+  </ItemGroup>
+</Project>
