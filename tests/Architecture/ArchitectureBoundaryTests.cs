@@ -182,6 +182,30 @@ public sealed class ArchitectureBoundaryTests
         }
     }
 
+    /// <summary>Confirms network implementations stay in one plugin and schemas match registered IDs.</summary>
+    [Fact]
+    public void NetworkTransportsStayAtThePluginBoundary()
+    {
+        XDocument network = LoadProject("src/Plugins/SimuKit.Transport.Network/SimuKit.Transport.Network.csproj");
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], network.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value));
+        Assert.Equal(["Microsoft.AspNetCore.App"], network.Descendants("FrameworkReference").Select(element => element.Attribute("Include")!.Value));
+
+        foreach ((string file, string id) in new[]
+        {
+            ("transport-tcp-settings.schema.json", "urn:simukit:settings:transport-tcp:v1"),
+            ("transport-udp-settings.schema.json", "urn:simukit:settings:transport-udp:v1"),
+            ("transport-websocket-settings.schema.json", "urn:simukit:settings:transport-websocket:v1")
+        })
+        {
+            using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas", file)));
+            Assert.Equal(id, schema.RootElement.GetProperty("$id").GetString());
+            Assert.Equal("https://json-schema.org/draft/2020-12/schema", schema.RootElement.GetProperty("$schema").GetString());
+        }
+
+        XDocument engine = LoadProject("src/Core/SimuKit.Engine/SimuKit.Engine.csproj");
+        Assert.DoesNotContain(engine.Descendants("ProjectReference"), element => element.Attribute("Include")!.Value.Contains("Network", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Confirms P10 framing and packet schema documents have stable local identifiers.</summary>
     [Fact]
     public void ConfigurableProtocolAndFramingSchemasHaveStableIdentifiers()

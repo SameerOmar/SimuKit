@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:transport-websocket:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "host": { "type": "string", "default": "127.0.0.1", "format": "ipv4-or-ipv6-loopback" },
+    "port": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0 },
+    "path": { "type": "string", "minLength": 1, "maxLength": 256, "default": "/ws" },
+    "maxConnections": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 128 },
+    "queueCapacity": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 256 },
+    "maximumMessageBytes": { "type": "integer", "minimum": 1, "maximum": 16777216, "default": 1048576 },
+    "allowedOrigins": { "type": "array", "maxItems": 64, "items": { "type": "string", "format": "uri" }, "default": [] }
+  }
+}

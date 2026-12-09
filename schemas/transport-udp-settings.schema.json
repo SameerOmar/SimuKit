@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:transport-udp:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "host": { "type": "string", "default": "127.0.0.1", "format": "ipv4-or-ipv6-loopback" },
+    "port": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0 },
+    "maxPeers": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 128 },
+    "maxDatagramBytes": { "type": "integer", "minimum": 1, "maximum": 65507, "default": 65507 },
+    "queueCapacity": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 256 }
+  }
+}

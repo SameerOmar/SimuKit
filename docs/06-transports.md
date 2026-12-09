@@ -151,8 +151,30 @@ fake port abstraction; OS-visible loopback tests remain skipped until P08
 provides a real provider and a supported runner. See
 [serial settings and configuration normalization](adr/ADR-014-serial-transport-settings-normalization.md).
 
-## Future network transports
-TCP listener port 0, per connection framer and bounded outbox, max connections, graceful close/reset. UDP preserves datagram boundaries; reply to captured sender endpoint, max datagram and bounded queue, no connection assumptions. WebSocket HTTP upgrade, message fragmentation assembly, binary/text metadata, ping/close lifecycle, max messages. All use same registry and normalized envelope; no protocol-specific core branches. In-memory duplex channels model message or stream mode explicitly; not equivalent to OS-level communication.
+## P13 loopback network transports
+
+`SimuKit.Transport.Network` registers `transport.tcp`, `transport.udp`, and
+`transport.websocket` using the same `ITransportAdapter` contract as serial and
+HTTP. All listeners require an explicit loopback IP literal, default to
+127.0.0.1 and port 0, and report their bound endpoint. TCP emits owned stream
+chunks tagged with a stable per-connection ID so Engine framing remains
+isolated per connection; sends are serialized per connection. UDP emits one
+envelope for each datagram and retains a bounded peer token so replies go to
+the captured sender. WebSocket assembles fragmented messages before enqueue,
+records text/binary type metadata, bounds message size and allowlists supplied
+browser origins. Queues, connections/peers, stream read chunks, UDP datagrams,
+and inbound/outbound WebSocket messages are bounded. These are plaintext loopback transports;
+TLS and arbitrary public-interface binding are not implemented.
+
+UDP peer entries are bounded for the adapter lifetime and currently have no
+idle expiration; once the configured peer limit is reached, new peers are
+dropped until restart. The endpoint lifecycle closes active TCP/WebSocket
+connections and drains/cancels workers on stop. See `schemas/transport-*-settings.schema.json`
+for the P13 settings contracts. Network transports are included in the default
+plugin composition, but remain selected explicitly by JSON profile IDs.
+
+In-memory duplex channels model message or stream mode explicitly; they are
+not equivalent to OS-level communication.
 
 ## Framing and configurable protocol
 Framers: pass-through for complete message, delimiter/start-end with escape rules, fixed length, length prefix (offset/width/endianness/includes header), time gap with explicit timer contract. Support split/coalesced input, invalid length resync, max frame and timeout. Raw frame includes markers, decoded payload separate. Checksums configured by algorithm parameters (polynomial, init, reflection, xorout, byte order, coverage); verify standard test vectors. Configurable binary field spec includes name, offset or previous-field relative offset, type, length expression, endian, constant/enum, bounds; no overlapping fields unless explicit bit fields. Validate before reading/writing, checked arithmetic, BCD validity. Protocol-specific stateful handshake or unsupported framing needs custom adapter. HTTP/JSON protocol adapters preserve metadata; generic behavior uses logical commands/fields rather than vendor names in core.

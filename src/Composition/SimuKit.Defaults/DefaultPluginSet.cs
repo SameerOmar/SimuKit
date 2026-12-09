@@ -12,12 +12,13 @@ using SimuKit.Protocol.Http;
 using SimuKit.Reference;
 using SimuKit.Transport.Http;
 using SimuKit.Transport.InMemory;
+using SimuKit.Transport.Network;
 using SimuKit.Transport.Serial;
 using SimuKit.VirtualPort.Providers;
 
 namespace SimuKit.Defaults;
 
-/// <summary>Portable composition of generic behavior, in-memory/serial/HTTP transports, and reference codecs.</summary>
+/// <summary>Portable composition of generic behavior, in-memory/serial/HTTP/network transports, and reference codecs.</summary>
 public sealed class DefaultPluginSet : IDisposable
 {
     private DefaultPluginSet(InMemoryTransportHub inMemory, PluginCatalog catalog)
@@ -60,6 +61,7 @@ public sealed class DefaultPluginSet : IDisposable
                 new SerialTransportPlugin(),
                 new ExistingVirtualPortPlugin(),
                 new HttpTransportPlugin(),
+                new NetworkTransportsPlugin(),
                 new HttpProtocolPlugin()
             };
             foreach (ISimulatorPlugin plugin in plugins)

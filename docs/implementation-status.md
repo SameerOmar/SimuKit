@@ -714,4 +714,51 @@ Commands ran on Windows 11 with .NET SDK 10.0.404. Windows SerialLoom tests used
 - [x] Unsupported disconnect is capability checked; trace and sanitized report surfaces expose applied fault kinds and diagnostic codes without response payloads.
 - [x] Full/headless Release builds and test suites pass; P08 real endpoint evidence, P11 clean package consumer, G1–G10 evidence, skips and limitations are recorded.
 
-P12 is complete. Stop here; do not begin P13 until separately requested.
+P12 is complete. P13 was requested separately and its implementation record follows.
+
+## P13 — Network transports
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404.
+
+### Delivered
+
+- Added `SimuKit.Transport.Network`, registering `transport.tcp`, `transport.udp`, and `transport.websocket` through the established transport contract. Default composition includes these registrations; profiles still choose transport IDs explicitly.
+- TCP binds an explicit loopback address, uses a dynamic port by default, accepts a configured maximum number of clients, emits copied stream chunks tagged with per-connection and correlation IDs, and serializes sends per client. Framing remains the Engine's per-connection responsibility.
+- UDP preserves each datagram as one envelope, keeps a bounded peer-token table, and sends replies only to the endpoint captured for that token. Datagrams over configured maximum are dropped with a safe diagnostic.
+- WebSocket binds loopback with dynamic port by default, validates path and optional Origin allowlist, assembles fragments into bounded messages, records text/binary metadata, and bounds inbound and outbound message sizes and active connections.
+- Added three settings schemas, unit tests for registration and invalid bounds, real loopback TCP/UDP/WebSocket integration tests, and an architecture test checking dependency isolation and stable schema IDs.
+- No contracts or core projects changed; no ADR was required.
+
+### Architectural decisions and limitations
+
+- Network listeners accept only explicit IPv4/IPv6 loopback literals. TLS and non-loopback binding are deliberately unsupported in P13.
+- UDP has no connection lifecycle. Peer tokens are bounded for one adapter lifetime and are not expired, so new peers are dropped once the configured table is full until the adapter restarts.
+- WebSocket clients without an Origin header are accepted for native clients. When Origin is present, it must exactly match one configured HTTP(S) origin; the default empty list denies browser origins.
+- TCP stream reads are chunks, not packets. Device framing is isolated by the existing envelope connection ID. Generic behavior response routing is carried by the stable correlation token without changes to Core.
+
+### Validation evidence
+
+Commands ran on Windows 11 with .NET SDK 10.0.404. Network integration used real loopback TCP, UDP and Kestrel WebSocket clients. No external interfaces, drivers or installations were used by P13 tests.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; 40 projects restored or up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes the Windows-targeted Studio project. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Passed; 140 passed, 0 failed, 5 skipped. The skips are operator-provisioned physical serial pair, Existing provider pair, opt-in SerialLoom POC and same-session serial+HTTP test, and Unix-only socat POC. |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build --logger trx --results-directory D:\Temp\SimuKitP13HeadlessFinal` | Passed; 140 passed, 0 failed, 5 skipped (same environment-dependent serial/provider tests). |
+| `dotnet test tests/Unit/SimuKit.Network.Tests/SimuKit.Network.Tests.csproj -c Release` | Passed; 8 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Network.IntegrationTests/SimuKit.Network.IntegrationTests.csproj -c Release` | Passed; 4 passed, 0 failed, 0 skipped. |
+| Architecture boundary test within full/headless suites | Passed; 18 tests, including P13 plugin isolation, schema IDs and no Engine dependency. |
+
+All 5 skipped tests were reported as skipped and not simulated. An early redundant full-solution run with TRX logging was manually interrupted while investigating a long-running WebSocket shutdown with an active client. The WebSocket receive loop was linked to adapter shutdown; the final full and headless standard runs and the complete headless TRX run then passed. The complete headless TRX run recorded 145 total cases (140 passed and 5 skipped).
+
+### P13 acceptance
+
+- [x] TCP, UDP and WebSocket are registered as isolated plugins and included in default composition.
+- [x] Real loopback clients exercise concurrent TCP connections, TCP reply routing and disconnect cleanup; UDP datagram preservation and captured-peer reply routing; WebSocket fragmentation, message type, malformed HTTP upgrade rejection and Origin policy.
+- [x] Network settings and resource bounds are represented by versioned JSON Schemas and tested; architecture tests enforce the plugin dependency boundary and no Engine network dependency.
+- [x] Full/headless Release validation and final result recording.
+
+P13 is complete. Stop here; do not begin P14 until separately requested.

@@ -7,6 +7,7 @@
     <ProjectReference Include="../../Plugins/SimuKit.Transport.Serial/SimuKit.Transport.Serial.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.Transport.Http/SimuKit.Transport.Http.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Transport.Network/SimuKit.Transport.Network.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.Protocol.Http/SimuKit.Protocol.Http.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.Reference/SimuKit.Reference.csproj" />
   </ItemGroup>
