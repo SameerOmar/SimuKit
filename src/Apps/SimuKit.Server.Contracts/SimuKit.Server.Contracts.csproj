@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Server.Contracts</AssemblyName>
+    <RootNamespace>SimuKit.Server.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

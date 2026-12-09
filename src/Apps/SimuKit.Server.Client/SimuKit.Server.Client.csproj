@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Server.Client</AssemblyName>
+    <RootNamespace>SimuKit.Server.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimuKit.Server.Contracts/SimuKit.Server.Contracts.csproj" />
+  </ItemGroup>
+</Project>

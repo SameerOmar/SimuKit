@@ -26,20 +26,31 @@ simukit replay <capture.jsonl> --request <hex> [--connection <id>] [--match exac
 Exit codes: 0 success, 2 invalid configuration/capture, 3 missing provider or dependency, 4 usage/startup/runtime failure, 5 scenario assertion failure, and 130 interrupted. No driver installation command is provided. Control running sessions through this foreground process or the future server API, not implicit global state.
 
 ## Server (P18)
-ASP.NET Core control plane with separate simulated endpoints. Default loopback, explicit remote binding and TLS/auth. API version `/api/v1`:
+`SimuKit.Server` is a separate ASP.NET Core composition root. The control plane defaults to `127.0.0.1:8080`; its health probe is public, while every `/api/v1` operation requires a bearer API key. Non-loopback binding requires `SIMUKIT_ALLOW_REMOTE_BIND=true`, a TLS certificate, API keys, and a separate advertised address. CORS and anonymous access are disabled. The server starts only workspaces in its configured approved catalog; clients send an ID and cannot submit paths, profiles, manifests, or plugin code.
+
+The v1 management API is rooted at `/api/v1`:
+
 | Method/path | Behavior |
 |---|---|
-| POST /sessions | validate workspace payload or approved profile ID, create session, 201 + endpoint list |
-| GET /sessions/{id} | snapshot + lifecycle |
-| DELETE /sessions/{id} | idempotent stop/dispose |
-| GET /sessions/{id}/devices | device snapshots |
-| POST /sessions/{id}/devices/{deviceId}/events | validated event, return command outcome |
-| PATCH /sessions/{id}/devices/{deviceId}/variables | typed runtime overrides |
-| POST /sessions/{id}/devices/{deviceId}/faults | set/clear fault |
-| GET /sessions/{id}/traffic?after=...&limit=... | bounded trace page, truncation flag |
-| GET /plugins | safe descriptors/capabilities, no secrets |
+| `GET /info` | API version and distinct bind/advertised management addresses |
+| `POST /sessions` | Starts a ready session from `{ "workspaceId": "demo" }`; returns session ID, lifecycle, TTL and device endpoints |
+| `GET /sessions/{id}` | Session lifecycle and device snapshots |
+| `DELETE /sessions/{id}` | Idempotent stop and deterministic disposal |
+| `GET /sessions/{id}/devices` | Device state, revisions, endpoint details, and variable names/types (not values) |
+| `POST /sessions/{id}/devices/{deviceId}/events` | Queues a named device event with bounded JSON parameters |
+| `PATCH /sessions/{id}/devices/{deviceId}/variables` | Sets a declared variable while preserving its JSON type |
+| `POST /sessions/{id}/devices/{deviceId}/faults` | Enables or disables a profile-declared fault |
+| `GET /sessions/{id}/traffic?after=...&limit=...` | Bounded metadata-only trace page with cursor and truncation flag |
+| `GET /plugins` | Safe registered plugin and extension descriptors with extensible capability identifiers |
+| WebSocket `/api/v1/diagnostics` | SignalR JSON protocol; invoke `Subscribe(sessionId, after)` to receive bounded `Trace`, `Diagnostic`, `Gap`, and `SessionEnded` messages |
 
-ProblemDetails error mapping: 400 validation, 401/403 auth, 404 not found, 409 lifecycle conflict, 429 quota, 503 unavailable provider. Session scoped ownership, every request authorizes session access; no arbitrary filesystem path or plugin upload through API. SignalR stream with bounded subscriptions and reconnect cursor; slow clients dropped or receive gap notice. Server session quotas, TTL, idle cleanup, total trace budgets and startup rate limit. Docker supports network transports; virtual serial only with explicit device/PTY environment. Client SDK mirrors host control interface where feasible, but remote endpoints may be inaccessible due to network topology; expose advertised address separately from bind address.
+Credentials map to stable owner IDs. Each session is owned by the credential that created it; another owner receives 404 for reads/stops to avoid leaking session existence. Errors use RFC 9457-style bodies and stable codes: 400 validation, 401 missing/invalid credential, 404 unavailable resource or wrong owner, 409 lifecycle conflict, 429 quota, and 503 startup/provider/runtime failure. Active session count, per-owner sessions, diagnostic subscriptions, request bodies, event parameters, variable values, trace history and trace messages are bounded. Sessions expire at the earlier of their absolute lifetime and idle TTL. Disconnecting a SignalR client releases its subscription; reconnect with the last received sequence. If bounded trace retention has overwritten that cursor, the server emits `Gap` with the earliest retained sequence.
+
+The remote client library uses `HttpClient` and the BCL `ClientWebSocket` SignalR JSON protocol. Repeated deletion of a missing session succeeds, while a session owned by another credential remains a 404 error to the client. Management and simulated device endpoints remain separate: device addresses are returned directly, and `GET /info` reports the control bind address separately from its optional public address. Network topology may make a simulation endpoint inaccessible from a remote client; configure the transport and deployment port mapping for the advertised reachability. Endpoint metadata is bounded and sensitive-key names and URI query/user-info are omitted from management responses. Variable names and JSON types are returned; variable values and traffic payloads are not.
+
+`SIMUKIT_PROFILE_ROOT` selects the trusted workspace root; `SIMUKIT_WORKSPACE_CATALOG` is an operator-configured JSON object from workspace IDs to relative files. Configure one bearer key with `SIMUKIT_API_KEY` and optional `SIMUKIT_API_OWNER`, or multiple owner/token pairs through `SIMUKIT_API_KEYS`. Other settings are `SIMUKIT_BIND_ADDRESS`, `SIMUKIT_PORT`, `SIMUKIT_ALLOW_REMOTE_BIND`, `SIMUKIT_TLS_CERTIFICATE`, `SIMUKIT_TLS_CERTIFICATE_PASSWORD`, and `SIMUKIT_ADVERTISED_ADDRESS`. Secrets are never included in logs or API responses. See [server operations](../src/Apps/SimuKit.Server/README.md) and [ADR-023](adr/ADR-023-server-control-plane-boundaries.md).
+
+The multi-stage Dockerfile publishes the server and approved sample profiles. The container does not install serial drivers; network transports work inside the container, while virtual serial requires an explicit host device/PTY configuration and mapping. Run the real image smoke with `pwsh -NoProfile -File eng/test-server-container.ps1`. The API's default loopback binding remains in force unless deployment explicitly supplies TLS, authentication, remote binding, and an advertised management address.
 
 ## Observability
 ILogger structured scope session/device/correlation; EventSource or OpenTelemetry counters for messages, unmatched, failures, queue depth, active sessions, lease count, request latency. Avoid high-cardinality metric labels (session IDs in logs not metrics). Trace retention bounded. Reports JSON, escaped HTML, JUnit XML; redact at capture/export; include tool/version, OS, config hash, seed, test outcome, truncated count. No telemetry sent externally by default.

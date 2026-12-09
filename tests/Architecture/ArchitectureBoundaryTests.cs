@@ -91,6 +91,38 @@ public sealed class ArchitectureBoundaryTests
         Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
     }
 
+    /// <summary>Confirms server wire contracts remain BCL-only and the remote client has no server or WPF dependency.</summary>
+    [Fact]
+    public void ServerContractsAndClientRemainFrameworkIndependent()
+    {
+        XDocument contracts = LoadProject("src/Apps/SimuKit.Server.Contracts/SimuKit.Server.Contracts.csproj");
+        XDocument client = LoadProject("src/Apps/SimuKit.Server.Client/SimuKit.Server.Client.csproj");
+
+        Assert.Empty(contracts.Descendants("ProjectReference"));
+        Assert.Empty(contracts.Descendants("PackageReference"));
+        string[] clientReferences = client.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+        Assert.Equal(["../SimuKit.Server.Contracts/SimuKit.Server.Contracts.csproj"], clientReferences);
+        Assert.Empty(client.Descendants("PackageReference"));
+        Assert.DoesNotContain(client.Descendants(), element => element.Name.LocalName is "UseWPF" or "FrameworkReference");
+    }
+
+    /// <summary>Confirms the ASP.NET server is a headless composition root over existing runtime APIs.</summary>
+    [Fact]
+    public void ServerIsHeadlessCompositionRoot()
+    {
+        XDocument project = LoadProject("src/Apps/SimuKit.Server/SimuKit.Server.csproj");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+
+        Assert.Contains("../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj", references);
+        Assert.Contains("../../Core/SimuKit.Engine/SimuKit.Engine.csproj", references);
+        Assert.DoesNotContain(references, reference => reference.Contains("Studio", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
     /// <summary>Confirms Configuration depends only on contracts and its schema validator.</summary>
     [Fact]
     public void ConfigurationReferencesOnlyAbstractionsAndJsonSchemaValidator()

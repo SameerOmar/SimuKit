@@ -41,8 +41,13 @@ flowchart TD
  CLI --> DefaultPlugins
  Server --> Engine
  Server --> DefaultPlugins
+ Server --> Testing
+ Server --> ServerContracts
+ ServerClient --> ServerContracts
 ```
 Domain is internal or BCL-only shared value contracts; avoid cycles. PluginSdk is a convenience package referencing the canonical contract assembly, not a second copy of interfaces. Composition roots register plugins explicitly; `DefaultPlugins` excludes driver-installing components, includes Existing provider. Testing API uses public engine API, no direct WPF or specific provider dependency. Cross-platform solution filter excludes WPF.
+
+`SimuKit.Server.Contracts` contains BCL-only versioned wire models. `SimuKit.Server.Client` depends only on those models and BCL HTTP/WebSocket APIs. The ASP.NET Core server is an application composition root and may compose the Testing SDK and selected virtual-port providers; neither server nor client is referenced by Engine or plugin contracts.
 
 ## Repository structure
 ```

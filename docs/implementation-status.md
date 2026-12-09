@@ -950,3 +950,52 @@ The five skipped tests are the physical serial pair, same-session serial plus HT
 - [x] Architecture boundaries, full and headless Windows Release builds/tests, limitations, and results are documented.
 
 P17 is complete. Stop here; do not begin P18 until separately requested.
+
+## P18 — Simulation server
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. P14 and P17 acceptance records were present and complete before implementation.
+
+### Delivered
+
+- Added a versioned `/api/v1` ASP.NET Core management plane, BCL-only wire contracts, and a BCL HTTP/SignalR JSON WebSocket remote client. APIs create, inspect and stop sessions; control declared device events, variables and faults; return bounded trace metadata and plugin/extension descriptors; and report management bind and advertised addresses separately.
+- Added server-owned workspace catalog selection. Callers cannot provide profile paths or plugin code. Each created session belongs to its bearer identity; cross-owner access is hidden as 404. Missing-session deletion is idempotent, while the remote client preserves cross-owner 404 errors.
+- Added loopback defaults, explicit TLS and remote-binding requirements, constant-time API-key verification, request/event/value/session/stream bounds, absolute and idle TTL cleanup, sanitized endpoint metadata, trace cursor gaps, and subscription cancellation cleanup.
+- Added a multi-stage .NET 10 Docker image, least-privilege runtime user, HTTP-only approved demo workspace, and a real image smoke test using a temporary TLS certificate. Added operational guidance and [ADR-023](adr/ADR-023-server-control-plane-boundaries.md). No existing engine, plugin, or configuration contract changed.
+- Added architecture checks confirming the wire contracts and client stay framework-independent and the server remains an application composition root. The full solution and headless filter include the new projects.
+- Added server unit tests for loopback configuration, explicit remote-binding opt-in, remote HTTPS advertisement, trusted workspace containment, and unique owner identities.
+
+### Architectural decisions, limitations, and remaining issues
+
+- The server composes existing configuration, Engine, DefaultPlugins and Testing SDK APIs. `SimuKit.Server.Contracts` is BCL-only; `SimuKit.Server.Client` depends only on those contracts and BCL HTTP/WebSocket APIs. The server uses a host-configured trusted workspace catalog and does not load arbitrary assemblies from requests.
+- API keys are static operator configuration mapped to stable owner IDs; OAuth, a user database, dynamic plugin installation and key rotation workflows are outside P18. Operators must store and rotate credentials securely and use HTTPS for remote access.
+- The bundled demo uses HTTP and is intended for local/container smoke use. Network transports inside a container need deployment-specific port mapping to be reachable by clients. Serial devices and drivers are not installed by the server or image.
+- Diagnostics report bounded trace metadata without payloads. Reconnect uses a caller-supplied sequence; overwritten history produces a gap notification. The remote client does not implement transparent reconnect or action retries.
+- The first attempt to build the full and headless filters concurrently collided on shared `obj` files. Both required builds were rerun sequentially and passed. This was a local validation invocation race, not a source failure.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404 and Docker Desktop available. The full solution included the Windows-targeted Studio build; the headless filter excluded Studio. No macOS validation was requested or run.
+
+| Command | Result |
+|---|---|
+| `dotnet test tests/Integration/SimuKit.Server.IntegrationTests/SimuKit.Server.IntegrationTests.csproj -c Release` | Passed; 6 passed, 0 failed, 0 skipped, including the real Docker image TLS/API smoke test. |
+| `dotnet test tests/Unit/SimuKit.Server.Tests/SimuKit.Server.Tests.csproj -c Release` | Passed; 5 passed, 0 failed, 0 skipped. |
+| `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 192 passed, 0 failed, 5 skipped (197 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 192 passed, 0 failed, 5 skipped (197 total). |
+| `pwsh -NoProfile -File eng/test-server-container.ps1 -Port 18989` | Passed; authenticated HTTPS plugin and session API checks completed against the built container. |
+| `git diff --check` | Passed after final edits. |
+
+The five skipped tests are the physical serial pair, same-session serial plus HTTP workflow, SerialLoom pair, existing provider pair, and Unix-only socat PTY test. Each reports an explicit environment/provider skip; none was simulated. The P18 Docker smoke test was not skipped.
+
+### P18 acceptance
+
+- [x] Versioned session API and remote client work over authenticated HTTP and SignalR JSON WebSocket diagnostics.
+- [x] Cross-session authorization, session quota, TTL cleanup, cancellation/resource release, separate management/device endpoints, and container smoke are covered by passing integration tests.
+- [x] Docker image runs the server with an explicit unprivileged user and does not install serial drivers.
+- [x] Architecture checks, full and headless Windows Release builds/tests, security decisions, limitations, skips, and actual results are documented.
+
+P18 is complete. Stop here; do not begin P19 until separately requested.

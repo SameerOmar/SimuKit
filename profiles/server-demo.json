@@ -1,0 +1,11 @@
+{
+  "$schema": "../schemas/simulator.schema.json",
+  "schemaVersion": "1.0",
+  "name": "SimuKit Server HTTP Demo",
+  "devices": [
+    {
+      "profile": "payment-terminal.json",
+      "enabled": true
+    }
+  ]
+}

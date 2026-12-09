@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SimuKit.Server</AssemblyName>
+    <RootNamespace>SimuKit.Server</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimuKit.Server.Contracts/SimuKit.Server.Contracts.csproj" />
+    <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
+    <ProjectReference Include="../../Core/SimuKit.Engine/SimuKit.Engine.csproj" />
+    <ProjectReference Include="../../SDK/SimuKit.Testing/SimuKit.Testing.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />
+    <Content Include="../../../schemas/**/*.json" Link="schemas/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../profiles/**/*.json" Link="profiles/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
