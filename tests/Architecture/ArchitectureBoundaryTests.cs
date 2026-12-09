@@ -378,6 +378,20 @@ public sealed class ArchitectureBoundaryTests
         Assert.Contains("Binding Endpoint, Mode=OneWay", xaml, StringComparison.Ordinal);
     }
 
+    /// <summary>Confirms the dashboard is the initial dark shell and displays live workspace snapshots.</summary>
+    [Fact]
+    public void StudioDashboardUsesLiveWorkspaceData()
+    {
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        string shell = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs"));
+
+        Assert.Contains("Background=\"#0D1420\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding Workspace.Session.Devices}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding Workspace.VisibleTraffic}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Communication Monitor", xaml, StringComparison.Ordinal);
+        Assert.Contains("SelectedModule = Modules.First(module => module.Id == \"dashboard\")", shell, StringComparison.Ordinal);
+    }
+
     /// <summary>Confirms cross-platform builds exclude the Studio project.</summary>
     [Fact]
     public void HeadlessSolutionFilterDoesNotIncludeStudio()

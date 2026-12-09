@@ -253,6 +253,24 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    /// <summary>Resets a device in the active session and refreshes its displayed state.</summary>
+    [RelayCommand]
+    private async Task ResetDeviceAsync(string? deviceId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) || Session is null) return;
+        try
+        {
+            await _simulation.ResetDeviceAsync(deviceId, cancellationToken).ConfigureAwait(true);
+            Session = _simulation.GetSnapshot();
+            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
+            Status = $"Reset device '{deviceId}'.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            Status = exception.Message;
+        }
+    }
+
     /// <summary>Toggles a declared fault on the selected runtime device.</summary>
     [RelayCommand]
     private async Task ToggleFaultAsync(StudioFaultSnapshot? fault, CancellationToken cancellationToken)

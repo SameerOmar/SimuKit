@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     /// <summary>Current application shell state.</summary>
     public StudioShellViewModel ViewModel { get; }
 
+    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+
     private void SettingsPasswordLoaded(object sender, RoutedEventArgs e)
     {
         if (sender is PasswordBox { DataContext: SettingsFieldViewModel field } passwordBox && passwordBox.Password != field.Value)
