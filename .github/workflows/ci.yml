@@ -24,6 +24,9 @@ jobs:
       - run: dotnet restore SimuKit.Headless.slnf
       - run: dotnet build SimuKit.Headless.slnf -c Release --no-restore
       - run: dotnet test SimuKit.Headless.slnf -c Release --no-build
+      - run: dotnet run --project samples/SimuKit.Quickstart.Http -c Release
+      - run: dotnet run --project samples/SimuKit.Quickstart.InMemory -c Release
+      - run: pwsh -NoProfile -File eng/validate-docs.ps1
 
   windows:
     name: Full solution (Windows)
@@ -36,3 +39,6 @@ jobs:
       - run: dotnet restore SimuKit.sln
       - run: dotnet build SimuKit.sln -c Release --no-restore
       - run: dotnet test SimuKit.sln -c Release --no-build
+      - run: dotnet run --project samples/SimuKit.Quickstart.Http -c Release
+      - run: dotnet run --project samples/SimuKit.Quickstart.InMemory -c Release
+      - run: pwsh -NoProfile -File eng/validate-docs.ps1

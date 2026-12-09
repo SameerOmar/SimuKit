@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SDK/SimuKit.Testing/SimuKit.Testing.csproj" />
+    <ProjectReference Include="../../src/SDK/SimuKit.Testing.Defaults/SimuKit.Testing.Defaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../profiles/payment-terminal.json" Link="profiles/payment-terminal.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

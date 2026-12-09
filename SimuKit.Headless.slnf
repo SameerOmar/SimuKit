@@ -10,6 +10,8 @@
       "src\\Apps\\SimuKit.Server.Contracts\\SimuKit.Server.Contracts.csproj",
       "src\\Apps\\SimuKit.Server.Client\\SimuKit.Server.Client.csproj",
       "src\\Apps\\SimuKit.Server\\SimuKit.Server.csproj",
+      "samples\\SimuKit.Quickstart.Http\\SimuKit.Quickstart.Http.csproj",
+      "samples\\SimuKit.Quickstart.InMemory\\SimuKit.Quickstart.InMemory.csproj",
       "tests\\Unit\\SimuKit.Server.Tests\\SimuKit.Server.Tests.csproj",
       "src\\SDK\\SimuKit.Testing\\SimuKit.Testing.csproj",
       "src\\SDK\\SimuKit.Testing.Xunit\\SimuKit.Testing.Xunit.csproj",

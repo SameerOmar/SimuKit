@@ -1049,4 +1049,56 @@ Five unrelated hardware/provider tests retain their explicit environment skips: 
 - [x] Full Windows and headless Release builds/tests, architecture boundaries, schema-driven settings, real runtime smoke, results, skips and limitations recorded.
 - [x] XAML accessibility names, live status text and keyboard bindings are present and asserted; interactive screen-reader/high-contrast review is recorded as a release limitation.
 
-P19 is complete. Stop here; do not begin P20.
+P19 is complete. P20 documentation and ecosystem work is recorded below.
+
+## P20 — Documentation and ecosystem
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. The P16–P19 prerequisite records and the P19 acceptance checklist were reviewed before implementation. No runtime/public contract or schema changed, so no ADR was required.
+
+### Delivered
+
+- Replaced the roadmap-only README with current project capabilities, prerelease status, working quickstart commands, platform-specific build instructions, and security/license links.
+- Added provider-free runnable HTTP and explicit in-memory console quickstarts. The HTTP sample runs the shipped payment profile on a real loopback Kestrel listener; the in-memory sample composes the shipped cash profile behavior/protocol/framing with an explicitly selected memory transport.
+- Added getting-started, implemented API index, schema reference, external plugin guide, virtual serial provider guide, and contribution workflow. The serial workflow describes external provider prerequisites, availability checks, workspace validation, launch and cancellation; it explicitly says SimuKit does not install tools/drivers or silently simulate OS serial.
+- Updated the plugin SDK architecture page to point at the implemented contract/API references rather than stale P01 TODO language.
+- Added `eng/validate-docs.ps1` to check the P20 Markdown links and parse every schema and profile JSON fixture. Added both samples to the solution and headless filter, and wired sample runs plus documentation validation into Windows and headless CI.
+
+### Architectural decisions, limitations, and remaining issues
+
+- The quickstarts use project references because P21 packaging/publication is not implemented. No stable NuGet feed or versioned hosted API site is claimed.
+- The serial workflow depends on an installed/configured OS provider. In this environment SerialLoom was available: provider doctor succeeded, and `profiles/simulator.json` reached the ready barrier with an owned SerialLoom pair (`COM3`/`COM4`) and loopback HTTP endpoint; stdin cancellation stopped the session. This smoke exercised pair allocation/startup and disposal, but did not transfer bytes through the OS pair. Provider POC byte-transfer tests remain separately opt-in.
+- Current code is licensed by the repository's Apache-2.0 `LICENSE`; the security/release architecture page still has a historical “MIT proposed” planning note that should be reconciled during P21 license/release review. No dedicated Code of Conduct, security contact, or response SLA is published.
+- Plugin APIs remain prerelease (`0.1.0-alpha`). Documentation indexes the implemented surface; the authoritative member-level reference remains source XML documentation, and there is no published package/API browser site.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. The full solution includes WPF Studio; the headless filter excludes it. Builds were run sequentially to avoid shared intermediate-file contention.
+
+| Command | Result |
+|---|---|
+| `dotnet run --project samples/SimuKit.Quickstart.Http` | Passed; real loopback request returned an approved fictitious payment response. |
+| `dotnet run --project samples/SimuKit.Quickstart.InMemory` | Passed; explicit in-memory binary exchange returned `06`. |
+| `pwsh -NoProfile -File eng/validate-docs.ps1` | Passed; 9 P20 Markdown files checked and all `schemas/*.json` plus `profiles/**/*.json` parsed. |
+| `dotnet run --project src/Apps/SimuKit.Cli -- providers list --json` | Passed; Existing, SerialLoom, and socat providers listed. |
+| `dotnet run --project src/Apps/SimuKit.Cli -- providers doctor virtualport.serialloom --json` | Passed; SerialLoom CLI available. |
+| `dotnet run --project src/Apps/SimuKit.Cli -- validate profiles/simulator.json` | Passed; workspace validated with two devices. |
+| `dotnet run --project src/Apps/SimuKit.Cli -- run profiles/simulator.json --stdin-cancel` | Passed; session reached ready state with COM3/COM4 and loopback HTTP, then stopped on stdin cancellation. |
+| `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes WPF and both samples. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 202 passed, 0 failed, 5 skipped (207 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes both samples, excludes Studio. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 194 passed, 0 failed, 5 skipped (199 total). |
+| `git diff --check` | Passed after final edits. |
+
+The five skips are explicit: operator-provisioned serial loopback pair, same-session serial+HTTP integration (requires `SIMUKIT_RUN_SERIALLOOM_POC=1`), SerialLoom byte-transfer POC (same opt-in), Existing provider pair (requires configured endpoint environment variables), and Unix socat PTY POC (requires supported OS, installed socat and explicit opt-in). The P20 startup smoke is real provider-backed but does not replace those byte-transfer POCs. No macOS run was performed.
+
+### P20 acceptance
+
+- [x] P16–P19 prerequisites and recorded prior acceptance gates reviewed.
+- [x] HTTP and in-memory quickstarts run using repository instructions and CI executes both.
+- [x] Serial workflow documents provider/tool prerequisites, availability check, validation, launch and orderly stop; real SerialLoom allocation/startup/cleanup smoke passed here.
+- [x] API, schema, plugin, provider, sample, and contribution references added and linked from README.
+- [x] Documentation/schema fixture validation and full/headless Release builds/tests passed; actual results, skips and limitations recorded.
+
+P20 is complete. Stop here; do not begin P21.

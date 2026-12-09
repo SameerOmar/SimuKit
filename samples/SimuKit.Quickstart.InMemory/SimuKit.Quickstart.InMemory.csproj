@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/SimuKit.Engine/SimuKit.Engine.csproj" />
+    <ProjectReference Include="../../src/Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../profiles/cash-acceptor.json" Link="profiles/cash-acceptor.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

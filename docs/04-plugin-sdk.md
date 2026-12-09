@@ -1,6 +1,6 @@
 # 04 — Public plugin SDK and extensibility
 
-These signatures are the baseline for implementation, not a standalone compilable listing. Supporting models are defined in 03-engine; refine DTOs and publish XML docs during P01.
+This section is an architectural overview and illustrative signature sketch, not a standalone compilable listing. The implemented public API and reviewed compatibility surface are documented in [P01](public-api/P01.md), [P02](public-api/P02.md), and [P12](public-api/P12.md); generated XML documentation in the projects is the member-level reference. Model and runtime semantics are described in [engine runtime](engine-runtime.md) and [getting started](getting-started.md).
 
 ```csharp
 public interface ISimulatorPlugin {
