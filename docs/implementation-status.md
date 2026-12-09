@@ -859,4 +859,49 @@ The five explicitly skipped tests are the physical serial pair, same-session ser
 - [x] Acceptance fixture verifies byte sequence and timing; redaction and invalid/incomplete capture tests pass.
 - [x] Architecture boundary, docs, ADR, full/headless Release builds and test results recorded.
 
-P15 is complete. Stop here; do not begin P16 until separately requested.
+P15 is complete. P16 was implemented only after its separate phase request.
+
+## P16 — Scripting and reference protocols
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. Prerequisite P10 and P12 records were present, and P15 was complete and pushed at `58a6c79` before implementation.
+
+### Delivered
+
+- Added opt-in bounded JavaScript expression assignment to `behavior.generic`, centrally pinned Jint 4.18.2, with per-evaluation engines, JSON-only simulator context, explicit profile opt-in, cancellation token, statement/time/memory/recursion/array limits, bounded input/output, and declared variable type checks.
+- Added `protocol.modbus-rtu` for RTU CRC-16/MODBUS, function 03 read holding registers (maximum 125), function 06 single-register writes, and matching exception responses; added `protocol.cctalk` standard checksum packets with ACK/simple-poll and numeric headers; added the fixed command subset for `protocol.escpos`.
+- Added strict empty settings schemas and static catalog registrations for the three extensions; core contracts and engine were not changed.
+- Added `SimuKit.SamplePlugin`, an independent length-prefixed echo extension referencing only `SimuKit.Abstractions`, and a temporary external consumer test script that packs the abstractions NuGet, compiles a separate `PackageReference` project, and runs its registration check.
+- Added known-vector, malformed-frame, registration, sample-composition, scripting opt-in and resource-bound tests, architecture checks, protocol feature matrix, security guidance, and ADR-022.
+
+### Architectural decisions, limitations, and remaining issues
+
+- ADR-022 records that scripts execute opt-in inside the process. Jint resource limits are cooperative engine controls, not a security boundary against hostile content. CLR host objects and I/O are not exposed, but JavaScript built-ins remain available; script wall-clock and `Math.random` values are not deterministic. Use scripts only from trusted profile sources until a restricted process runner exists.
+- Modbus RTU operates on complete frames and does not provide serial timing, retries, broadcast policy, or function codes outside 03/06. ccTalk requires caller-provided frame boundaries and does not include a device command database. ESC/POS support is limited to five fixed command families; support varies by printer model. The [reference matrix](reference-protocols.md) lists supported behavior and primary specification sources.
+- The external package test uses an isolated temporary local feed and does not publish packages to a public feed. No changes to public contracts were necessary.
+- No additional unresolved P16 issues were found. Physical serial and OS virtual-port tests remain explicitly skipped as recorded in the P15 environment notes; P16 itself uses no hardware.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. The full solution includes the Windows-targeted Studio build; headless validation was run as the cross-platform project filter. The external consumer validation built the actual packed prerelease abstraction package from an isolated temporary local NuGet feed.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 47 solution projects restored or were up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes Studio and sample plugin. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 172 passed, 0 failed, 5 skipped (177 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; filtered projects restored or were up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 172 passed, 0 failed, 5 skipped (177 total). |
+| `dotnet test tests/Unit/SimuKit.ReferencePlugins.Tests/SimuKit.ReferencePlugins.Tests.csproj -c Release` | Passed; 22 passed, including P16 protocol vectors. |
+| `pwsh -NoProfile -File eng/validate-external-plugin-package.ps1` | Passed; packed `SimuKit.Abstractions.0.1.0-alpha.nupkg`, restored and built a separate consumer with 0 warnings/errors, then ran its plugin registration check successfully. |
+
+The five skipped tests are unchanged: physical serial pair; same-session serial plus HTTP; SerialLoom pair; existing provider pair; and Unix-only socat PTY test. None were simulated. macOS was not part of validation.
+
+### P16 acceptance
+
+- [x] Opt-in bounded scripting with explicit trust and sandbox limitations documented.
+- [x] Verified known protocol vectors and documented Modbus RTU, ccTalk, and ESC/POS feature matrix.
+- [x] Independent sample plugin uses the public abstractions package; isolated package consumer validation passes.
+- [x] Architecture checks, full and headless Windows Release builds/tests, and implementation record updated.
+
+P16 is complete. Stop here; do not begin P17 until separately requested.

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Description>Independent example plugin for the SimuKit extension contracts.</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" /></ItemGroup>
+</Project>

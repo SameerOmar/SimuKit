@@ -127,6 +127,17 @@
         },
         "variables": {
           "type": "object"
+        },
+        "scripting": {
+          "type": "object",
+          "properties": {
+            "enabled": { "const": true },
+            "maximumStatements": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "maximumExecutionTimeMilliseconds": { "type": "integer", "minimum": 1, "maximum": 250 },
+            "maximumMemoryBytes": { "type": "integer", "minimum": 256000, "maximum": 16000000 }
+          },
+          "required": ["enabled"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -160,7 +171,8 @@
             "items": {
               "type": "object",
               "properties": {
-                "type": { "enum": ["increment", "setVariable", "setState", "send", "callback"] },
+                "type": { "enum": ["increment", "setVariable", "setState", "send", "callback", "script"] },
+                "expression": { "type": "string", "minLength": 1, "maxLength": 4096 },
                 "variable": { "type": "string", "minLength": 1 },
                 "target": { "type": "string", "minLength": 1 },
                 "method": { "enum": ["POST", "PUT", "PATCH"] },
@@ -215,8 +227,9 @@
             "items": {
               "type": "object",
               "properties": {
-                "type": { "enum": ["increment", "setVariable", "setState", "send"] },
+                "type": { "enum": ["increment", "setVariable", "setState", "send", "script"] },
                 "variable": { "type": "string", "minLength": 1 },
+                "expression": { "type": "string", "minLength": 1, "maxLength": 4096 },
                 "value": {},
                 "encoding": { "enum": ["hex", "ascii", "utf8", "base64"] },
                 "applyFraming": { "type": "boolean" },

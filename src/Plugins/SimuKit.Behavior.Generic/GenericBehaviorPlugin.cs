@@ -109,11 +109,11 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         if (rule is null)
         {
             _report(new Diagnostic("BEHAVIOR_RULE_UNMATCHED", DiagnosticSeverity.Information, "No behavior rule matched the message."));
-            return ValueTask.FromResult(profile.DefaultResponse is null ? new DeviceActionPlan() : ResponsePlan(profile.DefaultResponse, snapshot, message, null));
+            return ValueTask.FromResult(profile.DefaultResponse is null ? new DeviceActionPlan() : ResponsePlan(profile.DefaultResponse, snapshot, message, null, cancellationToken));
         }
 
         Diagnostic matchDiagnostic = new Diagnostic("BEHAVIOR_RULE_MATCHED", DiagnosticSeverity.Information, $"Behavior rule matched: {rule.Id}");
-        return ValueTask.FromResult(Execute(rule.Actions, rule.Response, rule.Transition, snapshot, matchedMessage!, null) with
+        return ValueTask.FromResult(Execute(rule.Actions, rule.Response, rule.Transition, snapshot, matchedMessage!, null, cancellationToken) with
         {
             Diagnostics = [matchDiagnostic]
         });
@@ -138,7 +138,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         }
 
         definition.ValidateParameters(deviceEvent.Parameters);
-        return ValueTask.FromResult(Execute(definition.Actions, null, null, snapshot, null, deviceEvent.Parameters));
+        return ValueTask.FromResult(Execute(definition.Actions, null, null, snapshot, null, deviceEvent.Parameters, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -159,7 +159,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         return _profile ?? throw new InvalidOperationException("Behavior profile must be validated before initialization.");
     }
 
-    private DeviceActionPlan Execute(IReadOnlyList<JsonObject> actions, JsonObject? response, string? transition, DeviceSnapshot snapshot, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters)
+    private DeviceActionPlan Execute(IReadOnlyList<JsonObject> actions, JsonObject? response, string? transition, DeviceSnapshot snapshot, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
     {
         Dictionary<string, JsonNode?> variables = snapshot.Variables.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal);
         string? nextState = transition;
@@ -218,6 +218,24 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                         outgoing.Add(new TransportEnvelope("simukit.callback", JsonSerializer.SerializeToUtf8Bytes(payload), correlationId: message?.CorrelationId, metadata: callbackMetadata));
                         break;
                     }
+                case "script":
+                    {
+                        Profile profile = RequireProfile();
+                        BoundedScriptOptions scriptOptions = profile.Scripting ?? throw new InvalidOperationException("Scripting is not enabled for this profile.");
+                        string variableName = RequiredString(action, "variable");
+                        JsonObject context = new()
+                        {
+                            ["deviceId"] = snapshot.DeviceId,
+                            ["state"] = nextState ?? snapshot.State,
+                            ["variables"] = JsonSerializer.SerializeToNode(variables),
+                            ["request"] = message is null ? null : JsonNode.Parse(message.Payload.GetRawText()),
+                            ["parameters"] = parameters is null ? new JsonObject() : JsonNode.Parse(JsonSerializer.Serialize(parameters))
+                        };
+                        JsonNode? value = BoundedScriptEvaluator.Evaluate(RequiredString(action, "expression"), context, scriptOptions, cancellationToken);
+                        if (!SameType(profile.Variables[variableName], value)) throw new InvalidOperationException($"Script result has a different JSON type than variable '{variableName}'.");
+                        variables[variableName] = value;
+                        break;
+                    }
                 default:
                     throw new InvalidOperationException($"Unsupported behavior action '{kind}'.");
             }
@@ -236,9 +254,9 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         return new DeviceActionPlan(nextState, updated, outgoing.ToImmutable());
     }
 
-    private DeviceActionPlan ResponsePlan(JsonObject response, DeviceSnapshot snapshot, ProtocolMessage message, IReadOnlyDictionary<string, JsonElement>? parameters)
+    private DeviceActionPlan ResponsePlan(JsonObject response, DeviceSnapshot snapshot, ProtocolMessage message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
     {
-        return Execute([], response, null, snapshot, message, parameters);
+        return Execute([], response, null, snapshot, message, parameters, cancellationToken);
     }
 
     private TransportEnvelope CreateResponse(JsonObject spec, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
@@ -579,6 +597,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         {
             get; init;
         }
+        public BoundedScriptOptions? Scripting { get; private init; }
         public static Profile ParseFromContextRequired(DeviceContext context, Profile? existing)
         {
             return existing ?? throw new InvalidOperationException("Call ValidateProfile with the full device document before InitializeAsync.");
@@ -607,6 +626,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             }
 
             JsonObject vars = behavior["variables"]?.AsObject() ?? new JsonObject();
+            BoundedScriptOptions? scripting = BoundedScriptOptions.Parse(behavior["scripting"] as JsonObject, diagnostics);
             List<Rule> rules = new List<Rule>();
             int index = 0;
             foreach (JsonNode? node in root["rules"]?.AsArray() ?? new JsonArray())
@@ -620,7 +640,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                 JsonObject match = rule["match"]?.AsObject() ?? new JsonObject();
                 List<Condition> conditions = ReadObjects(rule["conditions"]).Select(Condition.Parse).ToList();
                 List<JsonObject> actions = ReadObjects(rule["actions"]);
-                ValidateActions(actions, vars, states, diagnostics, $"/rules/{index}/actions");
+                ValidateActions(actions, vars, states, diagnostics, $"/rules/{index}/actions", scripting is not null);
                 string? transition = rule["transitionTo"]?.GetValue<string>();
                 if (transition is not null && !states.Contains(transition))
                 {
@@ -636,7 +656,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                 if (node is JsonObject ev)
                 {
                     List<JsonObject> actions = ReadObjects(ev["actions"]);
-                    ValidateActions(actions, vars, states, diagnostics, "/events/actions");
+                    ValidateActions(actions, vars, states, diagnostics, "/events/actions", scripting is not null);
                     events.Add(new EventDefinition(ev["id"]?.GetValue<string>() ?? "", ev["requiredState"]?.GetValue<string>(), ev["parameters"]?.AsObject() ?? new JsonObject(), actions));
                 }
             }
@@ -655,20 +675,20 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             }
 
             ulong seed = behavior["randomSeed"]?.GetValue<ulong>() ?? 0xD1B54A32D192ED03UL;
-            return new Profile { Rules = rules.OrderByDescending(rule => rule.Priority).ThenBy(rule => rule.Index).ToList(), Events = events, Variables = vars, States = states, Seed = seed, DefaultResponse = root["defaultResponse"]?.AsObject()?.DeepClone().AsObject() };
+            return new Profile { Rules = rules.OrderByDescending(rule => rule.Priority).ThenBy(rule => rule.Index).ToList(), Events = events, Variables = vars, States = states, Seed = seed, DefaultResponse = root["defaultResponse"]?.AsObject()?.DeepClone().AsObject(), Scripting = scripting };
         }
         private static List<JsonObject> ReadObjects(JsonNode? value)
         {
             return (value as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(o => (JsonObject)o.DeepClone()).ToList();
         }
 
-        private static void ValidateActions(List<JsonObject> actions, JsonObject variables, HashSet<string> states, List<Diagnostic> diagnostics, string pointer)
+        private static void ValidateActions(List<JsonObject> actions, JsonObject variables, HashSet<string> states, List<Diagnostic> diagnostics, string pointer, bool scriptingEnabled)
         {
             for (int index = 0; index < actions.Count; index++)
             {
                 JsonObject action = actions[index];
                 string? type = action["type"]?.GetValue<string>();
-                if (type is not ("setVariable" or "increment" or "setState" or "send" or "callback"))
+                if (type is not ("setVariable" or "increment" or "setState" or "send" or "callback" or "script"))
                 {
                     diagnostics.Add(Error("BEHAVIOR_ACTION_UNSUPPORTED", $"Unsupported or missing action type '{type}'.", $"{pointer}/{index}/type"));
                 }
@@ -677,6 +697,17 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                     (action["variable"] is not JsonValue variable || !variable.TryGetValue<string>(out string? variableName) || !variables.ContainsKey(variableName)))
                 {
                     diagnostics.Add(Error("BEHAVIOR_VARIABLE_UNKNOWN", "Action references an undeclared variable.", $"{pointer}/{index}/variable"));
+                }
+
+                if (type == "script" &&
+                    (action["variable"] is not JsonValue scriptVariable || !scriptVariable.TryGetValue<string>(out string? scriptVariableName) || !variables.ContainsKey(scriptVariableName) || action["expression"] is not JsonValue expression || !expression.TryGetValue<string>(out string? scriptExpression) || string.IsNullOrWhiteSpace(scriptExpression) || scriptExpression.Length > 4096))
+                {
+                    diagnostics.Add(Error("BEHAVIOR_SCRIPT_INVALID", "Script action requires a declared target variable and an expression of 1 to 4096 characters.", $"{pointer}/{index}"));
+                }
+
+                if (type == "script" && !scriptingEnabled)
+                {
+                    diagnostics.Add(Error("BEHAVIOR_SCRIPT_OPT_IN", "Script action requires explicit behavior.scripting opt-in.", $"{pointer}/{index}"));
                 }
 
                 if (type == "callback" &&

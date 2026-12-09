@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:protocol-escpos-settings:v1",
+  "title": "ESC/POS subset settings",
+  "description": "Supported commands are fixed vectors; printer-model capabilities remain host-specific.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

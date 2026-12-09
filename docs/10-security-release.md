@@ -4,6 +4,8 @@ Threats: malformed serial/HTTP payloads, resource exhaustion, path traversal, ar
 
 Use restricted interpreter for expressions. Optional Jint scripting P16 requires time/memory/statement limits, no CLR access, no network/files/process, cancellation; do not claim sandbox for adversarial scripts without process isolation. Dynamic plugin loading same process only trusted code. Future untrusted plugin runner uses separate process, bounded IPC, restricted OS identity and explicit permissions; defer until threat model reviewed.
 
+The P16 `behavior.generic` script action is disabled unless `behavior.scripting.enabled` is explicitly true. It accepts a JSON context, exposes no host CLR objects, and enforces statement, cooperative timeout, memory, recursion, array, input, and result bounds. These controls do not preempt a blocking host callback or establish a security boundary against hostile scripts. JavaScript built-ins are available, so scripts are not promised deterministic wall-clock or random values. Use only trusted profile authors; isolate hostile scripts in a separately restricted process before considering them supported.
+
 ## Performance and resilience
 Benchmark with documented hardware/runtime, payload sizes and device counts. Measure throughput, p50/p95/p99 latency, allocation, memory, queue saturation, shutdown, startup and port leaks; include intentional delays separately. Test sustained traffic and malformed input. Use pooling only with explicit ownership and measured benefit. No silent data loss. Limits configurable and validated; global server limits override per-profile limits. Report resource cleanup errors without masking original failure. Recovery via restart/new session; no automatic replay of hardware actions after crash.
 

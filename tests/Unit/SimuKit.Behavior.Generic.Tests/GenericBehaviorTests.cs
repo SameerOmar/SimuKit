@@ -130,6 +130,48 @@ public sealed class GenericBehaviorTests
         Assert.Equal(Encoding.UTF8.GetString(first.Outgoing[0].Payload.AsSpan()), Encoding.UTF8.GetString(second.Outgoing[0].Payload.AsSpan()));
     }
 
+    /// <summary>Evaluates an opt-in bounded JavaScript expression against JSON-only simulator context.</summary>
+    [Fact]
+    public async Task OptInScriptUpdatesDeclaredVariableWithoutClrAccess()
+    {
+        const string scripted = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"count":0,"access":""},"scripting":{"enabled":true}},"rules":[{"id":"script","match":{"type":"ascii","value":"x"},"actions":[{"type":"script","variable":"count","expression":"simukitContext.variables.count + 3"},{"type":"script","variable":"access","expression":"typeof System + ':' + typeof process"}]}]}""";
+        using JsonDocument document = JsonDocument.Parse(scripted);
+        GenericBehaviorAdapter adapter = Create(document.RootElement);
+        DeviceActionPlan result = await adapter.HandleMessageAsync(Message("x"), new DeviceSnapshot("script-device", "Ready", Vars(("count", "0"), ("access", "\"\""))), default);
+        Assert.Equal(3, result.VariableUpdates!["count"].GetInt32());
+        Assert.Equal("undefined:undefined", result.VariableUpdates["access"].GetString());
+    }
+
+    /// <summary>Requires explicit scripting enablement before a profile can contain script actions.</summary>
+    [Fact]
+    public void ScriptActionWithoutOptInIsRejectedDuringPreflight()
+    {
+        using JsonDocument document = JsonDocument.Parse("""{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"value":0}},"rules":[{"id":"script","match":{},"actions":[{"type":"script","variable":"value","expression":"1 + 1"}]}]}""");
+        IReadOnlyList<Diagnostic> diagnostics = new GenericBehaviorAdapter(TimeProvider.System).ValidateProfile(document.RootElement);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == "BEHAVIOR_SCRIPT_OPT_IN");
+    }
+
+    /// <summary>Rejects script expressions over the documented bound during profile preflight.</summary>
+    [Fact]
+    public void ScriptExpressionOverLimitIsRejectedDuringPreflight()
+    {
+        string expression = new string('1', 4097);
+        string scripted = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"value":0},"scripting":{"enabled":true}},"rules":[{"id":"script","match":{},"actions":[{"type":"script","variable":"value","expression":"EXPRESSION"}]}]}""".Replace("EXPRESSION", expression, StringComparison.Ordinal);
+        using JsonDocument document = JsonDocument.Parse(scripted);
+        IReadOnlyList<Diagnostic> diagnostics = new GenericBehaviorAdapter(TimeProvider.System).ValidateProfile(document.RootElement);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == "BEHAVIOR_SCRIPT_INVALID");
+    }
+
+    /// <summary>Stops non-terminating JavaScript at the configured statement budget.</summary>
+    [Fact]
+    public async Task ScriptStatementLimitTerminatesInfiniteLoop()
+    {
+        const string scripted = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"value":0},"scripting":{"enabled":true,"maximumStatements":200}},"rules":[{"id":"script","match":{"type":"ascii","value":"x"},"actions":[{"type":"script","variable":"value","expression":"(() => { while (true) {} })()"}]}]}""";
+        using JsonDocument document = JsonDocument.Parse(scripted);
+        GenericBehaviorAdapter adapter = Create(document.RootElement);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleMessageAsync(Message("x"), new DeviceSnapshot("script-device", "Ready", Vars(("value", "0"))), default).AsTask());
+    }
+
     private static GenericBehaviorAdapter Create(JsonElement profile)
     {
         GenericBehaviorAdapter adapter = new GenericBehaviorAdapter(TimeProvider.System);

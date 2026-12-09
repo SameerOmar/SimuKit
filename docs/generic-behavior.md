@@ -38,3 +38,9 @@ wildcard matching, request header/field matching, callbacks, scheduled or
 recursive events, and fault actions are not implemented. These profile
 features must not be treated as active behavior. No concrete transport or
 protocol plugin is included.
+
+## P16 bounded script action
+
+The optional `script` action assigns the JSON result of a JavaScript expression to a declared variable. The profile must opt in with `behavior.scripting.enabled: true`; scripts cannot load assemblies and receive only a JSON `simukitContext` containing device ID, state, variables, request, and action parameters. The serialized context, expression, and result have size caps. Statement count, cooperative elapsed time, script memory, recursion depth, and array size are bounded. The result must match the destination variable's declared JSON type.
+
+Limits are enforcement controls for trusted profile content, not an in-process hostile-script sandbox. See [ADR-022](adr/ADR-022-bounded-profile-scripting-and-reference-protocols.md) and [the security guidance](10-security-release.md) before enabling scripts.

@@ -31,6 +31,10 @@ public sealed class ReferenceAdapterTests
         IReadOnlyList<ExtensionDescriptor> descriptors = catalog.Describe<IFramingAdapter>();
         Assert.Equal(new Uri("urn:simukit:settings:framing-delimiter-settings:v1"), descriptors.Single(extension => extension.Id == "framing.delimiter").SettingsSchema);
         Assert.Equal(new Uri("urn:simukit:settings:framing-length-prefix-settings:v1"), descriptors.Single(extension => extension.Id == "framing.length-prefix").SettingsSchema);
+        IReadOnlyList<ExtensionDescriptor> protocols = catalog.Describe<IProtocolAdapter>();
+        Assert.Equal(new Uri("urn:simukit:settings:protocol-modbus-rtu-settings:v1"), protocols.Single(extension => extension.Id == "protocol.modbus-rtu").SettingsSchema);
+        Assert.Equal(new Uri("urn:simukit:settings:protocol-cctalk-settings:v1"), protocols.Single(extension => extension.Id == "protocol.cctalk").SettingsSchema);
+        Assert.Equal(new Uri("urn:simukit:settings:protocol-escpos-settings:v1"), protocols.Single(extension => extension.Id == "protocol.escpos").SettingsSchema);
     }
     /// <summary>The default static composition contains only the non-owned virtual-port provider.</summary>
     [Fact]

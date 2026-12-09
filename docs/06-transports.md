@@ -1,5 +1,8 @@
 # 06 — Transport and virtual endpoint design
 
+## P16 protocol adapters
+The reference plugin includes opt-in `protocol.modbus-rtu`, `protocol.cctalk`, and `protocol.escpos` subsets. Each adapter consumes one complete frame supplied by transport/framing composition; see the [supported feature matrix and vectors](reference-protocols.md). These adapters do not change transport behavior or imply full device compatibility.
+
 ## Serial transport (required)
 Use System.IO.Ports with one reader and serialized writer per open port. Physical mode opens named simulator-side port, no provider. Virtual mode resolves independent provider and acquires lease, opens simulator endpoint, exposes client endpoint only after readiness. Existing provider leases preconfigured pairs without deleting them. Validate baud/data bits/parity/stop bits/handshake, DTR/RTS consistency, timeouts, platform support, frame limits. Serial read is a stream: do not equate DataReceived/read count with a packet. Prefer asynchronous read with tested cancellation; closing port may be necessary to unblock platform-specific pending reads. Write whole frame through ordered outbox; flush only when required. Distinguish read timeout from framing timeout and simulated no-response. Capture binary without string conversions. Log control line capability gaps rather than claim full electrical fidelity.
 

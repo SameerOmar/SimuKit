@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:protocol-cctalk-settings:v1",
+  "title": "ccTalk subset settings",
+  "description": "Standard packets use the 8-bit zero-sum checksum; addresses are carried in messages.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:protocol-modbus-rtu-settings:v1",
+  "title": "Modbus RTU subset settings",
+  "description": "Function codes 03 and 06 are implemented without transport or device state configuration.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

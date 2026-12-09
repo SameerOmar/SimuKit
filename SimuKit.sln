@@ -115,6 +115,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Scenarios.Integrati
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Features", "Features", "{E81CAA0A-8D6A-E3B6-28B3-AB416E1657A7}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "samples", "samples", "{F330E5AF-25BB-4E4B-8657-8B2BA2A244AB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.SamplePlugin", "samples\SimuKit.SamplePlugin\SimuKit.SamplePlugin.csproj", "{D448673D-04B6-4E01-A928-BD14B7C5DF42}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Recording", "src\Features\SimuKit.Recording\SimuKit.Recording.csproj", "{539BF4F4-06AD-4D46-8DE0-D69652C662CA}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Recording.Tests", "tests\Unit\SimuKit.Recording.Tests\SimuKit.Recording.Tests.csproj", "{748083E6-835E-47FE-BDE7-C116E7BAA9F6}"
@@ -131,6 +135,18 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Debug|x64.Build.0 = Debug|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Debug|x86.Build.0 = Debug|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Release|x64.ActiveCfg = Release|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Release|x64.Build.0 = Release|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Release|x86.ActiveCfg = Release|Any CPU
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42}.Release|x86.Build.0 = Release|Any CPU
 		{CCAD8358-88DD-4772-A3E9-DFEB78D6E0A0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{CCAD8358-88DD-4772-A3E9-DFEB78D6E0A0}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{CCAD8358-88DD-4772-A3E9-DFEB78D6E0A0}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -688,6 +704,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{D448673D-04B6-4E01-A928-BD14B7C5DF42} = {F330E5AF-25BB-4E4B-8657-8B2BA2A244AB}
 		{04CD7873-80BF-48A9-BFA5-D70D441DCD2F} = {58D3A2C3-F96F-5E57-2C6B-ECE59D6A18FC}
 		{07C54F74-A0D1-4CD9-B859-62D469EF8CA6} = {51B637F8-9C04-5803-F48E-8CB9352021B0}
 		{1044EB0D-A989-4B1B-884D-F9609771C1D8} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}

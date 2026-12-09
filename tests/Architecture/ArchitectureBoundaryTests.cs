@@ -62,6 +62,20 @@ public sealed class ArchitectureBoundaryTests
         Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
     }
 
+    /// <summary>Confirms the independent sample plugin consumes only the public contract assembly.</summary>
+    [Fact]
+    public void SamplePluginReferencesOnlyAbstractions()
+    {
+        XDocument project = LoadProject("samples/SimuKit.SamplePlugin/SimuKit.SamplePlugin.csproj");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+
+        Assert.Equal(["../../src/Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+        Assert.Empty(project.Descendants("PackageReference"));
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
     /// <summary>Confirms Configuration depends only on contracts and its schema validator.</summary>
     [Fact]
     public void ConfigurationReferencesOnlyAbstractionsAndJsonSchemaValidator()
@@ -89,7 +103,9 @@ public sealed class ArchitectureBoundaryTests
             .ToArray();
 
         Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
-        Assert.Empty(project.Descendants("PackageReference"));
+        Assert.Equal(["Jint"], project.Descendants("PackageReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Package reference has no Include."))
+            .ToArray());
         Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
     }
 

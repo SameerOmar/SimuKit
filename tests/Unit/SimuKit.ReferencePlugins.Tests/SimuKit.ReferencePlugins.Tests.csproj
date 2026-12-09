@@ -5,4 +5,7 @@
     <PackageReference Include="xunit.runner.visualstudio"><IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets><PrivateAssets>all</PrivateAssets></PackageReference>
     <ProjectReference Include="../../../src/Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\samples\SimuKit.SamplePlugin\SimuKit.SamplePlugin.csproj" />
+  </ItemGroup>
 </Project>
