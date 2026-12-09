@@ -348,6 +348,16 @@ public sealed class ArchitectureBoundaryTests
         }
     }
 
+    /// <summary>Confirms the Studio composition root registers canonical workspace validation dependencies.</summary>
+    [Fact]
+    public void StudioCompositionRegistersConfigurationLoaderForWorkspaceValidation()
+    {
+        string app = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/App.xaml.cs"));
+
+        Assert.Contains("services.AddSingleton<SimulationConfigurationLoader>();", app, StringComparison.Ordinal);
+        Assert.Contains("services.AddSingleton<WorkspaceValidator>();", app, StringComparison.Ordinal);
+    }
+
     /// <summary>Confirms the Studio shell exposes keyboard and UI automation affordances.</summary>
     [Fact]
     public void StudioShellDeclaresKeyboardShortcutsAndAccessibleNames()

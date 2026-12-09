@@ -37,6 +37,7 @@ public partial class App : System.Windows.Application
             services.AddSingleton<IStudioPublisher, StudioPublisher>();
             services.AddSingleton<TimeProvider>(TimeProvider.System);
             services.AddSingleton<IReadOnlyDictionary<Uri, JsonElement>>(_ => LoadSettingsSchemas());
+            services.AddSingleton<SimulationConfigurationLoader>();
             services.AddSingleton<WorkspaceValidator>();
             services.AddSingleton<IStudioSimulationController, StudioSimulationController>();
             services.AddSingleton<WorkspaceViewModel>();
