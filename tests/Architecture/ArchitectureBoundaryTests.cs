@@ -317,6 +317,19 @@ public sealed class ArchitectureBoundaryTests
         Assert.Equal("1.0", fixture.RootElement.GetProperty("schemaVersion").GetString());
     }
 
+    /// <summary>Confirms recording remains a framework-independent feature and its JSONL schema is valid.</summary>
+    [Fact]
+    public void RecordingFeatureDependsOnlyOnAbstractionsAndHasVersionedSchema()
+    {
+        XDocument recording = LoadProject("src/Features/SimuKit.Recording/SimuKit.Recording.csproj");
+        string[] references = recording.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value).ToArray();
+        Assert.Equal(["../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj"], references);
+        Assert.Empty(recording.Descendants("PackageReference"));
+        using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas/recording.schema.json")));
+        Assert.Equal("https://json-schema.org/draft/2020-12/schema", schema.RootElement.GetProperty("$schema").GetString());
+        Assert.Equal("https://simukit.dev/schemas/recording.schema.json", schema.RootElement.GetProperty("$id").GetString());
+    }
+
     private static XDocument LoadProject(string relativePath)
     {
         return XDocument.Load(Path.Combine(RepositoryRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));

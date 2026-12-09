@@ -810,3 +810,53 @@ The five skipped cases are the operator-provisioned physical serial pair, same-s
 - [x] Implementation status and ADR documentation updated.
 
 P14 is complete. Stop here; do not begin P15 until separately requested.
+
+## P15 — Recording and replay
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. P13 network transport and P14 scenario acceptance evidence were present before P15 work began.
+
+### Delivered
+
+- Added the framework independent `SimuKit.Recording` feature, depending only on `SimuKit.Abstractions`; Engine, WPF, and concrete plugins do not reference it.
+- Added an explicitly configured TCP proxy with loopback-only listen addresses, remote upstream opt-in, bounded connections and buffers, bidirectional async forwarding, and safe operational diagnostics.
+- Added versioned JSONL header/records/footer, default sanitized payload mode, explicit raw capture opt-in, monotonic per-record timing deltas, payload/record bounds, checksum footer, and incomplete-segment marking on a bound failure.
+- Added a bounded importer that checks strict UTF-8, JSON depth, duplicate keys, schema version, record order and bounds, payload base64/length, redaction consistency, completeness, record counts and checksum before returning immutable data.
+- Added exact-sequence and unique request-matched replay, response bytes, captured response delay, and explicit stable diagnostics for redacted, missing, ambiguous, and out-of-order requests.
+- Added a checked-in replay fixture (`profiles/recordings/replay-smoke.jsonl`), a real loopback TCP proxy integration test, seven unit tests, architecture dependency/schema validation, and JSONL format documentation. ADR-021 records the boundary and limitations.
+
+### Architectural decisions and limitations
+
+- ADR-021 keeps recording outside Engine and default composition. The proxy is opt-in and requires the caller to name the upstream.
+- TCP records preserve observed read chunks; no protocol framing or message boundaries are inferred. Replay groups client bytes until the upstream response and returns captured response bytes as one sequence, delayed to the first response observation. P15 does not implement stateful rule approximation.
+- Each writer creates one bounded segment. Automatic rotation is not implemented; callers close a segment and start another. SHA-256 detects accidental corruption but is not a signature or authentication mechanism.
+- Payload redaction is default-off raw capture (raw is explicit opt-in); the feature does not scan for secrets if raw capture is enabled. Hosts remain responsible for access control, encryption, retention, and safe handling of raw captures.
+- Import accepts a caller-provided stream and does not open paths itself; hosts that resolve a file must apply their workspace/path policy.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. Full solution validation includes the Windows-targeted Studio build. Headless validation excludes Studio. No macOS validation was requested or run.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 46 solution projects were already restored or up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 163 passed, 0 failed, 5 skipped (168 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; filtered projects restored or up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 163 passed, 0 failed, 5 skipped (168 total). |
+| `dotnet test tests/Unit/SimuKit.Recording.Tests/SimuKit.Recording.Tests.csproj -c Release --no-build` | Passed; 7 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Recording.IntegrationTests/SimuKit.Recording.IntegrationTests.csproj -c Release --no-build` | Passed; 1 passed, 0 failed, 0 skipped using real loopback TCP. |
+| Architecture boundary and schema tests | Passed; architecture suite has 20 tests, including the recording dependency boundary and schema identifier. |
+| `git diff --check` | Passed after final documentation cleanup. |
+
+The five explicitly skipped tests are the physical serial pair, same-session serial plus HTTP workflow, SerialLoom pair, Existing provider pair, and Unix-only socat PTY test. They were reported as skipped and were not simulated.
+
+### P15 acceptance
+
+- [x] Bounded explicit TCP proxy forwards bidirectionally and is covered with real loopback clients.
+- [x] Sanitized-by-default, versioned JSONL capture includes ordered records, monotonic deltas, bounds, checksum, and strict import validation.
+- [x] Exact and request-matched replay return captured bytes with the recorded response delay; missing, ambiguous, invalid, and redacted cases are explicit.
+- [x] Acceptance fixture verifies byte sequence and timing; redaction and invalid/incomplete capture tests pass.
+- [x] Architecture boundary, docs, ADR, full/headless Release builds and test results recorded.
+
+P15 is complete. Stop here; do not begin P16 until separately requested.

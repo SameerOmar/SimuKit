@@ -1,0 +1,4 @@
+{"RecordType":"header","SchemaVersion":"1.0","CaptureId":"fixture-p15","TransportId":"tcp","CreatedAt":"2026-01-01T00:00:00+00:00","PayloadMode":"raw","SessionId":null,"DeviceId":null}
+{"RecordType":"record","Sequence":1,"DeltaTicks":0,"ConnectionId":"fixture-connection","Direction":"ClientToUpstream","PayloadLength":4,"PayloadBase64":"UElORw==","Redacted":false,"CorrelationId":null}
+{"RecordType":"record","Sequence":2,"DeltaTicks":200000,"ConnectionId":"fixture-connection","Direction":"UpstreamToClient","PayloadLength":4,"PayloadBase64":"UE9ORw==","Redacted":false,"CorrelationId":null}
+{"RecordType":"footer","RecordCount":2,"DataBytes":8,"Sha256":"5932ccfd04f02f8521150776a7a5f56ebfb8c25f9292d3131c918fe03e0bf144","Complete":true,"FailureCode":null}

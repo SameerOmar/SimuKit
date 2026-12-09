@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simukit.dev/schemas/recording.schema.json",
+  "title": "SimuKit JSONL recording line",
+  "description": "Each line in a capture is one header, record, or footer object. Importers also validate ordering, limits, and checksum.",
+  "oneOf": [
+    { "$ref": "#/$defs/header" },
+    { "$ref": "#/$defs/record" },
+    { "$ref": "#/$defs/footer" }
+  ],
+  "$defs": {
+    "header": { "type": "object", "required": ["RecordType", "SchemaVersion", "CaptureId", "TransportId", "CreatedAt", "PayloadMode"], "properties": { "RecordType": { "const": "header" }, "SchemaVersion": { "const": "1.0" }, "CaptureId": { "type": "string", "maxLength": 64 }, "TransportId": { "type": "string", "maxLength": 64 }, "CreatedAt": { "type": "string", "format": "date-time" }, "PayloadMode": { "enum": ["sanitized", "raw"] } }, "additionalProperties": true },
+    "record": { "type": "object", "required": ["RecordType", "Sequence", "DeltaTicks", "ConnectionId", "Direction", "PayloadLength", "Redacted"], "properties": { "RecordType": { "const": "record" }, "Sequence": { "type": "integer", "minimum": 1 }, "DeltaTicks": { "type": "integer", "minimum": 0 }, "ConnectionId": { "type": "string", "maxLength": 128 }, "Direction": { "enum": ["ClientToUpstream", "UpstreamToClient"] }, "PayloadLength": { "type": "integer", "minimum": 0, "maximum": 1048576 }, "PayloadBase64": { "type": ["string", "null"], "maxLength": 1398104 }, "Redacted": { "type": "boolean" }, "CorrelationId": { "type": ["string", "null"], "maxLength": 128 } }, "additionalProperties": true },
+    "footer": { "type": "object", "required": ["RecordType", "RecordCount", "DataBytes", "Sha256", "Complete"], "properties": { "RecordType": { "const": "footer" }, "RecordCount": { "type": "integer", "minimum": 0 }, "DataBytes": { "type": "integer", "minimum": 0 }, "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "Complete": { "type": "boolean" }, "FailureCode": { "type": ["string", "null"] } }, "additionalProperties": true }
+  }
+}

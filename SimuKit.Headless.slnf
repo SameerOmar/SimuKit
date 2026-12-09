@@ -43,7 +43,10 @@
       "tests\\Integration\\SimuKit.Network.IntegrationTests\\SimuKit.Network.IntegrationTests.csproj",
       "src\\Features\\SimuKit.Scenarios\\SimuKit.Scenarios.csproj",
       "tests\\Unit\\SimuKit.Scenarios.Tests\\SimuKit.Scenarios.Tests.csproj",
-      "tests\\Integration\\SimuKit.Scenarios.IntegrationTests\\SimuKit.Scenarios.IntegrationTests.csproj"
+      "tests\\Integration\\SimuKit.Scenarios.IntegrationTests\\SimuKit.Scenarios.IntegrationTests.csproj",
+      "src\\Features\\SimuKit.Recording\\SimuKit.Recording.csproj",
+      "tests\\Unit\\SimuKit.Recording.Tests\\SimuKit.Recording.Tests.csproj",
+      "tests\\Integration\\SimuKit.Recording.IntegrationTests\\SimuKit.Recording.IntegrationTests.csproj"
     ]
   }
 }
