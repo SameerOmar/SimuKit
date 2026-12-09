@@ -100,7 +100,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Id}" Foreground="#FF566273" /></StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding State}" VerticalAlignment="Center" AutomationProperties.Name="Device state" />
-                        <TextBox Grid.Column="2" Text="{Binding Endpoint}" IsReadOnly="True" AutomationProperties.Name="Published device endpoint" />
+                        <TextBox Grid.Column="2" Text="{Binding Endpoint, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Published device endpoint" />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -222,7 +222,7 @@
             <!-- Reports, workspace export, and portable publish. -->
             <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=reports}" Margin="5">
               <TextBlock Text="Sanitized runtime outcome. Traffic payloads and variable values are not copied into reports." TextWrapping="Wrap" />
-              <TextBox Text="{Binding Workspace.ReportJson}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" MinHeight="300" AutomationProperties.Name="Sanitized test report JSON" />
+              <TextBox Text="{Binding Workspace.ReportJson, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" MinHeight="300" AutomationProperties.Name="Sanitized test report JSON" />
               <DataGrid ItemsSource="{Binding Workspace.Diagnostics}" IsReadOnly="True" AutoGenerateColumns="True" CanUserAddRows="False" />
             </StackPanel>
             <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=export}" Margin="5">

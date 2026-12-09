@@ -368,6 +368,16 @@ public sealed class ArchitectureBoundaryTests
         Assert.Contains("PasswordBox", xaml, StringComparison.Ordinal);
     }
 
+    /// <summary>Confirms read-only Studio report and endpoint fields do not use a TwoWay binding.</summary>
+    [Fact]
+    public void StudioReadOnlyTextFieldsUseOneWayBindings()
+    {
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+
+        Assert.Contains("Binding Workspace.ReportJson, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding Endpoint, Mode=OneWay", xaml, StringComparison.Ordinal);
+    }
+
     /// <summary>Confirms cross-platform builds exclude the Studio project.</summary>
     [Fact]
     public void HeadlessSolutionFilterDoesNotIncludeStudio()
