@@ -2,7 +2,7 @@
 
 **Virtual devices. Real integration tests.**
 
-Status: proposed implementation baseline, 2026-12-09. This package is a design and implementation guide, not a compiled framework. C# signatures are normative design sketches; implementation may refine them through documented ADRs. JSON samples and schemas are executable-format design fixtures, not currently executable by SimuKit.
+Status: implementation guide and phase history. The repository has completed P00–P20 and contains a compiled .NET 10 implementation; its current state and evidence are recorded in `docs/implementation-status.md`. Architecture prose and signature sketches remain design context; implemented source contracts, schemas, tests, and ADRs are authoritative where they differ. P21 release artifacts remain prerelease and unpublished until its review gates are met.
 
 ## Start with Codex
 1. Create an empty Git repository and copy the contents of this package into its root.
@@ -30,5 +30,5 @@ Status: proposed implementation baseline, 2026-12-09. This package is a design a
 | profiles/ | Serial and HTTP example devices and workspace |
 
 ## Decisions and open items
-Confirmed: C#, WPF UI, headless cross-platform framework, modular microkernel, default JSON-driven Serial and HTTP plugins, optional virtual serial provider plugins, integration testing as a first-class capability, open-source project named SimuKit. Proposed defaults: .NET 10 LTS, MIT license, static/dynamic trusted plugins, loopback network endpoints, bounded queues, per-device serialized state, versioned JSON Schema. License, package/name clearance and real driver compatibility remain to be validated. SerialLoom is a candidate, not a certified dependency. No third-party driver is silently installed. No generated implementation has been compiled or hardware-tested.
+Confirmed: C#, .NET 10, WPF UI, headless framework, modular microkernel, JSON profiles, plugin contracts, bounded runtime behavior and tested serial provider integrations. The root `LICENSE` is Apache-2.0; it supersedes the early proposed MIT default in this original design note. Package/repository name and trademark clearance, third-party license review, release signing and broader OS/provider evidence remain release gates. No third-party driver is installed by SimuKit.
 

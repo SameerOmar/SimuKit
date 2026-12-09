@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>SimuKit.Defaults</AssemblyName><RootNamespace>SimuKit.Defaults</RootNamespace></PropertyGroup>
+  <PropertyGroup><AssemblyName>SimuKit.Defaults</AssemblyName><RootNamespace>SimuKit.Defaults</RootNamespace><IsPackable>true</IsPackable></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Core/SimuKit.PluginHost/SimuKit.PluginHost.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.Behavior.Generic/SimuKit.Behavior.Generic.csproj" />

@@ -4,6 +4,7 @@
     <RootNamespace>SimuKit.Recording</RootNamespace>
     <PackageId>SimuKit.Recording</PackageId>
     <Description>Bounded, sanitized transport recording proxy and replay support.</Description>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />

@@ -5,6 +5,7 @@
     <PackageId>SimuKit.Testing.Defaults</PackageId>
     <Version>0.1.0-alpha</Version>
     <Description>Default SimuKit plugin composition for the framework-neutral testing SDK.</Description>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />

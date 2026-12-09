@@ -3,12 +3,16 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 $markdownFiles = @(
     'README.md',
+    'README.md',
     'docs/getting-started.md',
     'docs/api-reference.md',
     'docs/schema-reference.md',
     'docs/plugin-guide.md',
     'docs/providers.md',
     'docs/contributing.md',
+    'docs/10-security-release.md',
+    'docs/release-readiness.md',
+    'docs/releases/0.1.0-alpha.md',
     'samples/SimuKit.Quickstart.Http/README.md',
     'samples/SimuKit.Quickstart.InMemory/README.md'
 )

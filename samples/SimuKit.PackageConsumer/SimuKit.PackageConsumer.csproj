@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackageVersion Condition="'$(PackageVersion)' == ''">0.1.0-alpha</PackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="SimuKit.Testing" Version="$(PackageVersion)" />
+    <PackageVersion Include="SimuKit.Testing.Defaults" Version="$(PackageVersion)" />
+    <PackageReference Include="SimuKit.Testing" />
+    <PackageReference Include="SimuKit.Testing.Defaults" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../profiles/payment-terminal.json" Link="profiles/payment-terminal.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

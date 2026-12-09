@@ -27,6 +27,7 @@ For OS-visible serial, install and configure a supported provider and its prereq
 - [External plugin guide](docs/plugin-guide.md)
 - [Virtual serial provider guide](docs/providers.md)
 - [Contribution workflow](docs/contributing.md)
+- [Release readiness](docs/release-readiness.md) and [0.1.0-alpha release notes](docs/releases/0.1.0-alpha.md)
 - [Architecture and implementation status](docs/02-architecture.md), [implementation status](docs/implementation-status.md)
 - [Phase roadmap](codex/PHASES.md)
 

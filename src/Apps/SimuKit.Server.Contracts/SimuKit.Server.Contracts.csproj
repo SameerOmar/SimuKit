@@ -2,5 +2,6 @@
   <PropertyGroup>
     <AssemblyName>SimuKit.Server.Contracts</AssemblyName>
     <RootNamespace>SimuKit.Server.Contracts</RootNamespace>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
 </Project>

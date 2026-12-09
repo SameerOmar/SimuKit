@@ -3,6 +3,10 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>SimuKit.Cli</AssemblyName>
     <RootNamespace>SimuKit.Cli</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <PackageId>SimuKit.Cli.Tool</PackageId>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>simukit</ToolCommandName>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />

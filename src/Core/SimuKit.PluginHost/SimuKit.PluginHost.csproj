@@ -4,6 +4,7 @@
     <RootNamespace>SimuKit.PluginHost</RootNamespace>
     <Description>Plugin registration, trust policy, and extension resolution for SimuKit.</Description>
     <PackageId>SimuKit.PluginHost</PackageId>
+    <IsPackable>true</IsPackable>
     <Version>0.1.0-alpha</Version>
   </PropertyGroup>
   <ItemGroup>

@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>SimuKit.Transport.InMemory</AssemblyName><RootNamespace>SimuKit.Transport.InMemory</RootNamespace></PropertyGroup>
+  <PropertyGroup><AssemblyName>SimuKit.Transport.InMemory</AssemblyName><RootNamespace>SimuKit.Transport.InMemory</RootNamespace><IsPackable>true</IsPackable></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" /></ItemGroup>
 </Project>

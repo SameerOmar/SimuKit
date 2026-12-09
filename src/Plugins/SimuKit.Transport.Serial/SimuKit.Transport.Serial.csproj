@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>SimuKit.Transport.Serial</AssemblyName><RootNamespace>SimuKit.Transport.Serial</RootNamespace></PropertyGroup>
+  <PropertyGroup><AssemblyName>SimuKit.Transport.Serial</AssemblyName><RootNamespace>SimuKit.Transport.Serial</RootNamespace><IsPackable>true</IsPackable></PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" />
     <ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />

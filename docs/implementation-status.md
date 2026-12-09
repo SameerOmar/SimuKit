@@ -1102,3 +1102,59 @@ The five skips are explicit: operator-provisioned serial loopback pair, same-ses
 - [x] Documentation/schema fixture validation and full/headless Release builds/tests passed; actual results, skips and limitations recorded.
 
 P20 is complete. Stop here; do not begin P21.
+
+## P21 — Release readiness
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. P20 and its prerequisite records were reviewed before implementation. No runtime/public contract or configuration schema changed; packaging adds metadata and does not change runtime composition, so no ADR was needed.
+
+### Delivered
+
+- Added NuGet pack metadata and SourceLink-ready symbol package settings, Apache-2.0 expression, repository metadata, root README/license/third-party notices in packages, and explicit package/tool identities for 20 libraries plus the CLI tool.
+- Added a local release pipeline that builds, checks public API against P20 commit `13c5459`, packs 21 `.nupkg` and 21 `.snupkg` artifacts, verifies dependency isolation and required package contents, restores/runs a package-only consumer from a local feed, installs/runs the packaged CLI, audits vulnerable packages, publishes Windows x64 Studio, creates a container image/archive, runs the server container smoke, creates/validates an SPDX 2.2 SBOM, and writes SHA-256 checksums.
+- Added a per-user, unsigned NSIS Studio installer and an install/hash/uninstall smoke. The installer uses a dedicated fixed install directory and does not request elevation or install drivers.
+- Added OCI title/version/revision/source/license labels to the existing non-root server image, a release validation workflow that can only be started manually and uploads local validation artifacts, and a BCL-only in-memory/loopback HTTP performance smoke harness.
+- Added third-party license notices, prerelease notes and release-readiness guidance. Reconciled the historical MIT proposal with the actual repository Apache-2.0 license and documented the JsonSchema.Net binary's additional OSMFEULA terms.
+
+### Architectural decisions, limitations, and remaining issues
+
+- The package set follows the existing modular boundaries. `SimuKit.Engine` does not acquire serial/provider or WPF references; concrete packages remain opt-in and the default composition package remains explicit. The package graph validator asserts these boundaries. The CLI is a dotnet tool package.
+- P21 compares 20 public library assemblies with the P20 baseline. The APICompat tool initially had unresolved third-party references; the checker now reads restored `project.assets.json` compile/runtime paths and the .NET 10 reference packs. The final comparison had zero unresolved references and reported no breaking changes.
+- The generated Windows installer and portable ZIP target win-x64. The local server container is Linux and runs as unprivileged `app`. Linux/macOS evidence is headless CI only; no macOS run or ARM artifact/support claim was made.
+- The vulnerability audit reported no vulnerable packages from the configured NuGet sources at run time. This is a point-in-time result, not an ongoing guarantee.
+- Microsoft SBOM Tool printed a warning when its component detector encountered the manifest file being written, and noted that the local dotnet tool cache lock file is not a project lock file. Generation completed and SPDX validation reported all 3 manifested distribution files valid with no hash or missing-file errors. Review/update the SBOM tool invocation if a later tool version turns these warnings into incomplete component detection.
+- The local smoke benchmark is a single uncontrolled run and is not a performance claim. Interactive accessibility, signing, provenance attestation, stable release support policy and commercial/legal review remain release tasks.
+- `JsonSchema.Net` source is MIT-licensed, while the NuGet binary contains `OSMFEULA.txt` with a maintenance-fee agreement applicable to some commercial revenue. A maintainer/legal review for intended distribution must happen before publication. `THIRD-PARTY-NOTICES.md` records the package inventory; optional external utilities/providers are not bundled.
+- Packages and release outputs were generated locally and not published or signed. The workflow does not publish. Public release still requires explicit human approval and credential/license/name review.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. Full solution includes WPF; the headless solution excludes it. Docker Desktop and an NSIS 3.13 compiler were available for final local artifact validation.
+
+| Command/check | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes WPF. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 202 passed, 0 failed, 5 skipped (207 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; WPF excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 194 passed, 0 failed, 5 skipped (199 total). |
+| `pwsh -NoProfile -File eng/validate-docs.ps1` | Passed after P21 docs were added; Markdown links and schema/profile JSON fixtures validate. |
+| `pwsh -NoProfile -File eng/check-api-compat.ps1 -BaselineRef 13c5459` | Passed; 20 public assemblies, no breaking changes and no unresolved assembly references. |
+| `pwsh -NoProfile -File eng/pack-release.ps1 -Version 0.1.0-alpha` | Passed end-to-end; package-only consumer returned approved fictitious payment response, local tool validated `profiles/simulator.json`, installer install/uninstall passed, container API smoke passed, SPDX SBOM validated, hashes emitted. No publish/sign step ran. |
+| Dependency vulnerability audit (`dotnet list SimuKit.sln package --vulnerable --include-transitive`) | Passed; current sources reported no vulnerable packages. |
+| Release smoke benchmark (50 warmups + 1,000 requests per transport) | Passed. In this run memory: ~28,706 req/s, p50 0.028 ms, p95 0.074 ms, p99 0.112 ms; loopback HTTP: ~4,103 req/s, p50 0.230 ms, p95 0.320 ms, p99 0.486 ms. These are not controlled performance results. |
+| Docker image inspect and `eng/test-server-container.ps1` | Passed; `Config.User=app`, authenticated HTTPS/plugin/session API smoke passed. |
+| SPDX 2.2 SBOM validation | Passed; 3 distribution artifacts validated without hash/missing-file errors. |
+| `git diff --check` | Passed; Git emitted only line-ending normalization warnings for existing CRLF-configured files. |
+
+Five tests retain explicit hardware/provider skips: physical serial pair; same-session serial plus HTTP; SerialLoom byte-transfer; Existing provider pair; Unix socat PTY. Each skip has its environment/provider reason and none was simulated. WPF interactive accessibility review was not performed. macOS was not run locally; CI remains the available headless macOS evidence.
+
+### P21 acceptance
+
+- [x] P20 prerequisite and prior acceptance records verified.
+- [x] NuGet libraries/tool, Windows Studio portable/installer artifacts and Linux container archive generated and locally verified.
+- [x] Public API compatibility, package graph isolation, package consumer, dependency advisory scan, SBOM/license inventory, checksums, benchmark smoke, OS matrix and prerelease notes documented.
+- [x] Full Windows and headless restore/build/test passed with actual skips and limitations recorded.
+- [x] No packages/images were published or signed; the repository requires human review/approval before any publication.
+
+P21 is complete. Stop here; do not begin another phase without a separate request.

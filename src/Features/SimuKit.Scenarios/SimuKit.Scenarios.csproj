@@ -4,6 +4,7 @@
     <RootNamespace>SimuKit.Scenarios</RootNamespace>
     <PackageId>SimuKit.Scenarios</PackageId>
     <Description>Bounded, JSON-driven scenarios for SimuKit test hosts.</Description>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="JsonSchema.Net" />

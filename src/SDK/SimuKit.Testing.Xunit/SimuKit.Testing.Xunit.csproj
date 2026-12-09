@@ -6,6 +6,7 @@
     <PackageId>SimuKit.Testing.Xunit</PackageId>
     <Version>0.1.0-alpha</Version>
     <Description>xUnit lifecycle adapter for SimuKit.Testing.</Description>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit" />

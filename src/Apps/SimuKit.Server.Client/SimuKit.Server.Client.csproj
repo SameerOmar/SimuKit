@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>SimuKit.Server.Client</AssemblyName>
     <RootNamespace>SimuKit.Server.Client</RootNamespace>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SimuKit.Server.Contracts/SimuKit.Server.Contracts.csproj" />

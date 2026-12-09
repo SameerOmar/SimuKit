@@ -1,0 +1,61 @@
+name: Release artifact validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Prerelease/package version
+        required: true
+        default: 0.1.0-alpha
+
+permissions:
+  contents: read
+
+jobs:
+  windows-artifacts:
+    runs-on: windows-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - name: Validate release version
+        run: if ($env:RELEASE_VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') { throw 'Version must be a prerelease or SemVer numeric version.' }
+      - name: Install NSIS compiler
+        run: choco install nsis --yes --no-progress
+      - name: Run full Windows tests
+        run: dotnet test SimuKit.sln -c Release
+      - name: Build and verify local artifacts
+        run: pwsh -NoProfile -File eng/pack-release.ps1 -Version $env:RELEASE_VERSION -SkipContainer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simukit-windows-release-candidate-${{ inputs.version }}
+          path: artifacts/p21/distribution/**
+          if-no-files-found: error
+
+  linux-container:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - name: Validate release version
+        run: if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then echo 'Invalid prerelease/SemVer version' >&2; exit 1; fi
+      - name: Build tagged server image
+        run: docker build --build-arg "SIMUKIT_VERSION=$RELEASE_VERSION" --build-arg "SIMUKIT_REVISION=${{ github.sha }}" --tag "simukit-server:$RELEASE_VERSION" --file src/Apps/SimuKit.Server/Dockerfile .
+      - name: Verify non-root container and API
+        run: |
+          test "$(docker image inspect "simukit-server:$RELEASE_VERSION" --format '{{.Config.User}}')" = "app"
+          pwsh -NoProfile -File eng/test-server-container.ps1 -Port 18991
+      - name: Save image archive
+        run: docker save --output "simukit-server-$RELEASE_VERSION.tar" "simukit-server:$RELEASE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simukit-linux-container-${{ inputs.version }}
+          path: simukit-server-${{ inputs.version }}.tar
+          if-no-files-found: error

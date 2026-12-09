@@ -5,6 +5,7 @@
     <PackageId>SimuKit.Testing</PackageId>
     <Version>0.1.0-alpha</Version>
     <Description>Framework-neutral test host and assertions for SimuKit simulations.</Description>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Core/SimuKit.Abstractions/SimuKit.Abstractions.csproj" />
