@@ -999,3 +999,54 @@ The five skipped tests are the physical serial pair, same-session serial plus HT
 - [x] Architecture checks, full and headless Windows Release builds/tests, security decisions, limitations, skips, and actual results are documented.
 
 P18 is complete. Stop here; do not begin P19 until separately requested.
+
+## P19 — WPF Studio
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. P12, P14 and P15 are recorded as complete above, and P18 acceptance was complete before this phase began.
+
+### Delivered
+
+- Added Windows-only WPF application composition and navigation, portable `SimuKit.Studio.Core` and `SimuKit.Studio.ViewModels` projects, and centrally managed CommunityToolkit.Mvvm and Hosting dependencies.
+- Added workspace create/open/save/export, bounded profile JSON handling, canonical preflight validation, real runtime session start/stop, dashboard snapshots, live event/variable/fault controls, and a bounded/filterable/pausable payload-free trace view.
+- Added schema-derived settings controls for supported JSON Schema scalar types, required/default/enum/description/minimum/maximum fields, masked secret inputs and redacted JSON previews; in-memory settings JSON is available only through the trusted ViewModel API. Unknown or nested values are preserved. Plugin manifests are inspected as data; external code loads only after an explicit trust confirmation while the runtime is stopped.
+- Added provider availability checks, scenario validation/run, sanitized reports and portable-folder publishing. Core and ViewModels have no WPF or concrete plugin references; only the WPF composition root composes default and explicitly trusted plugins.
+- Added ViewModel/workspace unit tests and a real Engine runtime controller smoke test, plus architecture checks for portable Studio layers and accessible XAML affordances.
+- No public runtime contract or profile schema changed; no ADR was needed.
+
+### Architectural decisions, limitations, and remaining issues
+
+- The device, serial, HTTP, protocol and rule screens use the canonical JSON profile editor. Specialized visual route/rule/protocol designers and a graphical state editor are deferred under the documented scope revision in `docs/08-studio.md`; existing profile fields remain editable and are validated by the canonical loader.
+- P19.18 prepares a portable folder. A signed installer remains in P21 release packaging. The application does not install drivers, elevate privileges or change system configuration.
+- Dynamic settings forms render supported scalar schema properties and preserve unsupported nested properties in JSON. The core configuration loader remains the authority for complete schema and semantic validation.
+- Automated checks cover WPF isolation, keyboard bindings and automation names, but an interactive Windows visual/accessibility review was not executed in this environment.
+- Profile references are constrained to the workspace and reject traversal through symbolic links/reparse points. Document sizes are bounded to 4 MiB.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. The full solution includes WPF; the headless filter excludes all Studio projects. The real runtime smoke test uses the sample HTTP device on loopback and does not require a physical serial provider.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 58 projects restored/up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes WPF Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 202 passed, 0 failed, 5 skipped (207 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects restored/up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 194 passed, 0 failed, 5 skipped (199 total). |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 7 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj -c Release` | Passed; 1 passed, 0 failed, 0 skipped. |
+| Hidden WPF launch smoke (3 seconds) | Passed; Studio remained active after startup and was then stopped. |
+| `git diff --check` | Passed after final edits. |
+
+Five unrelated hardware/provider tests retain their explicit environment skips: physical serial pair, same-session serial plus HTTP, SerialLoom provider, Existing provider pair, and Unix-only socat PTY. None was simulated. The WPF process startup check and automated XAML accessibility/keyboard assertions ran, but an interactive screen-reader/high-contrast visual review remains for release acceptance.
+
+### P19 acceptance
+
+- [x] P12, P14 and P15 prerequisites and prior phase records verified before work.
+- [x] WPF shell, portable MVVM/core separation, workspace JSON, real runtime controls/traffic, plugin/provider managers, scenarios, reports and export/publish screens implemented.
+- [x] Schema-driven settings form and explicit dynamic plugin trust flow implemented.
+- [x] Studio unit, real-runtime integration and architecture tests added.
+- [x] Full Windows and headless Release builds/tests, architecture boundaries, schema-driven settings, real runtime smoke, results, skips and limitations recorded.
+- [x] XAML accessibility names, live status text and keyboard bindings are present and asserted; interactive screen-reader/high-contrast review is recorded as a release limitation.
+
+P19 is complete. Stop here; do not begin P20.

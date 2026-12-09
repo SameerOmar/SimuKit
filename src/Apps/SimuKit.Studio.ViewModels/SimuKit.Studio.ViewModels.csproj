@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Studio.ViewModels</AssemblyName>
+    <RootNamespace>SimuKit.Studio.ViewModels</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <ProjectReference Include="../SimuKit.Studio.Core/SimuKit.Studio.Core.csproj" />
+  </ItemGroup>
+</Project>

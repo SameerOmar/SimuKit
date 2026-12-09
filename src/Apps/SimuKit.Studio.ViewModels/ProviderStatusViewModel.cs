@@ -1,0 +1,11 @@
+// -----------------------------------------------------------------------
+//  <copyright file="ProviderStatusViewModel.cs" company="Excerya">
+//      Author: Sameer Omar
+//      Copyright (c) Excerya. All rights reserved.
+//  </copyright>
+// -----------------------------------------------------------------------
+
+namespace SimuKit.Studio.ViewModels;
+
+/// <summary>Provider metadata and non-invasive availability diagnostics.</summary>
+public sealed record ProviderStatusViewModel(string Id, string Name, string Capabilities, bool IsAvailable, string Status);

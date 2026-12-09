@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Studio.Core</AssemblyName>
+    <RootNamespace>SimuKit.Studio.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Core/SimuKit.Configuration/SimuKit.Configuration.csproj" />
+    <ProjectReference Include="../../SDK/SimuKit.Testing/SimuKit.Testing.csproj" />
+    <ProjectReference Include="../../Features/SimuKit.Scenarios/SimuKit.Scenarios.csproj" />
+  </ItemGroup>
+</Project>

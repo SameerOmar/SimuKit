@@ -1,0 +1,245 @@
+<Window x:Class="SimuKit.Studio.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:studio="clr-namespace:SimuKit.Studio"
+        Title="SimuKit Studio" Width="1440" Height="900" MinWidth="1000" MinHeight="650"
+        Background="{DynamicResource StudioBackground}" Foreground="{DynamicResource StudioText}"
+        AutomationProperties.Name="SimuKit Studio workspace">
+  <Window.Resources>
+    <studio:ModuleVisibilityConverter x:Key="ModuleVisibility" />
+    <DataTemplate x:Key="ModuleTemplate">
+      <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="10,5" />
+      </DockPanel>
+    </DataTemplate>
+  </Window.Resources>
+  <Window.InputBindings>
+    <KeyBinding Key="O" Modifiers="Control" Command="{Binding Workspace.OpenCommand}" />
+    <KeyBinding Key="S" Modifiers="Control" Command="{Binding Workspace.SaveCommand}" />
+    <KeyBinding Key="F5" Command="{Binding Workspace.StartCommand}" />
+    <KeyBinding Key="F5" Modifiers="Shift" Command="{Binding Workspace.StopCommand}" />
+  </Window.InputBindings>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <Border Grid.Row="0" Background="{DynamicResource StudioSurface}" BorderBrush="#FFD4DAE3" BorderThickness="0,0,0,1" Padding="8">
+      <DockPanel>
+        <TextBlock Text="SimuKit" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Margin="7,0,18,0" />
+        <StackPanel Orientation="Horizontal">
+          <Button Content="Open…" Command="{Binding Workspace.OpenCommand}" AutomationProperties.Name="Open workspace (Ctrl+O)" />
+          <Button Content="New…" Command="{Binding Workspace.NewCommand}" />
+          <Button Content="Save" Command="{Binding Workspace.SaveCommand}" AutomationProperties.Name="Save workspace (Ctrl+S)" />
+          <Button Content="Validate" Command="{Binding Workspace.ValidateCommand}" />
+          <Button Content="Start" Command="{Binding Workspace.StartCommand}" AutomationProperties.Name="Start simulation (F5)" />
+          <Button Content="Stop" Command="{Binding Workspace.StopCommand}" AutomationProperties.Name="Stop simulation (Shift+F5)" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Workspace.Session.Lifecycle, TargetNullValue=Stopped}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="15,0" />
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="230" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Border Grid.Column="0" Background="{DynamicResource StudioSurface}" BorderBrush="#FFD4DAE3" BorderThickness="0,0,1,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Workspace modules" FontWeight="SemiBold" Margin="14,13,10,8" />
+          <ListBox ItemsSource="{Binding Modules}" SelectedItem="{Binding SelectedModule}" BorderThickness="0" Background="Transparent"
+                   KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="Studio navigation">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Title}" Padding="9,7" AutomationProperties.Name="{Binding Title}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Column="1" Margin="14">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="4,2,4,12">
+          <TextBlock Text="{Binding SelectedModule.Title, TargetNullValue=Workspace}" FontSize="25" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding SelectedModule.Description}" Margin="0,5,0,0" TextWrapping="Wrap" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Module workspace">
+          <Grid>
+            <!-- Workspace creation, profile selection, and safe export. -->
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=workspace}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="300" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="5">
+                <TextBlock Text="Current workspace" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Workspace.Document.FullPath, TargetNullValue=No workspace opened}" TextWrapping="Wrap" Margin="0,6" />
+                <TextBlock Text="Device profiles" FontWeight="SemiBold" Margin="0,15,0,4" />
+                <ListBox ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}" DisplayMemberPath="Reference"
+                         MinHeight="160" AutomationProperties.Name="Workspace device profiles" />
+                <Button Content="Save workspace and profiles" Command="{Binding Workspace.SaveCommand}" />
+                <Button Content="Validate before runtime" Command="{Binding Workspace.ValidateCommand}" />
+                <Button Content="Export workspace…" Command="{Binding Workspace.ExportCommand}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="12,5">
+                <TextBlock Text="Workspace JSON" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Workspace.WorkspaceJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Consolas" FontSize="13" MinHeight="360" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="Workspace JSON editor" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Live dashboard and device cards. -->
+            <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=dashboard}" Margin="5">
+              <TextBlock Text="Ready device endpoints" FontWeight="SemiBold" />
+              <ItemsControl ItemsSource="{Binding Workspace.Session.Devices}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="{DynamicResource StudioSurface}" BorderBrush="#FFD4DAE3" BorderThickness="1" CornerRadius="4" Padding="12" Margin="4">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Id}" Foreground="#FF566273" /></StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding State}" VerticalAlignment="Center" AutomationProperties.Name="Device state" />
+                        <TextBox Grid.Column="2" Text="{Binding Endpoint}" IsReadOnly="True" AutomationProperties.Name="Published device endpoint" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Start and stop use the same public host/runtime APIs as the SDK. Endpoint text is selectable for copy." TextWrapping="Wrap" Margin="5" />
+            </StackPanel>
+
+            <!-- Raw JSON profile editing backs the device, serial, HTTP, protocol, rule, state and event designer slices. -->
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter='device-editor,serial,http,protocol,rules'}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <DockPanel Grid.Row="0"><ComboBox ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}" DisplayMemberPath="Reference" MinWidth="300" />
+                <Button Content="Format JSON" Command="{Binding Workspace.FormatProfileJsonCommand}" /></DockPanel>
+              <TextBox Grid.Row="1" Text="{Binding Workspace.ProfileJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                       FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                       AutomationProperties.Name="Device profile JSON editor" />
+              <TextBlock Grid.Row="2" Text="Unknown properties are retained. Save writes only workspace-contained JSON profile files; runtime sessions use validated immutable snapshots." TextWrapping="Wrap" Margin="5" />
+            </Grid>
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=json}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="160" /></Grid.RowDefinitions>
+              <TextBlock Text="Canonical JSON remains the source of truth. Validate runs the same loader and semantic checks before endpoints are allocated." Margin="4" TextWrapping="Wrap" />
+              <TextBox Grid.Row="1" Text="{Binding Workspace.ProfileJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                       FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                       AutomationProperties.Name="Raw JSON profile editor" />
+              <DataGrid Grid.Row="2" ItemsSource="{Binding Workspace.Diagnostics}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False"
+                        AutomationProperties.Name="Validation diagnostics">
+                <DataGrid.Columns><DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="90" /><DataGridTextColumn Header="Code" Binding="{Binding Code}" Width="180" />
+                  <DataGridTextColumn Header="File" Binding="{Binding File}" Width="2*" /><DataGridTextColumn Header="JSON pointer" Binding="{Binding JsonPointer}" Width="*" />
+                  <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="3*" /></DataGrid.Columns>
+              </DataGrid>
+            </Grid>
+
+            <!-- Runtime controls for state, variable values, events and faults. -->
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=states}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+              <StackPanel Orientation="Horizontal"><TextBlock Text="Device" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding Workspace.Session.Devices}" SelectedItem="{Binding Workspace.SelectedDevice}" DisplayMemberPath="Id" MinWidth="220" />
+                <TextBlock Text="State:" VerticalAlignment="Center" Margin="12,0,4,0" /><TextBlock Text="{Binding Workspace.SelectedDevice.State}" FontWeight="Bold" VerticalAlignment="Center" /></StackPanel>
+              <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8">
+                <TextBox Text="{Binding Workspace.VariableName, UpdateSourceTrigger=PropertyChanged}" Width="200" AutomationProperties.Name="Variable name" />
+                <TextBox Text="{Binding Workspace.VariableValueJson, UpdateSourceTrigger=PropertyChanged}" Width="220" AutomationProperties.Name="Variable JSON value" />
+                <Button Content="Set declared variable" Command="{Binding Workspace.SetVariableCommand}" />
+                <Button Content="Reset device" Command="{Binding Workspace.ResetDeviceCommand}" />
+              </StackPanel>
+              <DataGrid Grid.Row="2" ItemsSource="{Binding Workspace.SelectedDevice.Variables}" IsReadOnly="True" AutoGenerateColumns="True" CanUserAddRows="False" AutomationProperties.Name="Device variables" />
+            </Grid>
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=events}">
+              <StackPanel Margin="5"><TextBlock Text="Trigger a profile-declared event. Parameters are a JSON object and the device actor serializes the state transition." TextWrapping="Wrap" />
+                <ComboBox ItemsSource="{Binding Workspace.SelectedDevice.Events}" SelectedItem="{Binding Workspace.SelectedEventId}" AutomationProperties.Name="Declared event" />
+                <TextBlock Text="Event parameter JSON" FontWeight="SemiBold" Margin="4,12,4,0" />
+                <TextBox Text="{Binding Workspace.EventParametersJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" FontFamily="Consolas" MinHeight="160" AutomationProperties.Name="Event parameter JSON" />
+                <Button Content="Trigger event" HorizontalAlignment="Left" Command="{Binding Workspace.TriggerEventCommand}" /></StackPanel>
+            </Grid>
+            <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=faults}" Margin="5">
+              <TextBlock Text="Fault toggles apply only to faults declared in the selected device profile." TextWrapping="Wrap" Margin="4" />
+              <ItemsControl ItemsSource="{Binding Workspace.SelectedDevice.Faults}"><ItemsControl.ItemTemplate><DataTemplate>
+                <Border Background="{DynamicResource StudioSurface}" BorderBrush="#FFD4DAE3" BorderThickness="1" Padding="8" Margin="4">
+                  <DockPanel><TextBlock Text="{Binding Id}" VerticalAlignment="Center" /><TextBlock Text="{Binding Enabled, StringFormat=Enabled: {0}}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                    <Button Content="Toggle" DockPanel.Dock="Right" Command="{Binding DataContext.Workspace.ToggleFaultCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" /></DockPanel>
+                </Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+            </StackPanel>
+
+            <!-- Traffic monitor with filtering and display pause. -->
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=traffic}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+              <StackPanel Orientation="Horizontal"><TextBox Text="{Binding Workspace.TrafficFilter, UpdateSourceTrigger=PropertyChanged}" Width="300" AutomationProperties.Name="Filter traffic by device, kind or diagnostic" />
+                <CheckBox Content="Pause display" IsChecked="{Binding Workspace.TrafficPaused}" VerticalAlignment="Center" Margin="8" /></StackPanel>
+              <DataGrid Grid.Row="1" ItemsSource="{Binding Workspace.VisibleTraffic}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Bounded traffic monitor">
+                <DataGrid.Columns><DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="65" /><DataGridTextColumn Header="Time" Binding="{Binding Timestamp}" Width="190" />
+                  <DataGridTextColumn Header="Device" Binding="{Binding DeviceId}" Width="150" /><DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="150" />
+                  <DataGridTextColumn Header="Correlation" Binding="{Binding CorrelationId}" Width="*" /><DataGridTextColumn Header="Bytes" Binding="{Binding PayloadLength}" Width="70" />
+                  <DataGridTextColumn Header="Diagnostic" Binding="{Binding DiagnosticCode}" Width="200" /></DataGrid.Columns>
+              </DataGrid>
+            </Grid>
+
+            <!-- Plugin catalog and generated settings form. -->
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=plugins}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+              <StackPanel Orientation="Horizontal"><Button Content="Trust plugin directory…" Command="{Binding PluginManager.TrustPluginDirectoryCommand}" />
+                <Button Content="Load settings schema" Command="{Binding PluginManager.LoadSettingsSchemaCommand}" /><TextBlock Text="{Binding PluginManager.Status}" VerticalAlignment="Center" Margin="8" TextWrapping="Wrap" /></StackPanel>
+              <ComboBox Grid.Row="1" ItemsSource="{Binding PluginManager.Extensions}" SelectedItem="{Binding PluginManager.SelectedExtension}" DisplayMemberPath="Id" MinWidth="360" AutomationProperties.Name="Registered extension" />
+              <Grid Grid.Row="2" Margin="4"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <DataGrid ItemsSource="{Binding PluginManager.PluginDescriptors}" IsReadOnly="True" AutoGenerateColumns="True" CanUserAddRows="False" AutomationProperties.Name="Registered plugin catalog" />
+                <StackPanel Grid.Column="1" Margin="12,0"><TextBlock Text="Schema-generated settings" FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding PluginManager.SettingsForm.Fields}"><ItemsControl.ItemTemplate><DataTemplate>
+                    <Grid Margin="3"><Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                      <StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="11" /></StackPanel>
+                      <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Name}">
+                        <TextBox.Style><Style TargetType="TextBox"><Setter Property="Visibility" Value="Visible" />
+                          <Style.Triggers><DataTrigger Binding="{Binding IsSecret}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                        </Style></TextBox.Style>
+                      </TextBox>
+                      <PasswordBox Grid.Column="1" PasswordChanged="SettingsPasswordChanged" Loaded="SettingsPasswordLoaded" AutomationProperties.Name="{Binding Name}">
+                        <PasswordBox.Style><Style TargetType="PasswordBox"><Setter Property="Visibility" Value="Collapsed" />
+                          <Style.Triggers><DataTrigger Binding="{Binding IsSecret}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style></PasswordBox.Style>
+                      </PasswordBox>
+                    </Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                  <TextBlock Text="{Binding PluginManager.SettingsForm.ValidationMessage}" TextWrapping="Wrap" Margin="4" />
+                  <TextBox Text="{Binding PluginManager.SettingsForm.ResultJson}" AcceptsReturn="True" MinHeight="150" FontFamily="Consolas" AutomationProperties.Name="Generated extension settings JSON" />
+                </StackPanel>
+              </Grid>
+            </Grid>
+
+            <!-- Provider availability doctor (no acquisition or installation). -->
+            <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=ports}" Margin="5">
+              <StackPanel Orientation="Horizontal"><Button Content="Check providers" Command="{Binding ProviderManager.RefreshCommand}" /><TextBlock Text="{Binding ProviderManager.Status}" VerticalAlignment="Center" Margin="8" /></StackPanel>
+              <DataGrid ItemsSource="{Binding ProviderManager.Providers}" IsReadOnly="True" AutoGenerateColumns="True" CanUserAddRows="False" AutomationProperties.Name="Virtual port provider availability" />
+            </StackPanel>
+
+            <!-- Scenario authoring and execution. -->
+            <Grid Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=scenarios}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="130" /></Grid.RowDefinitions>
+              <StackPanel Orientation="Horizontal"><Button Content="Open scenario…" Command="{Binding Scenario.OpenCommand}" /><Button Content="Validate" Command="{Binding Scenario.ValidateCommand}" />
+                <Button Content="Run against active session" Command="{Binding Scenario.RunCommand}" /></StackPanel>
+              <TextBox Grid.Row="1" Text="{Binding Scenario.ScenarioJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Scenario JSON preview" />
+              <TextBox Grid.Row="2" Text="{Binding Scenario.Result}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Scenario result" />
+            </Grid>
+
+            <!-- Reports, workspace export, and portable publish. -->
+            <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=reports}" Margin="5">
+              <TextBlock Text="Sanitized runtime outcome. Traffic payloads and variable values are not copied into reports." TextWrapping="Wrap" />
+              <TextBox Text="{Binding Workspace.ReportJson}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" MinHeight="300" AutomationProperties.Name="Sanitized test report JSON" />
+              <DataGrid ItemsSource="{Binding Workspace.Diagnostics}" IsReadOnly="True" AutoGenerateColumns="True" CanUserAddRows="False" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=export}" Margin="5">
+              <TextBlock Text="Export copies the workspace and referenced profile files while preserving relative paths." TextWrapping="Wrap" Margin="4" />
+              <Button Content="Export workspace to folder…" Command="{Binding Workspace.ExportCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=install}" Margin="5">
+              <TextBlock Text="Prepare a portable Windows publish folder. This does not install drivers, modify system settings or elevate privileges." TextWrapping="Wrap" Margin="4" />
+              <Button Content="Publish portable Studio folder…" Command="{Binding Publisher.PublishCommand}" HorizontalAlignment="Left" />
+              <TextBlock Text="{Binding Publisher.Status}" TextWrapping="Wrap" Margin="4" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="2" Background="{DynamicResource StudioSurface}" BorderBrush="#FFD4DAE3" BorderThickness="0,1,0,0" Padding="8">
+      <TextBlock Text="{Binding Workspace.Status}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</Window>

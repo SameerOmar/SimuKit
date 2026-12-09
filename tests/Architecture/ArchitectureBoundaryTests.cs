@@ -332,6 +332,32 @@ public sealed class ArchitectureBoundaryTests
         Assert.Equal([Path.GetFullPath(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/SimuKit.Studio.csproj"))], wpfProjects);
     }
 
+    /// <summary>Confirms Studio services and view models stay portable and plugin-independent.</summary>
+    [Fact]
+    public void StudioCoreAndViewModelsHaveNoWpfOrConcretePluginReferences()
+    {
+        foreach (string path in new[] { "src/Apps/SimuKit.Studio.Core/SimuKit.Studio.Core.csproj", "src/Apps/SimuKit.Studio.ViewModels/SimuKit.Studio.ViewModels.csproj" })
+        {
+            XDocument project = LoadProject(path);
+            Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName is "UseWPF" or "FrameworkReference");
+            Assert.DoesNotContain(project.Descendants("ProjectReference"), element =>
+            {
+                string include = element.Attribute("Include")?.Value ?? string.Empty;
+                return include.Contains("Plugins/SimuKit.", StringComparison.OrdinalIgnoreCase) || include.Contains("SimuKit.Defaults", StringComparison.OrdinalIgnoreCase);
+            });
+        }
+    }
+
+    /// <summary>Confirms the Studio shell exposes keyboard and UI automation affordances.</summary>
+    [Fact]
+    public void StudioShellDeclaresKeyboardShortcutsAndAccessibleNames()
+    {
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        Assert.Contains("Modifiers=\"Control\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name", xaml, StringComparison.Ordinal);
+        Assert.Contains("PasswordBox", xaml, StringComparison.Ordinal);
+    }
+
     /// <summary>Confirms cross-platform builds exclude the Studio project.</summary>
     [Fact]
     public void HeadlessSolutionFilterDoesNotIncludeStudio()
