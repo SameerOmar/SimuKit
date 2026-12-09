@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Scenarios</AssemblyName>
+    <RootNamespace>SimuKit.Scenarios</RootNamespace>
+    <PackageId>SimuKit.Scenarios</PackageId>
+    <Description>Bounded, JSON-driven scenarios for SimuKit test hosts.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+    <ProjectReference Include="../../SDK/SimuKit.Testing/SimuKit.Testing.csproj" />
+    <EmbeddedResource Include="../../../schemas/scenario.schema.json" LogicalName="SimuKit.Scenarios.Schemas.scenario.schema.json" />
+  </ItemGroup>
+</Project>

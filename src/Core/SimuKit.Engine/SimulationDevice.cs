@@ -5,6 +5,7 @@
 //  </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
 using SimuKit.Abstractions.Models;
 using SimuKit.Abstractions.Plugins;
 using SimuKit.Engine.Internal;
@@ -45,6 +46,23 @@ public sealed class SimulationDevice
     {
         _session.EnsureRunning();
         return _runtime.ResetAsync(cancellationToken);
+    }
+
+    /// <summary>Sets a declared runtime variable through the per-device actor.</summary>
+    /// <remarks>The JSON value must retain the variable's type; an initially null value may be initialized once.</remarks>
+    public ValueTask SetVariableAsync(string name, JsonElement value, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        _session.EnsureRunning();
+        return _runtime.SetVariableAsync(name, value, cancellationToken);
+    }
+
+    /// <summary>Enables or disables one fault declared in the device profile.</summary>
+    public ValueTask SetFaultEnabledAsync(string faultId, bool enabled, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(faultId);
+        _session.EnsureRunning();
+        return _runtime.SetFaultEnabledAsync(faultId, enabled, cancellationToken);
     }
 
     /// <summary>Schedules an owned envelope through the bounded, ordered per-device outbox.</summary>

@@ -204,6 +204,20 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask SetVariableAsync(string name, JsonElement value, CancellationToken cancellationToken)
+    {
+        SetVariableCommand command = new SetVariableCommand(name, value.Clone(), cancellationToken);
+        await WriteCommandAsync(command, cancellationToken).ConfigureAwait(false);
+        await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask SetFaultEnabledAsync(string faultId, bool enabled, CancellationToken cancellationToken)
+    {
+        SetFaultCommand command = new SetFaultCommand(faultId, enabled, cancellationToken);
+        await WriteCommandAsync(command, cancellationToken).ConfigureAwait(false);
+        await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public ValueTask ScheduleSendAsync(TransportEnvelope envelope, TimeSpan delay, CancellationToken cancellationToken)
     {
         return _outbox.EnqueueAsync(envelope, delay, Generation, cancellationToken);
@@ -510,6 +524,12 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                     case ResetCommand resetCommand:
                         await ProcessResetAsync(resetCommand).ConfigureAwait(false);
                         break;
+                    case SetVariableCommand setVariableCommand:
+                        ProcessSetVariable(setVariableCommand);
+                        break;
+                    case SetFaultCommand setFaultCommand:
+                        ProcessSetFault(setFaultCommand);
+                        break;
                 }
             }
         }
@@ -581,6 +601,61 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             command.Completion.TrySetCanceled(_lifetime.Token);
         }
         catch (Exception exception) { command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_RESET_FAILED", "Device behavior reset failed.", innerException: exception)); }
+    }
+
+    private void ProcessSetVariable(SetVariableCommand command)
+    {
+        try
+        {
+            command.CancellationToken.ThrowIfCancellationRequested();
+            DeviceSnapshot current = Snapshot;
+            if (!current.Variables.TryGetValue(command.Name, out JsonElement previous))
+            {
+                throw new SimulationEngineException("DEVICE_VARIABLE_UNKNOWN", "A runtime variable control named an undeclared variable.");
+            }
+
+            if (previous.ValueKind != JsonValueKind.Null && previous.ValueKind != command.Value.ValueKind)
+            {
+                throw new SimulationEngineException("DEVICE_VARIABLE_TYPE", "A runtime variable control changed the declared JSON value type.");
+            }
+
+            ImmutableDictionary<string, JsonElement> values = current.Variables.SetItem(command.Name, command.Value.Clone());
+            DeviceSnapshot updated = new DeviceSnapshot(DeviceId, current.State, values, current.Revision + 1);
+            Volatile.Write(ref _snapshot, updated);
+            _trace.Record("DeviceVariableSet", DeviceId, revision: updated.Revision);
+            command.Completion.TrySetResult();
+        }
+        catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
+        {
+            command.Completion.TrySetCanceled(command.CancellationToken);
+        }
+        catch (Exception exception)
+        {
+            command.Completion.TrySetException(exception);
+        }
+    }
+
+    private void ProcessSetFault(SetFaultCommand command)
+    {
+        try
+        {
+            command.CancellationToken.ThrowIfCancellationRequested();
+            if (!_faults.SetEnabled(command.FaultId, command.Enabled))
+            {
+                throw new SimulationEngineException("FAULT_NOT_FOUND", "A runtime fault control named an undeclared profile fault.");
+            }
+
+            _trace.Record(command.Enabled ? "FaultEnabled" : "FaultDisabled", DeviceId);
+            command.Completion.TrySetResult();
+        }
+        catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
+        {
+            command.Completion.TrySetCanceled(command.CancellationToken);
+        }
+        catch (Exception exception)
+        {
+            command.Completion.TrySetException(exception);
+        }
     }
 
     private async ValueTask CommitPlanAsync(DeviceActionPlan plan, string? correlationId, CancellationToken cancellationToken)
@@ -845,6 +920,46 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     {
         public CancellationToken CancellationToken { get; } = cancellationToken;
         public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override void Fail(Exception exception)
+        {
+            if (exception is OperationCanceledException)
+            {
+                Completion.TrySetCanceled();
+            }
+            else
+            {
+                Completion.TrySetException(exception);
+            }
+        }
+    }
+
+    private sealed class SetVariableCommand(string name, JsonElement value, CancellationToken cancellationToken) : ActorCommand
+    {
+        public string Name { get; } = name;
+        public JsonElement Value { get; } = value;
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override void Fail(Exception exception)
+        {
+            if (exception is OperationCanceledException)
+            {
+                Completion.TrySetCanceled();
+            }
+            else
+            {
+                Completion.TrySetException(exception);
+            }
+        }
+    }
+
+    private sealed class SetFaultCommand(string faultId, bool enabled, CancellationToken cancellationToken) : ActorCommand
+    {
+        public string FaultId { get; } = faultId;
+        public bool Enabled { get; } = enabled;
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public override void Fail(Exception exception)
         {
             if (exception is OperationCanceledException)

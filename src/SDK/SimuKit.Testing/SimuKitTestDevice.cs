@@ -57,12 +57,33 @@ public sealed class SimuKitTestDevice
         return _device.ResetAsync(cancellationToken);
     }
 
+    /// <summary>Sets a declared device variable through the serialized actor control queue.</summary>
+    public ValueTask SetVariableAsync<T>(string name, T value, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        JsonElement json = JsonSerializer.SerializeToElement(value);
+        return _device.SetVariableAsync(name, json, cancellationToken);
+    }
+
+    /// <summary>Enables or disables one fault declared in this device's profile.</summary>
+    public ValueTask SetFaultEnabledAsync(string faultId, bool enabled, CancellationToken cancellationToken = default)
+    {
+        return _device.SetFaultEnabledAsync(faultId, enabled, cancellationToken);
+    }
+
     /// <summary>Waits for a state reached after the host's readiness barrier.</summary>
-    public async ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, CancellationToken cancellationToken = default)
+    public ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        return WaitForStateAsync(state, timeout, TimeProvider.System, cancellationToken);
+    }
+
+    /// <summary>Waits for a state using the supplied clock and the host's readiness barrier.</summary>
+    public async ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(state);
         ValidateTimeout(timeout);
-        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout, timeProvider);
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
         long sequence = _historyStartSequence;
         try
@@ -93,9 +114,16 @@ public sealed class SimuKitTestDevice
     /// <summary>Waits until a named rule-match diagnostic is retained in session history.</summary>
     public async ValueTask<EngineTraceRecord> WaitForRuleAsync(string ruleId, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
+        return await WaitForRuleAsync(ruleId, timeout, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Waits for a rule match using the supplied clock.</summary>
+    public async ValueTask<EngineTraceRecord> WaitForRuleAsync(string ruleId, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
         ValidateTimeout(timeout);
-        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout, timeProvider);
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
         long sequence = _historyStartSequence;
         try

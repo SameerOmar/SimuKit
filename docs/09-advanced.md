@@ -27,3 +27,9 @@ ProblemDetails error mapping: 400 validation, 401/403 auth, 404 not found, 409 l
 
 ## Observability
 ILogger structured scope session/device/correlation; EventSource or OpenTelemetry counters for messages, unmatched, failures, queue depth, active sessions, lease count, request latency. Avoid high-cardinality metric labels (session IDs in logs not metrics). Trace retention bounded. Reports JSON, escaped HTML, JUnit XML; redact at capture/export; include tool/version, OS, config hash, seed, test outcome, truncated count. No telemetry sent externally by default.
+
+## P14 scenario engine
+
+Version 1.0 scenario documents use `schemas/scenario.schema.json`. `ScenarioDocumentLoader` enforces a one MiB document limit, local workspace file containment, duplicate-key rejection, schema validation, and immutable JSON snapshots. `ScenarioRunner` preflights registered actions before side effects and enforces the scenario deadline and step budget. Built-ins wait for states/rule matches, trigger profile events, set scenario or declared device variables, toggle declared faults, delay, assert state/variable values, run bounded loops, and execute parallel branches. Parallel branches receive isolated variable scopes; `lastWriterWins` merges in deterministic branch order. Reports contain bounded step metadata and trace sequence bounds without payload or variable contents. Scenarios contain data only; custom action implementations are trusted code registered by the caller.
+
+The Testing SDK's additive `SetVariableAsync` and `SetFaultEnabledAsync` controls are actor-queued. Device variables must be declared and retain their JSON kind; device faults must exist in the profile. Reset restores configured fault enablement. See [ADR-020](adr/ADR-020-scenario-controls-and-execution-boundaries.md) and `profiles/scenarios/cash-payment.json`.

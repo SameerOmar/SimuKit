@@ -14,7 +14,8 @@ namespace SimuKit.Engine.Internal;
 /// <summary>Applies bounded, deterministic profile faults after behavior state commits.</summary>
 internal sealed class FaultPipeline
 {
-    private readonly Fault[] _faults;
+    private readonly Fault[] _initialFaults;
+    private Fault[] _faults;
     private readonly Dictionary<string, long> _occurrences = new(StringComparer.Ordinal);
     private readonly ulong _seed;
     private ulong _randomState;
@@ -24,15 +25,33 @@ internal sealed class FaultPipeline
         uint configuredSeed = profile.TryGetProperty("behavior", out JsonElement behavior) && behavior.TryGetProperty("seed", out JsonElement seedValue) && seedValue.TryGetInt32(out int value) ? unchecked((uint)value) : 1u;
         _seed = StableSeed(configuredSeed, deviceId);
         _randomState = _seed;
-        _faults = profile.TryGetProperty("faults", out JsonElement faults) && faults.ValueKind == JsonValueKind.Array
+        _initialFaults = profile.TryGetProperty("faults", out JsonElement faults) && faults.ValueKind == JsonValueKind.Array
             ? faults.EnumerateArray().Select(Fault.Parse).ToArray()
             : [];
+        _faults = (Fault[])_initialFaults.Clone();
     }
 
     public void Reset()
     {
         _occurrences.Clear();
         _randomState = _seed;
+        _faults = (Fault[])_initialFaults.Clone();
+    }
+
+    public bool SetEnabled(string faultId, bool enabled)
+    {
+        for (int index = 0; index < _faults.Length; index++)
+        {
+            if (!StringComparer.Ordinal.Equals(_faults[index].ProfileId, faultId))
+            {
+                continue;
+            }
+
+            _faults[index] = _faults[index] with { Enabled = enabled };
+            return true;
+        }
+
+        return false;
     }
 
     public IReadOnlyList<TransportEnvelope> Apply(string? ruleId, IReadOnlyList<TransportEnvelope> outgoing,
@@ -58,7 +77,7 @@ internal sealed class FaultPipeline
                 continue;
             }
 
-            if (fault.Id == "fault.disconnect")
+            if (fault.StrategyId == "fault.disconnect")
             {
                 if (!supports("disconnect", correlationId, null))
                 {
@@ -72,13 +91,13 @@ internal sealed class FaultPipeline
                 continue;
             }
 
-            if (fault.Id == "fault.drop" || fault.Id == "fault.timeout")
+            if (fault.StrategyId == "fault.drop" || fault.StrategyId == "fault.timeout")
             {
                 record("FaultDropped", correlationId, responses.Sum(static item => item.Payload.Length));
                 return [];
             }
 
-            if (fault.Id == "fault.delay")
+            if (fault.StrategyId == "fault.delay")
             {
                 for (int index = 0; index < responses.Count; index++)
                 {
@@ -91,7 +110,7 @@ internal sealed class FaultPipeline
 
                 record("FaultDelayed", correlationId, null);
             }
-            else if (fault.Id == "fault.corrupt")
+            else if (fault.StrategyId == "fault.corrupt")
             {
                 for (int index = 0; index < responses.Count; index++)
                 {
@@ -109,7 +128,7 @@ internal sealed class FaultPipeline
 
                 record("FaultCorrupted", correlationId, null);
             }
-            else if (fault.Id == "fault.fragment")
+            else if (fault.StrategyId == "fault.fragment")
             {
                 List<TransportEnvelope> fragments = new List<TransportEnvelope>();
                 foreach (TransportEnvelope? response in responses)
@@ -126,7 +145,7 @@ internal sealed class FaultPipeline
             }
             else
             {
-                throw new InvalidOperationException($"Unknown fault strategy '{fault.Id}'.");
+                throw new InvalidOperationException($"Unknown fault strategy '{fault.StrategyId}'.");
             }
         }
 
@@ -156,11 +175,12 @@ internal sealed class FaultPipeline
         return hash == 0 ? 0x9E3779B97F4A7C15UL : hash;
     }
 
-    private sealed record Fault(string Id, bool Enabled, string? RuleId, long? Occurrence, double Probability, int DurationMs, int Offset, byte Xor, int FragmentBytes)
+    private sealed record Fault(string ProfileId, string StrategyId, bool Enabled, string? RuleId, long? Occurrence, double Probability, int DurationMs, int Offset, byte Xor, int FragmentBytes)
     {
         public static Fault Parse(JsonElement element)
         {
             string id = element.GetProperty("action").GetProperty("plugin").GetString() ?? string.Empty;
+            string profileId = element.GetProperty("id").GetString() ?? string.Empty;
             JsonElement settings = element.GetProperty("action").TryGetProperty("settings", out JsonElement value) ? value : default;
             JsonElement trigger = element.TryGetProperty("trigger", out JsonElement triggerValue) ? triggerValue : default;
             string? stage = element.TryGetProperty("stage", out JsonElement stageValue) ? stageValue.GetString() : "outbound";
@@ -211,7 +231,7 @@ internal sealed class FaultPipeline
                 throw new InvalidOperationException($"Fault '{id}' fragmentBytes is outside the supported range.");
             }
 
-            return new Fault(id, !element.TryGetProperty("enabled", out JsonElement enabled) || enabled.GetBoolean(),
+            return new Fault(profileId, id, !element.TryGetProperty("enabled", out JsonElement enabled) || enabled.GetBoolean(),
                 ruleId,
                 occurrenceNumber,
                 probability,

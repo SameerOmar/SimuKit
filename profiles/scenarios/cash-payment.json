@@ -1,0 +1,74 @@
+{
+  "$schema": "../../schemas/scenario.schema.json",
+  "schemaVersion": "1.0",
+  "id": "cash-payment-smoke",
+  "timeoutMs": 30000,
+  "stepBudget": 100,
+  "variables": {
+    "expectedCash": 50,
+    "paymentApproved": true
+  },
+  "steps": [
+    {
+      "id": "await-cash-device",
+      "action": "wait.state",
+      "settings": {
+        "deviceId": "cash-acceptor",
+        "state": "Enabled",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "id": "accept-banknote",
+      "action": "event.trigger",
+      "settings": {
+        "deviceId": "cash-acceptor",
+        "eventId": "InsertBanknote",
+        "parameters": {
+          "denomination": 50
+        }
+      }
+    },
+    {
+      "id": "verify-cash",
+      "action": "assert",
+      "settings": {
+        "kind": "variable",
+        "deviceId": "cash-acceptor",
+        "name": "totalAccepted",
+        "expected": 50
+      }
+    },
+    {
+      "id": "parallel-health-checks",
+      "action": "parallel",
+      "settings": {
+        "merge": "none",
+        "branches": [
+          [
+            {
+              "id": "cash-enabled",
+              "action": "assert",
+              "settings": {
+                "kind": "state",
+                "deviceId": "cash-acceptor",
+                "expected": "Enabled"
+              }
+            }
+          ],
+          [
+            {
+              "id": "payment-ready",
+              "action": "assert",
+              "settings": {
+                "kind": "state",
+                "deviceId": "payment-terminal",
+                "expected": "Ready"
+              }
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

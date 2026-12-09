@@ -673,7 +673,7 @@ Commands ran on Windows 11 with .NET SDK 10.0.404. Windows SerialLoom tests used
 | Command | Result |
 |---|---|
 | `dotnet restore SimuKit.sln` | Passed; all projects restored or up to date. |
-| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Windows Studio. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes Windows Studio. |
 | `SIMUKIT_RUN_SERIALLOOM_POC=1 SIMUKIT_SERIALLOOM_CLI="C:\Program Files\SerialLoom\serialloom-cli.exe" dotnet test SimuKit.sln -c Release --no-build --logger trx --results-directory D:\Temp\SimuKitP12Final4Full` | Passed; 129 passed, 0 failed, 3 skipped. Skips: physical serial integration requires a separately operator-provisioned physical pair; Existing-provider POC requires pair variables; socat POC requires Unix. SerialLoom provider POC and serial+HTTP Testing SDK integration ran and passed. |
 | `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects restored or up to date. |
 | `dotnet build SimuKit.Headless.slnf -c Release --no-restore` | Passed; 0 warnings, 0 errors; Studio excluded. |
@@ -762,3 +762,51 @@ All 5 skipped tests were reported as skipped and not simulated. An early redunda
 - [x] Full/headless Release validation and final result recording.
 
 P13 is complete. Stop here; do not begin P14 until separately requested.
+
+## P14 — Scenario engine
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. The P12 prerequisite and P13 acceptance evidence were present before P14 work began.
+
+### Delivered
+
+- Added the framework-neutral `SimuKit.Scenarios` feature project, public action registry/action context, immutable versioned definitions, bounded JSON loader, and scenario runner.
+- Added `schemas/scenario.schema.json` and a cash/payment example. The loader enforces a one MiB file limit, maximum JSON depth, duplicate-key rejection, JSON Schema validation, workspace containment, and rejection of symlink/reparse traversal.
+- Added built-in actions for state/rule waits, event triggering, scenario/device variable control, profile-declared fault enable/disable, delay, state/variable assertions, bounded loops, parallel branches, and conditions. Every action tree is preflighted before execution; scenario documents cannot load assemblies or run scripts.
+- Parallel branches use isolated scenario-variable snapshots. Optional `lastWriterWins` merge is deterministic in branch order. A bounded step budget, scenario/step deadlines, cancellation, injected `TimeProvider`, fail-fast branch cancellation, and sanitized step/trace reports are implemented.
+- Added additive actor-queued `SimulationDevice` and Testing SDK controls for declared device variables and declared profile faults. Device variables retain their JSON kind, initial null values can be initialized, reset restores initial fault settings, and trace records contain metadata rather than variable values.
+- Added unit and integration coverage including real loopback HTTP payment traffic coordinated with a cash device event and parallel wait for the payment rule, cancellation, timeout, variable isolation, schema rejection, and report metadata. Added an architecture dependency/schema fixture test.
+
+### Architectural decisions and limitations
+
+- ADR-020 records the additive actor control APIs, action trust boundary, parallel variable merge semantics, and `TimeProvider` use. Scenarios use the public Testing SDK and do not reference Engine directly, WPF, or concrete plugins.
+- Custom actions are in-process trusted code and must be explicitly registered by the host. Scenario JSON stays data-only. Built-in HTTP request authoring is not provided; integrations use registered actions or the existing device APIs.
+- Scenario reports are returned in memory and bounded by the configured step budget. Persistence and replay remain outside P14.
+- Scenario file loading is workspace-rooted and rejects reparse-point traversal. Callers that already hold a `ScenarioDefinition` may run it directly; callers loading documents should use `ScenarioDocumentLoader` first.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. An initial parallel solution test invocation stalled after an existing network integration test host stopped reporting; that run was interrupted. The affected network integration project passed all four tests when run alone. Full and headless suites then completed serially with `-m:1`.
+
+| Command | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all 43 solution projects restored or up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors; includes Windows Studio. |
+| `dotnet test tests/Unit/SimuKit.Scenarios.Tests/SimuKit.Scenarios.Tests.csproj -c Release` | Passed; 9 passed, 0 failed, 0 skipped, including shipped fixture and workspace path restriction. |
+| `dotnet test tests/Integration/SimuKit.Scenarios.IntegrationTests/SimuKit.Scenarios.IntegrationTests.csproj -c Release --no-build` | Passed; 4 passed, 0 failed, 0 skipped, including real loopback HTTP and device event workflow. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 154 passed, 0 failed, 5 skipped (159 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; projects restored or up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 154 passed, 0 failed, 5 skipped (159 total). |
+| Architecture suite within full/headless runs | Passed; 19 tests, including scenario SDK dependency boundary and schema/example identifiers. |
+
+The five skipped cases are the operator-provisioned physical serial pair, same-session serial plus HTTP test, SerialLoom provider pair, Existing provider pair, and Unix-only socat PTY test. All were explicitly marked skipped; none were simulated. No macOS validation was requested or run.
+
+### P14 acceptance
+
+- [x] Versioned scenario JSON schema, immutable definitions, bounded loading, duplicate-key checks, workspace file restriction, and shipped fixture validation.
+- [x] Explicit action registry, built-in waits/events/controls/assertions, bounded loops, parallel branches with isolated variables and optional deterministic merge.
+- [x] Overall and per-step timeout, cancellation, injected time, bounded execution, and sanitized reports with step outcomes and trace sequence bounds.
+- [x] Real multi-device cash and HTTP workflow, timeout/cancellation, parallel isolation, full/headless Release build and test validation.
+- [x] Implementation status and ADR documentation updated.
+
+P14 is complete. Stop here; do not begin P15 until separately requested.

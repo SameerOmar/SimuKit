@@ -301,6 +301,22 @@ public sealed class ArchitectureBoundaryTests
         Assert.Contains(defaults.Descendants("EmbeddedResource"), element => element.Attribute("Include")!.Value.Contains("settings.schema.json", StringComparison.Ordinal));
     }
 
+    /// <summary>Confirms scenarios compose through the public Testing SDK and the versioned schema is local.</summary>
+    [Fact]
+    public void ScenarioFeatureUsesTestingSdkWithoutEngineOrPluginReferences()
+    {
+        XDocument scenarios = LoadProject("src/Features/SimuKit.Scenarios/SimuKit.Scenarios.csproj");
+        Assert.Equal(["../../SDK/SimuKit.Testing/SimuKit.Testing.csproj"], scenarios.Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value));
+        Assert.Empty(scenarios.Descendants("FrameworkReference"));
+        Assert.DoesNotContain(scenarios.Descendants(), element => element.Name.LocalName == "UseWPF");
+
+        using JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "schemas/scenario.schema.json")));
+        Assert.Equal("urn:simukit:scenario:v1", schema.RootElement.GetProperty("$id").GetString());
+        Assert.Equal("https://json-schema.org/draft/2020-12/schema", schema.RootElement.GetProperty("$schema").GetString());
+        using JsonDocument fixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "profiles/scenarios/cash-payment.json")));
+        Assert.Equal("1.0", fixture.RootElement.GetProperty("schemaVersion").GetString());
+    }
+
     private static XDocument LoadProject(string relativePath)
     {
         return XDocument.Load(Path.Combine(RepositoryRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));

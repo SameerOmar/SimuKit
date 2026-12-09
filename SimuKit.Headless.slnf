@@ -40,7 +40,10 @@
       "tests\\Unit\\SimuKit.Http.Tests\\SimuKit.Http.Tests.csproj",
       "src\\Plugins\\SimuKit.Transport.Network\\SimuKit.Transport.Network.csproj",
       "tests\\Unit\\SimuKit.Network.Tests\\SimuKit.Network.Tests.csproj",
-      "tests\\Integration\\SimuKit.Network.IntegrationTests\\SimuKit.Network.IntegrationTests.csproj"
+      "tests\\Integration\\SimuKit.Network.IntegrationTests\\SimuKit.Network.IntegrationTests.csproj",
+      "src\\Features\\SimuKit.Scenarios\\SimuKit.Scenarios.csproj",
+      "tests\\Unit\\SimuKit.Scenarios.Tests\\SimuKit.Scenarios.Tests.csproj",
+      "tests\\Integration\\SimuKit.Scenarios.IntegrationTests\\SimuKit.Scenarios.IntegrationTests.csproj"
     ]
   }
 }
