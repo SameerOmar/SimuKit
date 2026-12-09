@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SimuKit.Cli</AssemblyName>
+    <RootNamespace>SimuKit.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
+    <ProjectReference Include="../../Core/SimuKit.Configuration/SimuKit.Configuration.csproj" />
+    <ProjectReference Include="../../Core/SimuKit.Engine/SimuKit.Engine.csproj" />
+    <ProjectReference Include="../../Features/SimuKit.Scenarios/SimuKit.Scenarios.csproj" />
+    <ProjectReference Include="../../Features/SimuKit.Recording/SimuKit.Recording.csproj" />
+    <ProjectReference Include="../../SDK/SimuKit.Testing/SimuKit.Testing.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />
+    <Content Include="../../../schemas/**/*.json" Link="schemas/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

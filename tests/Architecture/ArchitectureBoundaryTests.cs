@@ -76,6 +76,21 @@ public sealed class ArchitectureBoundaryTests
         Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
     }
 
+    /// <summary>Confirms the CLI is an explicit composition root and has no WPF reference.</summary>
+    [Fact]
+    public void CliIsCompositionRootWithoutWpfDependency()
+    {
+        XDocument project = LoadProject("src/Apps/SimuKit.Cli/SimuKit.Cli.csproj");
+        string[] references = project.Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value ?? throw new InvalidOperationException("Project reference has no Include."))
+            .ToArray();
+
+        Assert.Contains("../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj", references);
+        Assert.Contains("../../Core/SimuKit.Engine/SimuKit.Engine.csproj", references);
+        Assert.DoesNotContain(references, reference => reference.Contains("Studio", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "UseWPF");
+    }
+
     /// <summary>Confirms Configuration depends only on contracts and its schema validator.</summary>
     [Fact]
     public void ConfigurationReferencesOnlyAbstractionsAndJsonSchemaValidator()

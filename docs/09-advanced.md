@@ -7,7 +7,23 @@ Scenario is a versioned JSON document with id, timeout, variables and ordered st
 The optional `SimuKit.Recording` feature provides a loopback TCP proxy, bounded sanitized JSONL capture, import validation, and exact or unique request-matched replay. It is separate from Engine and is not enabled by default. See [recording format](recording-format.md) and [ADR-021](adr/ADR-021-recording-and-replay.md) for guarantees and limitations. TCP chunks are observations because no protocol framing is inferred.
 
 ## CLI (P17)
-`simukit validate <file>`, `run <workspace>`, `plugins list|validate`, `providers list|doctor`, `scenario run <file>`, `record`, `replay`. Run uses Ctrl+C cancellation, readiness output containing session endpoints, structured JSON output option. Exit 0 success, 2 invalid config, 3 missing dependency, 4 startup/runtime failure, 5 scenario assertion failure, 130 interrupted. No driver installation command in MVP. Control running sessions through server or explicit local control channel, not implicit global state.
+`SimuKit.Cli` is a standalone .NET 10 composition root and does not load manifest assemblies during validation or listing.
+
+```text
+simukit validate <workspace.json> [--json]
+simukit run <workspace.json> [--json] [--stdin-cancel]
+simukit plugins list [--json]
+simukit plugins validate <plugin.manifest.json> [--json]
+simukit providers list [--json]
+simukit providers doctor [provider-id] [--json]
+simukit scenario run <scenario.json> --workspace <workspace.json> [--json]
+simukit record <capture.jsonl> --upstream <ip:port> [--listen <loopback-ip:port>] [--include-payload] [--allow-remote-upstream]
+simukit replay <capture.jsonl> --request <hex> [--connection <id>] [--match exact|request] [--json]
+```
+
+`run` validates and starts the complete workspace, emits a ready event with session ID and published device endpoints, then waits for Ctrl+C. `--stdin-cancel` supports redirected process control: writing byte `0x03` requests the same orderly cancellation and exit 130. `record` requires an explicitly named upstream; the listener must be loopback, remote upstream requires explicit opt-in, and payload capture is sanitized by default. It writes the final bounded JSONL segment when stopped. `replay` validates a capture and returns one response for the supplied request bytes; it does not create a network listener. Scenario paths must remain within the workspace directory. `plugins validate` checks manifest data and entry-file presence without loading executable code.
+
+Exit codes: 0 success, 2 invalid configuration/capture, 3 missing provider or dependency, 4 usage/startup/runtime failure, 5 scenario assertion failure, and 130 interrupted. No driver installation command is provided. Control running sessions through this foreground process or the future server API, not implicit global state.
 
 ## Server (P18)
 ASP.NET Core control plane with separate simulated endpoints. Default loopback, explicit remote binding and TLS/auth. API version `/api/v1`:

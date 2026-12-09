@@ -905,3 +905,48 @@ The five skipped tests are unchanged: physical serial pair; same-session serial 
 - [x] Architecture checks, full and headless Windows Release builds/tests, and implementation record updated.
 
 P16 is complete. Stop here; do not begin P17 until separately requested.
+
+## P17 — CLI
+
+**Status:** Implemented and validated on Windows with .NET SDK 10.0.404. P14 and P15 acceptance records were present and complete before implementation; P16 was also complete.
+
+### Delivered
+
+- Added `SimuKit.Cli` as a .NET 10 executable composition root for workspace validation and runtime, plugin and provider inspection, scenarios, recording, and replay. The CLI composes existing APIs and leaves Engine and public contracts unchanged.
+- Added structured output, readiness records with session/device endpoints, and documented command exit codes. Ctrl+C is translated into orderly cancellation; redirected processes can use `--stdin-cancel` with byte `0x03`.
+- Plugin manifest validation checks metadata and entry-file presence without executing assemblies. Provider doctor reports registered and available providers without installing drivers.
+- Recording requires an explicit upstream, binds the listener to loopback, and captures payload bytes only with `--include-payload`. Replay imports and validates a capture and responds to a supplied request without opening a listener.
+- Added six process-level integration tests covering success, configuration error, missing provider, scenario assertion failure, interrupt/cleanup, and real loopback record/replay. Added an architecture boundary test and user documentation in `docs/09-advanced.md` and `src/Apps/SimuKit.Cli/README.md`.
+
+### Architectural decisions, limitations, and remaining issues
+
+- The CLI is the composition root and references the existing defaults, configuration, engine, scenario, recording, testing, and virtual-port provider projects. No public contract, configuration schema, or plugin contract changed, so no ADR was required.
+- `run` is a foreground session and ends when interrupted. Provider availability checks do not install missing tools or drivers. Dynamic plugin manifests are inspected but not loaded by these commands.
+- `record` currently exposes the P15 single-segment TCP proxy workflow; `replay` handles one request/response exchange per invocation. These are explicit current feature limits, not hidden protocol framing.
+- The CLI has no global session manager or remote-control endpoint; those belong to later server functionality. Physical serial and OS virtual-port coverage remains subject to the existing five environment skips.
+
+### Validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. Full solution validation includes the Windows-targeted Studio build; the headless solution filter excludes Studio. No macOS validation was requested or run.
+
+| Command | Result |
+|---|---|
+| `dotnet test tests/Integration/SimuKit.Cli.IntegrationTests/SimuKit.Cli.IntegrationTests.csproj -c Release` | Passed; 6 passed, 0 failed, 0 skipped. |
+| `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; includes Studio. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1` | Passed; 179 passed, 0 failed, 5 skipped (184 total). |
+| `dotnet restore SimuKit.Headless.slnf` | Passed; all filtered projects up to date. |
+| `dotnet build SimuKit.Headless.slnf -c Release --no-restore -m:1` | Passed; 0 warnings, 0 errors; Studio excluded. |
+| `dotnet test SimuKit.Headless.slnf -c Release --no-build -m:1` | Passed; 179 passed, 0 failed, 5 skipped (184 total). |
+| `git diff --check` | Passed after the final documentation update. |
+
+The five skipped tests are the physical serial pair, same-session serial plus HTTP workflow, SerialLoom pair, existing provider pair, and Unix-only socat PTY test. Each reports an explicit skip reason; none was simulated.
+
+### P17 acceptance
+
+- [x] `run`, `validate`, `plugins`, `providers`, `scenario`, `record`, and `replay` commands are implemented.
+- [x] Readiness, structured diagnostics, documented exit codes, and orderly interrupt behavior are covered by process tests.
+- [x] Process tests cover success, configuration error, missing provider, assertion failure, interrupt, and real loopback capture/replay.
+- [x] Architecture boundaries, full and headless Windows Release builds/tests, limitations, and results are documented.
+
+P17 is complete. Stop here; do not begin P18 until separately requested.
