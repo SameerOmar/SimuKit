@@ -85,6 +85,12 @@ public sealed class SimulationSession : IAsyncDisposable
         return _trace.GetSnapshot();
     }
 
+    /// <summary>Clears retained trace records and the dropped-record count without resetting the monotonic sequence.</summary>
+    public void ClearTraceHistory()
+    {
+        _trace.Clear();
+    }
+
     /// <summary>Summarizes retained trace and diagnostics without retaining payload data or secret values.</summary>
     public SimulationRunReport GetReport()
     {

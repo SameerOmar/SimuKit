@@ -16,6 +16,8 @@ public interface IStudioSimulationController : IAsyncDisposable
     Task StopAsync(CancellationToken cancellationToken = default);
     /// <summary>Returns a bounded current snapshot.</summary>
     StudioSessionSnapshot? GetSnapshot();
+    /// <summary>Clears retained trace history for the active simulator session without stopping it.</summary>
+    bool ClearTraceHistory();
     /// <summary>Triggers a profile-declared device event with JSON object parameters.</summary>
     Task TriggerEventAsync(string deviceId, string eventId, string parametersJson, CancellationToken cancellationToken = default);
     /// <summary>Sets a declared runtime variable from JSON.</summary>

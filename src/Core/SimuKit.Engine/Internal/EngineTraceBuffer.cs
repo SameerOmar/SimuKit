@@ -51,6 +51,15 @@ internal sealed class EngineTraceBuffer(int capacity, Guid sessionId, TimeProvid
         }
     }
 
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _entries.Clear();
+            _droppedCount = 0;
+        }
+    }
+
     public Task<long> WaitForChangeAsync(long afterSequence, CancellationToken cancellationToken)
     {
         Task<long> signal;

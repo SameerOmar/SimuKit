@@ -18,35 +18,52 @@ public sealed class RecordingProxyTests
     [Fact]
     public async Task ProxyForwardsBothDirectionsAndRecordsTheForwardedBytes()
     {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        CancellationToken cancellationToken = timeout.Token;
         using TcpListener upstream = new(IPAddress.Loopback, 0);
         upstream.Start();
         IPEndPoint upstreamEndpoint = (IPEndPoint)upstream.LocalEndpoint;
         Task server = Task.Run(async () =>
         {
-            using TcpClient client = await upstream.AcceptTcpClientAsync().ConfigureAwait(true);
+            using TcpClient client = await upstream.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(true);
             NetworkStream network = client.GetStream();
             byte[] request = new byte[4];
-            await network.ReadExactlyAsync(request).ConfigureAwait(true);
-            await network.WriteAsync("PONG"u8.ToArray()).ConfigureAwait(true);
+            await network.ReadExactlyAsync(request, cancellationToken).ConfigureAwait(true);
+            await network.WriteAsync("PONG"u8.ToArray(), cancellationToken).ConfigureAwait(true);
         });
         using MemoryStream capture = new();
         RecordingWriter writer = new(capture, new RecordingOptions(includePayload: true));
         TcpRecordingProxy proxy = new(new TcpRecordingProxyOptions(IPAddress.Loopback, 0, upstreamEndpoint), writer);
-        await proxy.StartAsync().ConfigureAwait(true);
-        using TcpClient client = new();
-        await client.ConnectAsync(proxy.LocalEndpoint).ConfigureAwait(true);
-        NetworkStream stream = client.GetStream();
-        await stream.WriteAsync("PING"u8.ToArray()).ConfigureAwait(true);
-        byte[] response = new byte[4];
-        await stream.ReadExactlyAsync(response).ConfigureAwait(true);
-        Assert.Equal("PONG"u8.ToArray(), response);
-        client.Dispose();
-        await server.ConfigureAwait(true);
-        await proxy.DisposeAsync().ConfigureAwait(true);
-        await writer.DisposeAsync().ConfigureAwait(true);
-        capture.Position = 0;
-        RecordingLoadResult loaded = await RecordingReader.LoadAsync(capture).ConfigureAwait(true);
-        Assert.True(loaded.IsValid);
-        Assert.Equal(new[] { CaptureDirection.ClientToUpstream, CaptureDirection.UpstreamToClient }, loaded.Document!.Records.Select(record => record.Direction).Distinct());
+        bool proxyDisposed = false;
+        bool writerDisposed = false;
+        try
+        {
+            await proxy.StartAsync(cancellationToken).ConfigureAwait(true);
+            using TcpClient client = new();
+            await client.ConnectAsync(proxy.LocalEndpoint, cancellationToken).ConfigureAwait(true);
+            NetworkStream stream = client.GetStream();
+            await stream.WriteAsync("PING"u8.ToArray(), cancellationToken).ConfigureAwait(true);
+            byte[] response = new byte[4];
+            await stream.ReadExactlyAsync(response, cancellationToken).ConfigureAwait(true);
+            Assert.Equal("PONG"u8.ToArray(), response);
+            client.Dispose();
+            await server.ConfigureAwait(true);
+            await proxy.DisposeAsync().ConfigureAwait(true);
+            proxyDisposed = true;
+            await writer.DisposeAsync().ConfigureAwait(true);
+            writerDisposed = true;
+            capture.Position = 0;
+            RecordingLoadResult loaded = await RecordingReader.LoadAsync(capture, cancellationToken: cancellationToken).ConfigureAwait(true);
+            Assert.True(loaded.IsValid, string.Join("; ", loaded.Diagnostics.Select(item => $"{item.Code}: {item.Message}")));
+            Assert.Equal(new[] { CaptureDirection.ClientToUpstream, CaptureDirection.UpstreamToClient }, loaded.Document!.Records.Select(record => record.Direction).Distinct());
+        }
+        finally
+        {
+            timeout.Cancel();
+            if (!proxyDisposed) await proxy.DisposeAsync().ConfigureAwait(true);
+            try { await server.ConfigureAwait(true); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            if (!writerDisposed) await writer.DisposeAsync().ConfigureAwait(true);
+        }
     }
 }

@@ -13,7 +13,7 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.VirtualPort.Providers;
 
-internal sealed class SocatVirtualSerialPortProvider : IVirtualSerialPortProvider
+internal sealed class SocatVirtualSerialPortProvider : IVirtualSerialPortProvider, IVirtualSerialPortManagementCapability
 {
     private readonly ProviderProcessSettings _settings;
     private readonly TimeProvider _timeProvider;
@@ -28,6 +28,13 @@ internal sealed class SocatVirtualSerialPortProvider : IVirtualSerialPortProvide
 
     public string Id => "virtualport.socat";
     public VirtualPortCapabilities Capabilities { get; } = new(ImmutableHashSet.Create(StringComparer.Ordinal, "dynamicAllocation", "osVisible", "binaryStream", "parallelSessions"));
+    public VirtualPortManagementCapabilities ManagementCapabilities { get; } = new(false, true, false, true, false);
+
+    public ValueTask<IReadOnlyList<ManagedVirtualSerialPair>> ListManagedPairsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<IReadOnlyList<ManagedVirtualSerialPair>>([]);
+    }
 
     public ValueTask<ProviderAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken)
     {

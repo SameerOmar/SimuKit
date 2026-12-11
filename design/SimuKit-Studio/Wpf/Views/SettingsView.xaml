@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SimuKit.Studio.Mockup.Views.SettingsView" FontFamily="Segoe UI" FontSize="14" Foreground="#F1F5F9">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,22,24,18">
+            <DockPanel Margin="0,0,0,22">
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top">
+                    <Button Content="Restore defaults" Background="#2B3544" Margin="0,0,8,0"/>
+                    <Button Content="Save settings" Background="#1478F2" Margin="0,0,8,0"/>
+                </WrapPanel>
+                <StackPanel>
+                    <TextBlock Text="Settings" FontSize="28" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                    <TextBlock Text="Configure appearance, workspace preferences, diagnostics, and provider selection." FontSize="14" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,5,14,0"/>
+                </StackPanel>
+            </DockPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.55*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Appearance &amp; accessibility" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Studio preferences" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Theme" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="Dark"/>
+                                            <ComboBoxItem Content="Light"/>
+                                            <ComboBoxItem Content="System"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Font size" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="14"/>
+                                            <ComboBoxItem Content="16"/>
+                                            <ComboBoxItem Content="18"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Show status labels" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Reduce animations" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="false" Content="Disabled"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Margin="0,14,0,0">
+                                <TextBlock Text="Workspace" FontSize="14" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                                <TextBlock Text="Default file locations and startup behavior." FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Workspace folder" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="C:\SimuKit\Workspaces"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Recent profile limit" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="10"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Restore last workspace" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Confirm destructive actions" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Browse folder" Background="#2B3544" Margin="0,0,8,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Editor preferences" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="JSON editing and validation" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Validate on save" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Indentation" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="2 spaces"/>
+                                            <ComboBoxItem Content="4 spaces"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Show schema hints" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Simulation defaults" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Applied to new sessions" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Default timeout (ms)" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="5000"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Random seed" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="12345"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Max trace entries" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="10000"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="UI refresh (ms)" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="100"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Strict matching" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Margin="0,14,0,0">
+                                <TextBlock Text="Virtual ports" FontSize="14" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                                <TextBlock Text="Provider preference order." FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Windows" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="SerialLoom"/>
+                                            <ComboBoxItem Content="com0com"/>
+                                            <ComboBoxItem Content="Existing"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Linux / macOS" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="socat"/>
+                                            <ComboBoxItem Content="native-pty"/>
+                                            <ComboBoxItem Content="Existing"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Privacy &amp; security" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Local simulation only by default." FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Bind HTTP to loopback" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Redact sensitive trace fields" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Allow external plugins" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="false" Content="Disabled"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <Border BorderBrush="#F2B65D" BorderThickness="3,0,0,0" Background="#17212D" Padding="12,9" CornerRadius="3" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Trust policy" FontSize="14" Foreground="#F2B65D" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Review external plugins before enabling them." FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

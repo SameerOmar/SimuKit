@@ -76,6 +76,15 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
     public StudioSessionSnapshot? GetSnapshot() => _host is null ? null : CreateSnapshot(_host);
 
     /// <inheritdoc />
+    public bool ClearTraceHistory()
+    {
+        SimuKitHost? host = _host;
+        if (host is null) return false;
+        host.EngineSession.ClearTraceHistory();
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task TriggerEventAsync(string deviceId, string eventId, string parametersJson, CancellationToken cancellationToken = default)
     {
         using JsonDocument parameters = JsonDocument.Parse(parametersJson);

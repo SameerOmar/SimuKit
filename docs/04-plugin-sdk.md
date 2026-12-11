@@ -45,6 +45,12 @@ public interface IVirtualSerialPortProvider {
     Task<ProviderAvailability> CheckAvailabilityAsync(CancellationToken ct);
     Task<IVirtualSerialPortLease> AcquireAsync(VirtualSerialPortOptions options, CancellationToken ct);
 }
+// Optional administrative features; providers that do not support a feature
+// keep using IVirtualSerialPortProvider without implementing this interface.
+public interface IVirtualSerialPortManagementCapability {
+    VirtualPortManagementCapabilities ManagementCapabilities { get; }
+    Task<IReadOnlyList<ManagedVirtualSerialPair>> ListManagedPairsAsync(CancellationToken ct);
+}
 public interface IVirtualSerialPortLease : IAsyncDisposable {
     string Id { get; }
     string ProviderId { get; }
@@ -55,10 +61,22 @@ public interface IVirtualSerialPortLease : IAsyncDisposable {
 public interface IChecksumProvider { byte[] Compute(ReadOnlySpan<byte> payload, JsonElement options); }
 public interface IMessageMatcher { MatchResult Match(MatchContext context, JsonElement settings); }
 public interface IResponseGenerator { ResponsePlan Generate(ResponseContext context, JsonElement settings); }
-public interface IFaultInjectionStrategy { FaultDecision Evaluate(FaultContext context, JsonElement settings); }
+public interface IFaultInjectionStrategy : IAsyncDisposable
+{
+    FaultDecision Evaluate(FaultContext context, JsonElement settings);
+}
 public interface IScenarioAction { ValueTask ExecuteAsync(ScenarioActionContext context, CancellationToken ct); }
 public interface IConfigurationValidator { IReadOnlyList<Diagnostic> Validate(JsonElement settings, ValidationContext context); }
 ```
+
+`IFaultInjectionStrategy` implementations resolve from each fault's `action.plugin` identifier. Evaluation is synchronous and must not perform external I/O. The engine serializes calls per device, bounds returned envelopes, schedules requested delays through its scheduler, checks disconnect capability, and disposes each per-fault instance with the device runtime. Factories should reject invalid settings when created.
+
+`VirtualPortManagementCapabilities` independently reports pair enumeration,
+creation, reservation, owned deletion, and orphan detection. Studio must check
+these flags before exposing an operation. Enumeration returns only pairs the
+provider can identify; OS-visible unpaired ports are not evidence of orphaned
+provider resources. Disposing an acquired lease may clean up a pair only when
+the lease reports provider ownership and the caller requested that cleanup.
 
 Additional extensions: middleware (async next delegate, cancellation, order), trace sink, replay provider, report exporter, test assertion provider, storage provider; implement when needed, avoid prematurely freezing unstable signatures. ExtensionDescriptor includes contract type, namespaced ID, version, schema URI/content, UI hints, capabilities and platform support. Context exposes scoped resolver, TimeProvider, diagnostics, safe resource policy; no internal engine state mutation. DeviceActionPlan is declarative, includes proposed state/variable changes, scheduled events, outgoing responses and diagnostics. Core validates bounds and capabilities. ProtocolDecodeResult discriminated outcome valid/invalid; FrameDecodeResult status complete/incomplete/invalid and consumed/examined lengths, frame ownership. Transport capabilities distinguish byte stream, datagram, complete request, correlated response, unsolicited send, disconnect, TLS, control lines and raw wire sends. Optional interfaces expose additional operations, never assume all transports support them.
 

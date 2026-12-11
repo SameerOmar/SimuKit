@@ -97,11 +97,13 @@ public sealed class TcpRecordingProxy : IAsyncDisposable
                 await upstream.ConnectAsync(_options.Upstream.Address, _options.Upstream.Port, cancellationToken).ConfigureAwait(false);
                 Task incoming = CopyAsync(client.GetStream(), upstream.GetStream(), id, CaptureDirection.ClientToUpstream, lifetime.Token);
                 Task outgoing = CopyAsync(upstream.GetStream(), client.GetStream(), id, CaptureDirection.UpstreamToClient, lifetime.Token);
-                await Task.WhenAny(incoming, outgoing).ConfigureAwait(false);
-                await lifetime.CancelAsync().ConfigureAwait(false);
+                Task firstCompleted = await Task.WhenAny(incoming, outgoing).ConfigureAwait(false);
+                // A normal EOF is a TCP half-close. Propagate it to the opposite peer and let
+                // the other direction finish instead of cancelling a write/record in progress.
+                if (firstCompleted.IsFaulted || firstCompleted.IsCanceled) await lifetime.CancelAsync().ConfigureAwait(false);
                 try { await Task.WhenAll(incoming, outgoing).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-                catch (IOException) { }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || lifetime.IsCancellationRequested) { }
+                catch (IOException) { await lifetime.CancelAsync().ConfigureAwait(false); }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
             catch (SocketException) { }
@@ -114,7 +116,13 @@ public sealed class TcpRecordingProxy : IAsyncDisposable
         while (true)
         {
             int length = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (length == 0) return;
+            if (length == 0)
+            {
+                try { destination.Socket.Shutdown(SocketShutdown.Send); }
+                catch (SocketException) { }
+                catch (ObjectDisposedException) { }
+                return;
+            }
             await destination.WriteAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
             await _writer.WriteAsync(connectionId, direction, buffer.AsMemory(0, length), cancellationToken: cancellationToken).ConfigureAwait(false);
         }

@@ -36,6 +36,26 @@ public sealed class ReferenceAdapterTests
         Assert.Equal(new Uri("urn:simukit:settings:protocol-cctalk-settings:v1"), protocols.Single(extension => extension.Id == "protocol.cctalk").SettingsSchema);
         Assert.Equal(new Uri("urn:simukit:settings:protocol-escpos-settings:v1"), protocols.Single(extension => extension.Id == "protocol.escpos").SettingsSchema);
     }
+
+    /// <summary>Registers fault strategies through the public extension resolver and validates settings during creation.</summary>
+    [Fact]
+    public async Task FaultStrategiesAreRegisteredAndValidateBeforeEvaluation()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        IReadOnlyList<ExtensionDescriptor> descriptors = plugins.Catalog.Describe<IFaultInjectionStrategy>();
+        Assert.Contains(descriptors, descriptor => descriptor.Id == "fault.delay");
+        using JsonDocument valid = JsonDocument.Parse("{\"durationMs\":25}");
+        IFaultInjectionStrategy delay = plugins.Catalog.Create<IFaultInjectionStrategy>("fault.delay", valid.RootElement, Context(plugins));
+        TransportEnvelope envelope = new("fake", new byte[] { 0x41 });
+        FaultDecision decision = delay.Evaluate(new FaultContext("device", "fault-1", "rule", 1, null, [envelope]), valid.RootElement);
+        Assert.Equal(25, decision.DelayMilliseconds);
+        Assert.Equal("FaultDelayed", decision.OutcomeCode);
+        await delay.DisposeAsync();
+
+        using JsonDocument invalid = JsonDocument.Parse("{\"durationMs\":-1}");
+        PluginHostException exception = Assert.Throws<PluginHostException>(() => plugins.Catalog.Create<IFaultInjectionStrategy>("fault.delay", invalid.RootElement, Context(plugins)));
+        Assert.IsType<ArgumentException>(exception.InnerException);
+    }
     /// <summary>The default static composition contains only the non-owned virtual-port provider.</summary>
     [Fact]
     public void DefaultCompositionRegistersExistingProviderWithoutExternalTools()

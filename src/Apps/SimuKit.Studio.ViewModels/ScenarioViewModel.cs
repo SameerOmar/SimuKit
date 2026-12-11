@@ -69,7 +69,11 @@ public partial class ScenarioViewModel(WorkspaceViewModel workspace, IStudioDial
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         if (ScenarioPath is null || workspace.Document is null) { Result = "Open a workspace scenario before running."; return; }
-        try { Result = await simulation.RunScenarioAsync(ScenarioPath, workspace.Document.Root, cancellationToken).ConfigureAwait(true); }
+        try
+        {
+            Result = await simulation.RunScenarioAsync(ScenarioPath, workspace.Document.Root, cancellationToken).ConfigureAwait(true);
+            workspace.RecordScenarioReport(Result);
+        }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException or OperationCanceledException)
         {
             Result = exception.Message;

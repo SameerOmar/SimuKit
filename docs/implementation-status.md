@@ -700,7 +700,7 @@ Commands ran on Windows 11 with .NET SDK 10.0.404. Windows SerialLoom tests used
 
 ### Limitations and unresolved work
 
-- Faults currently affect outbound behavior responses. Receive-side faults and third-party fault strategy plugins are not implemented; internal built-in dispatch is recorded in ADR-019 pending a future public strategy contract.
+- Faults currently affect outbound behavior responses. Receive-side faults remain unsupported. Third-party fault strategies use the public `IFaultInjectionStrategy` contract and registry resolver; built-ins are registered by `ReferencePlugins`.
 - Disconnect is capability checked and diagnosed, but no current transport implements disconnect. A requested unsupported action is never reported as completed.
 - The report summarizes only retained bounded trace records; dropped-record count indicates that older event detail is unavailable.
 - The shipped cash profile's `status` command contains the configured delimiter byte inside its frame. The P12 fragmentation test uses an unframed test override to exercise multi-chunk delivery; the profile command issue is not changed in this phase.
@@ -1158,3 +1158,279 @@ Five tests retain explicit hardware/provider skips: physical serial pair; same-s
 - [x] No packages/images were published or signed; the repository requires human review/approval before any publication.
 
 P21 is complete. Stop here; do not begin another phase without a separate request.
+
+## Production Studio UI replacement — first milestone
+
+**Status:** Implemented in the canonical `src/Apps/SimuKit.Studio` project. This is a scoped presentation follow-up to the existing P19 Studio, not a new roadmap phase. The shell and Dashboard were migrated in the first milestone; the remaining screens were migrated in the approved follow-up below.
+
+- Replaced the production MainWindow shell with the supplied custom title bar, native menu, actual module navigation, recent workspace profiles, workspace area and runtime status bar. Existing WPF window lifetime, DI, shell ViewModel, menu commands, shortcuts and module routes remain active.
+- Copied the supplied dark theme into production `Resources/StudioTheme.xaml` and merged it from the actual application resources.
+- Added production `Views/DashboardView.xaml` and code-behind. The reference's device/traffic and control/fault composition is adapted to production runtime/profile collections and real WorkspaceViewModel commands. Device/session values and traffic are not hardcoded.
+- Recorded exact production paths, startup mapping, existing route mapping, baseline results, unavailable UI operations and screenshot evidence in `docs/studio/ui-implementation-status.md`.
+- Added the single-canonical-Studio/reference-only-design policy to root `AGENTS.md`. The design directory remained unchanged.
+- A pre-change screenshot was not captured. The actual post-change production window screenshot is `docs/studio/screenshots/dashboard-actual.png`; it shows the shipped workspace profile without starting the simulation. No Clear or Export command exists for the Dashboard monitor, and per-field event controls are unavailable because the event contract has no UI schema.
+
+Baseline before editing on Windows: Studio Debug build succeeded with 0 warnings/errors; Studio unit tests passed 7/7; Studio integration test passed 1/1.
+
+### Post-change validation evidence
+
+| Command | Result |
+|---|---|
+| `dotnet clean src/Apps/SimuKit.Studio/SimuKit.Studio.csproj` | Passed, 0 warnings/errors. |
+| `dotnet restore SimuKit.sln` | Passed; 60 projects restored or already up to date. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed, 0 warnings/errors; includes the canonical WPF Studio. |
+| `dotnet test tests/Architecture/SimuKit.ArchitectureTests.csproj -c Release` | Passed, 29 passed, 0 failed, 0 skipped. Assertions now recognize the production Dashboard UserControl and exclude the immutable design prototype from production WPF project discovery; they also verify the prototype is not in the solution. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release --no-restore` | Passed, 7 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj -c Release --no-restore` | Passed, 1 passed, 0 failed, 0 skipped. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Started; Studio tests passed in the run, but the overall run was manually interrupted after it remained active for over two minutes in `SimuKit.Network.IntegrationTests` (testhost role `client`, loopback endpoint `127.0.0.1:64396`). The suite did not report a failure or completion summary, so full-solution test status is incomplete. |
+| Production WPF launch and screenshot | Passed; active window process path was under `src/Apps/SimuKit.Studio/bin/Debug/net10.0-windows/`. |
+| `git diff --check` | Passed after removing an extra trailing blank line. |
+
+The reference project was not built or launched. The design directory was not modified. The pre-existing staged Server launch-settings file was left untouched.
+
+## Production Studio UI replacement — remaining screens
+
+**Status:** Implemented in the canonical Studio project after approval of the first milestone. All 15 remaining design routes now have production UserControls, and Settings is explicitly marked unavailable where no persistence service exists.
+
+- Replaced the remaining monolithic route panels in `MainWindow.xaml` with dedicated production Views for Devices, Profiles, Serial, HTTP, Protocol, Rules, States/Events, Live Controls, Fault Injection, Scenarios, Plugins, Virtual Ports, Test Sessions, Logs/Traces, and Settings.
+- Mapped those Views to existing route IDs and ViewModels. Added `settings` to shell navigation. Kept JSON validation, workspace export, and portable publish routes reachable through the existing Tools menu.
+- Kept canonical JSON editing for specialized visual designers the production framework does not implement. Unsupported serial connection/pair operations, HTTP preview, protocol/rule/state graph editors, fault add/clear, report import/export, log export/clear, and persistent preferences are not presented as working actions.
+- Plugin settings remain schema-driven with password masking and the existing explicit external-code trust flow. Provider checks remain non-invasive and do not install tools or allocate leases.
+- Added architecture assertions for all 15 route-to-View mappings and updated prior shell/Dashboard assertions for the new view locations.
+- Captured production Dashboard and Settings screenshots plus all 19 route screenshots under `docs/studio/screenshots/`. UI Automation visited all 9 primary and 10 secondary routes and found their expected titles. The design directory remained unchanged and the production project has no reference to it.
+
+### Follow-up validation
+
+| Command/check | Result |
+|---|---|
+| `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Debug` | Passed, 0 warnings/errors. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed, 0 warnings/errors. |
+| `dotnet test tests/Architecture/SimuKit.ArchitectureTests.csproj -c Release` | Passed, 30 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed, 7 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj -c Release` | Passed, 1 passed, 0 failed, 0 skipped. |
+| `dotnet test SimuKit.sln -c Release --no-build` | Manually interrupted after 60 seconds while `SimuKit.Network.IntegrationTests` remained active in a loopback client test; no failure or final solution summary was reported. Studio and other project results emitted before interruption were passing. |
+| Production WPF route smoke | Passed; all 19 actual navigation destinations were visited and displayed their expected titles. |
+| `git diff --check` | Passed. |
+
+### Additional Studio runtime visual check
+
+- Opened the existing two-device `profiles/simulator.json` from the production Studio application and started both configured devices. The HTTP payment endpoint answered a status request (`Ready`) and a local payment request (`Approved`, amount 12.5).
+- Captured the running production Dashboard at `docs/studio/screenshots/dashboard-simulator-workspace.png` (1934 × 1094), showing two live runtime devices and their trace records.
+- Invoked Stop All, confirmed the HTTP listener was no longer present, and closed Studio. No repository profile or production code was modified for this check.
+
+### Dashboard runtime layout refinement
+
+The production Dashboard now disables unnecessary horizontal scrolling in the active device-card list and separates each card's metadata labels from its values. Rebuilt Studio Debug and the full solution Release configuration successfully (0 warnings/errors). Architecture tests passed 30/30, Studio unit tests 7/7, and Studio integration tests 1/1. Recaptured the actual two-device runtime Dashboard at `docs/studio/screenshots/dashboard-simulator-workspace.png`; its visible trace includes successful local HTTP status and payment interactions. Stop All released the runtime endpoint, and Studio was closed. `git diff --check` passed.
+
+### Shared collection theme and Profiles route
+
+A visual comparison with the supplied screen previews found a platform-white `ListBox` on Profiles and a crowded validation heading/status pair. Added shared dark `ListBox` and `ListBoxItem` styles (including selection and hover states), separated the Profiles validation heading and live status, and refreshed `docs/studio/screenshots/routes/profiles.png`. Studio Debug and full solution Release builds passed with 0 warnings/errors; architecture tests passed 30/30, Studio unit tests 7/7, and Studio integration tests 1/1. `git diff --check` passed.
+
+## P19.22 — Visual fidelity and functional completion
+
+**Status:** In progress. This corrective phase supersedes the earlier UI migration's completion wording. The earlier route and screenshot smoke checks do not satisfy P19.22's visual or feature acceptance criteria.
+
+### P19.22.00 — Fresh visual baseline
+
+- Launched the canonical production WPF project from `src/Apps/SimuKit.Studio/bin/Debug/net10.0-windows/SimuKit.Studio.exe`, outside Visual Studio's debugger, and freshly captured all 16 routes at 1536 × 1024 and 96 DPI. Captures are in `docs/studio/visual-audit/before/`.
+- Used the built-in two-device `profiles/simulator.json` workspace (virtual serial cash-acceptor and HTTP payment terminal), started both devices, and exercised a status request and fictitious payment request before capturing. No real credential/card data was used.
+- Inspected all 16 PNG/reference comparisons and produced side-by-side and difference-overlay images in `docs/studio/visual-audit/comparisons/`.
+- Recorded per-screen layout, typography, color, spacing, controls and data-presentation differences with production XAML/ViewModel locations in `docs/studio/visual-audit/visual-gap-analysis.md`.
+- Audit result: all screens fail visual acceptance at baseline; several pages are still JSON-first or contain explicit unavailable-feature messages. The document does not claim their current fidelity.
+
+### P19.22.01 — Shared shell/theme pass (in progress)
+
+- Removed duplicate window-scoped implicit control styles and moved shared DataGrid styles into `Resources/StudioTheme.xaml`; added semantic palette aliases and dark scrollbars and monospace editor surfaces.
+- Reorganized all 16 routes into the three sidebar sections, added compact route labels, and fixed selected-route tracking for screens that previously lived only in the View menu.
+- Hid the duplicate shell heading/action toolbar; screen views supply their own page heading, and Dashboard now has one. The menu still provides global simulation commands.
+- Added tests for route ordering, group assignment and compact route labels in `StudioNavigationTests.cs`.
+- Fresh Release runtime captures after this pass: `docs/studio/visual-audit/intermediate/shared-shell-dashboard.png` and `shared-shell-serial-editor.png`. These are intermediate diagnostics, not final acceptance screenshots. The app rendered both screens and correctly highlighted Serial editor.
+- Status matrix: `docs/studio/functional-completion-status.md`.
+
+### P19.22.01 validation evidence
+
+Commands ran on Windows with .NET SDK 10.0.404. The final run after the shell/theme changes was:
+
+| Command | Result |
+|---|---|
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Architecture/SimuKit.ArchitectureTests.csproj -c Release --no-build` | Passed; 30 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release --no-build` | Passed; 10 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj -c Release --no-build` | Passed; 1 passed, 0 failed, 0 skipped. |
+| Standalone Release WPF launch and runtime inspection | Passed for Dashboard and Serial Device Editor; app remained responsive and route selection was correct. This did not verify every control or route after the change. |
+
+### P19.22.02 — Dashboard and first Protocol Designer slice
+
+- Dashboard composition now has a live device inventory, bounded communication monitor, runtime event/message counts, active-device event controls, and profile-declared runtime fault toggles. Counts and rows are derived from the workspace and current simulator snapshots, not hardcoded sample devices. The current Dashboard comparison still needs review against its approved PNG after shared theme stabilization.
+- Protocol Designer now has a graphical packet field table with editable name, byte offset, data type, length and byte order. Add/delete/reorder and registered adapter selection synchronize back into canonical JSON. Unknown profile fields and unrelated protocol settings are preserved; malformed raw JSON does not clear the last valid field model.
+- Protocol and framing selectors are populated from the registered extension resolver. The Studio Core preview service calls the selected `IProtocolAdapter` for sample JSON encode/decode and HEX decode and presents HEX, printable ASCII and decoded JSON. The service rejects malformed HEX and caps input at 1 MiB.
+- The Protocol Designer includes a horizontally scrollable graphical packet field strip with encoded byte-width tiles and offsets, alongside the editable field table. It remains incomplete: graphical framing/checksum settings, semantic pre-save validation, and a manual create/save/reload/use-in-simulation workflow remain outstanding.
+- Added protocol view-model tests for JSON synchronization/unknown property retention, invalid JSON preservation, explicit adapter change, encoded field offsets, and adapter preview commands using the default plugin catalog. Preview service tests validate the packet codec CRC vector and malformed HEX rejection. Current Studio unit suite passes 19/19.
+- Captured `docs/studio/visual-audit/intermediate/protocol-after.png` from the standalone Release WPF executable at a 1536 × 1024 window size. It confirms the new page renders, but is an intermediate implementation screenshot, not final visual acceptance evidence.
+
+### P19.22.04 — Rules & Responses graphical editor (first slice)
+
+- Replaced the Rules screen's JSON-only placeholder with a production graphical rule list and editor. Users can add, duplicate, delete, reorder, and edit rule IDs, priorities, generic HTTP/ASCII/HEX matchers, and response JSON; advanced profile JSON remains available.
+- Added graphical state/variable condition rows, behavior action rows, and a transition target field. Existing action/condition extension properties and other rule fields are carried forward during edits and duplication. Malformed matcher/response edits report a validation status and do not overwrite the last valid profile JSON. JSON remains canonical.
+- Restructured the production view to match the PNG composition more closely: ordered rule list above the editor in the left column, response builder in the right column, advanced profile JSON collapsed below it. A rendered capture revealed and led to correction of stretched DockPanel buttons.
+- Added binary response builder controls for encoding, response bytes, delay, and framing. These edit the existing Generic Behavior response properties while preserving unrelated response JSON. HTTP or structured responses continue to use an object editor. The editor uses existing Generic Behavior matchers; it does not claim matcher plug-in discovery. Rule enable/disable is not offered because the current schema and runtime have no such behavior. Dynamic response template builder coverage, engine validation, and real dry-run remain incomplete.
+- Added a view-model test for editing/duplicating conditions and actions, preserving extension properties, and synchronizing binary response builder settings.
+- Launched the canonical Release executable and selected the Rules route via UI Automation; captured and inspected `docs/studio/visual-audit/intermediate/rules-graphical-runtime.png` at 1536 × 1024 on 2026-12-11. The executable loaded `server-demo.json` and `payment-terminal.json`. This verifies route rendering and current composition only; the screenshot is intermediate evidence, not final visual acceptance.
+
+### P19.22.04 validation evidence
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 20 passed, 0 failed, 0 skipped. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors, includes WPF XAML compilation. |
+| `dotnet test SimuKit.sln -c Release --no-build --logger "trx;LogFileName=p19.22-rules-screen.trx"` | Passed; 219 passed, 0 failed, 5 environment-dependent skips (224 total across 29 test result files). |
+| Standalone Release runtime screenshot | Captured and inspected at 1536 × 1024. Route rendered and loaded the selected profile data; not final visual acceptance. |
+
+### P19.22.05 — State machines and events graphical editor (first slice)
+
+- Replaced the JSON-only state/event placeholder with production WPF editing for states, initial-state selection, typed variables, event declarations, event parameters, and ordered `setVariable`/`setState` actions. Users can add/delete states, variables, events, and event actions; rename state IDs with profile references updated; and inspect rule/event transitions in a draggable state diagram and transition table.
+- State, variable, and event edits synchronize to canonical profile JSON and preserve unrelated profile/event/action extension fields. Diagram positions are local view metadata and are not written into portable device profiles. Unguarded rule transitions are represented as transitions from each declared state.
+- Added a Studio ViewModel test covering editor load/synchronization, rename reference updates, unknown property retention, variable creation, and transition creation.
+- Runtime capture `docs/studio/visual-audit/intermediate/state-event-graph-runtime.png` was taken from the canonical Release WPF executable at 1536 × 1024 and visually inspected. It shows the default `payment-terminal.json` profile and real declared states, variables, and events. The visual result remains materially different from the approved reference and is intermediate evidence only.
+- This slice is incomplete: event parameter definitions remain JSON, event actions are table-based, transition conditions are not graphically editable, scheduled events and zoom/pan are absent, and validation is limited to local reference checks rather than full configuration validation. Saving continues through the existing profile Save command; an end-to-end save/reload/simulation test remains outstanding.
+
+### P19.22.05 validation evidence
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 21 passed, 0 failed, 0 skipped. |
+| `dotnet restore SimuKit.sln` | Passed. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.sln -c Release --no-build --logger "trx;LogFileName=p19.22-state-events.trx"` | Passed; 220 passed, 0 failed, 5 environment-dependent skips, 225 total across 29 result files. |
+| Standalone Release WPF runtime capture | Captured and inspected at 1536 × 1024; route and production profile data rendered. Visual acceptance remains failed. |
+
+### P19.22.06 — Serial connection diagnostics (partial)
+
+- Added a Studio Core serial diagnostics service backed by the existing centrally managed `System.IO.Ports` package. Physical port enumeration is sorted, distinct and performed off the UI thread.
+- Serial Device Editor now exposes physical/virtual mode, port, baud rate, data bits, parity, stop bits and handshake controls. Applying them updates the selected serial profile's canonical JSON while preserving other known and unknown settings.
+- Added an explicitly confirmed temporary open/close test for physical endpoints. The command refuses to run while Studio has an active simulation, runs the open operation off the UI thread, releases the temporary handle, and supports cancellation. UI text distinguishes OS enumeration from open success and does not claim bidirectional communication.
+- Runtime capture `docs/studio/visual-audit/intermediate/serial-diagnostics-runtime.png` was made from the Release WPF executable at 1536 × 1024. UI Automation refreshed the physical port list; this environment reported 7 ports. No port was opened during capture.
+- Remaining: verify opening and bidirectional communication with an operator-provisioned paired endpoint; add provider selection and virtual-mode connection diagnostics; improve serial-specific semantic validation and the visual comparison; test cancellation/resource release during a real endpoint operation. The existing hardware integration test remains skipped because no operator-provisioned loopback pair was configured.
+
+### P19.22.06 validation evidence
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 24 passed, 0 failed, 0 skipped. |
+| `dotnet restore SimuKit.sln` | Passed. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.sln -c Release --no-build --logger "trx;LogFileName=p19.22-final-check.trx"` | Passed; 223 passed, 0 failed, 5 environment-dependent skips, 228 total across 29 result files. |
+| Standalone Release WPF runtime capture and OS port refresh | Passed; screen rendered and OS enumeration reported 7 ports. No serial connection test was run. |
+
+### P19.22.02 validation evidence
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 19 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj -c Release` | Passed; 1 passed, 0 failed, 0 skipped. |
+| `dotnet test tests/Architecture/SimuKit.ArchitectureTests.csproj -c Release` | Passed; 30 passed, 0 failed, 0 skipped. |
+| Standalone Release WPF launch and Protocol Designer screenshot | Passed for route rendering, graphical field tiles, registered adapter choices, sample preview controls and shared dark theme. A full manual create/save/reload workflow remains outstanding. |
+
+### P19.22.15 — Regression run and network test follow-up
+
+- `dotnet restore SimuKit.sln` completed, followed by `dotnet build SimuKit.sln -c Release --no-restore` with 0 warnings and 0 errors.
+- Earlier full-suite checkpoints passed 218/223, 219/224, and 220/225. The latest full-suite run after the first state/event and serial diagnostics slices completed with 223 passed, 0 failed, and 5 explicit environment skips (228 tests across 29 result files).
+- The 5 skips are environment-dependent: the OS serial loopback requires an operator-provisioned pair; SerialLoom POC requires an explicit trusted-runner opt-in and installed provider; existing-pair POC requires both endpoint environment variables; socat POC requires Linux/macOS; same-session serial+HTTP requires SerialLoom installed and automation enabled. No missing driver test was simulated.
+- The earlier interrupted run did not preserve the active test method name. Later runs identified a flaky TCP loopback test that assumed concurrent writes on separate TCP streams would map to exactly two receive envelopes and then selected the client for its reply using that assumption. TCP is a byte stream and may segment/coalesce writes. The test now keeps both connections active while exchanging one request/reply at a time, asserting each connection ID and routing. The focused network suite passed 4/4 and the corrected TCP test passed 12 consecutive focused runs.
+- A repeated full run reproduced `RecordingProxyTests.ProxyForwardsBothDirectionsAndRecordsTheForwardedBytes` with an invalid footer checksum. Root cause: `TcpRecordingProxy` cancelled both stream-copy tasks when either side reached EOF, which could cancel the opposite task during a recording write. The proxy now propagates TCP half-close with `Socket.Shutdown(Send)` and waits for the other direction to finish; it cancels the peer only after an error or explicit shutdown. The integration test passed 15 consecutive focused executions.
+- Latest `p19.22-final-check.trx` results were parsed from 29 test result files to verify 223 passes, 0 failures, and 5 explicit environment skips; the test command exited successfully.
+- Current P19.22.09 registry work was followed by `dotnet build SimuKit.sln -c Release --no-restore` (0 warnings/errors) and a serialized full suite. The latest `p19.22-fault-registry.trx` results were parsed across 29 projects: 236 passed, 0 failed, 5 environment skips, 241 total. Earlier parallel attempts in the same session surfaced timing flakes in the recording proxy and reset trace observation; focused checks passed and the serialized full run passed. The network test investigation above remains valid.
+
+### P19.22.07 — Virtual port pair management (partial)
+
+- Added optional `IVirtualSerialPortManagementCapability` so providers can explicitly report support for pair enumeration, pair creation, reservation, owned deletion, and orphan detection without forcing administrative APIs on every plugin.
+- Added Studio provider diagnostics and lifecycle management for OS-visible ports and Studio-acquired/reserved leases. External endpoints remain unowned and untouched on release. The UI confirms provider-owned cleanup and displays unsupported provider features.
+- Reproduced a fatal provider refresh when the socat factory rejected its missing executable path. Provider construction and capability enumeration errors are now surfaced as diagnostics instead of escaping the refresh command; the production interaction was re-run successfully.
+- Release runtime capture: `docs/studio/visual-audit/intermediate/virtual-port-manager-runtime.png`, 1536 × 1024. UI Automation selected Virtual Ports and refreshed; 3 providers and 7 OS endpoints were reported and Studio remained open. No pair was allocated or released because no configured pair provider was available.
+- Remaining: create/reserve/release with a configured real provider, provider-wide pair enumeration and orphan detection only where supported, persisted provider preference, and reference-based visual correction.
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release --no-build` | Passed; 28 passed, 0 failed, 0 skipped. |
+
+### P19.22.08 — HTTP route request preview (partial)
+
+- The HTTP editor now shows configured rules and the active endpoint, with method, path, request headers/body, response status/headers/body, and duration controls. Full rule conditions and response editing remain in the graphical Rules editor; JSON is retained as an advanced tab.
+- Graphical HTTP loopback host/port controls update canonical transport settings, preserve other properties, and reject non-loopback bind addresses.
+- `StudioHttpRequestService` sends actual requests only to the active loopback HTTP device in a running session. It bounds request and response bodies to 1 MiB, headers to 32 entries, and request time to 10 seconds. It does not evaluate rules offline or open a temporary endpoint.
+- A Release UI Automation run started the real payment-terminal simulation, sent `GET /api/status`, and displayed `200 OK`, the response body/headers, and 54 ms duration. Latest capture: `docs/studio/visual-audit/intermediate/http-request-runtime.png` (1536 × 1024). The process and simulation were shut down afterward.
+- Comparison with `design/SimuKit-Studio/Previews/HttpEditor.png` confirms visual fidelity is still failed: reference listener settings and routes occupy the left column; a selected-route inspector and endpoint preview occupy the right. The current production screen has a full-width endpoint row and route list/request-response split, and does not yet expose the selected route's conditions/response in that screen.
+- Remaining: graphical route configuration, richer body/header/parameter matchers, route-match diagnostics, real-endpoint cancellation/failure tests, and reference-based visual correction.
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 34 passed, 0 failed, 0 skipped. |
+| Production WPF request against active HTTP simulation | Passed; actual `GET /api/status` returned 200. |
+
+### P19.22.09 — Runtime fault activation and history (partial)
+
+- Added separate Activate and Clear runtime commands for existing profile-declared faults. They call the simulation controller and never change the saved profile definition. Fault-related session trace records appear in a virtualized, bounded history table.
+- Production verification activated and cleared `slow-payment` in the running payment-terminal session, confirmed the persisted definition remained enabled in profile JSON, and displayed both `FaultEnabled` and `FaultDisabled` trace records. Capture: `docs/studio/visual-audit/intermediate/fault-runtime-runtime.png`.
+- Added public `IFaultInjectionStrategy`, `FaultContext`, and `FaultDecision` contracts. Reference fault strategies are now registered through `ReferencePlugins`; the engine resolves them before creating transport adapters, runs deterministic trigger selection, applies delay through the existing scheduler, checks disconnect support, bounds returned envelope counts, and disposes strategy instances with the device runtime. Built-in setting validation occurs during strategy construction. Custom strategies follow the same registry contract.
+- Added profile fault definition add/edit/delete with registry-backed strategy selection, saved enabled state, rule/occurrence/probability triggers, and typed settings for built-in delay/corrupt/fragment strategies. Canonical JSON synchronization validates edits and preserves unknown fault/action/trigger fields. Profile reload and deletion are covered by ViewModel tests. Runtime commands remain session-only. Advanced strategy settings JSON remains for custom plugin configuration until schema-driven forms are connected.
+- Fresh Release capture: `docs/studio/visual-audit/intermediate/fault-profile-editor.png`, 1536 × 1024. Comparison with `design/SimuKit-Studio/Previews/FaultInjection.png` confirms a material composition/data-density difference; visual status remains Failed. Profile selection supplies the target device; cross-device target editing, custom schema forms, counter reset, and per-fault execution detail remain outstanding. Current disconnect support remains diagnostic only because no transport executes disconnect requests.
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release --no-restore` | Passed after current XAML and ViewModel changes; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 36 passed, 0 failed, 0 skipped. |
+| Production WPF runtime activation/clear | Passed; runtime fault was cleared and fault trace history updated. The unit test verifies clear does not modify profile JSON. |
+| Production WPF profile fault editor | Route rendered and profile definition loaded at 1536 × 1024; screenshot `docs/studio/visual-audit/intermediate/fault-profile-editor.png`. Manual create/edit/delete through UI Automation was not performed; ViewModel tests cover profile sync, unknown-field preservation, validation, reload, and deletion. |
+| `dotnet test tests/Unit/SimuKit.ReferencePlugins.Tests/SimuKit.ReferencePlugins.Tests.csproj -c Release` | Passed; 23 passed, 0 failed, 0 skipped. Includes registry resolution, strategy result, and invalid setting rejection. |
+| `dotnet build SimuKit.sln -c Release` | Passed after fault strategy integration; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1 --logger 'trx;LogFileName=p19.22-fault-registry.trx'` | Passed across 29 result files; 236 passed, 0 failed, 5 environment-dependent skips, 241 total. Two earlier parallel runs exposed transient timing failures in the recording proxy and delayed-send trace assertion; focused reruns passed and the serialized full run completed cleanly. Aggregate TRX counts were parsed from the run's result files. |
+| Latest `dotnet build SimuKit.sln -c Release --no-restore` | Passed after fault editor changes; 0 warnings, 0 errors. |
+| Latest `dotnet test SimuKit.sln -c Release --no-build -m:1 --logger 'trx;LogFileName=p19.22-fault-editor-final.trx'` | Passed across 29 result files; 237 passed, 0 failed, 5 environment-dependent skips, 242 total. The aggregate was parsed from TRX counters. |
+
+### P19.22.10 — Test report import and export (partial)
+
+- Added `StudioTestReport` and `StudioReportService` in Studio Core. The adapter creates sanitized runtime reports, converts local scenario results without scenario variable values, imports versioned SimuKit JSON and JUnit XML as data, and exports JSON, HTML, and JUnit XML. It bounds imports to 10 MiB/20,000 cases, rejects duplicate JSON properties and XML DTDs, HTML-escapes imported content, and writes exports using a temporary sibling file followed by replacement.
+- Test Sessions now offers report import/export, format selection, report provenance/outcome/device display, case search and a virtualized result table. The existing `Workspace.ReportJson` one-way binding is preserved. Runtime summary metadata refreshes with the selected session.
+- Replaced the JSON-first layout with the reference hierarchy: derived pass/duration/message cards, test results and bounded execution timeline at left, assertion inspector and format-specific export at right, plus advanced JSON/diagnostics. Added truthful empty states, green/red result state styling, and only enable live-trace navigation when the current runtime report is selected. Unit tests cover selected-report KPI/filter updates and live-trace availability.
+- No reporting framework/public plugin contract changed. The adapter is in Studio Core and uses existing engine/scenario report data.
+- Fresh production Release captures are `docs/studio/visual-audit/intermediate/test-sessions-report-runtime.png` (empty) and `docs/studio/visual-audit/intermediate/test-sessions-imported-tests-runtime.png` (populated), each 1536 × 1024. The populated UIA run imported a JUnit file converted from the actual Studio test runner TRX (45 test results), displayed 45/45 passed, and exported the selected report through the production Save dialog; the JSON file parsed with all 45 cases. The UI explicitly reported that no tests were executed during import. The screenshots were inspected against `TestSessions.png`; remaining data/state differences are documented in `docs/studio/visual-audit/visual-gap-analysis.md`.
+
+| Command | Result |
+|---|---|
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 45 passed, 0 failed, 0 skipped. Report tests cover JSON round-trip/provenance, safe HTML, JUnit result mapping and DTD rejection, scenario conversion with variable-value omission, duplicate properties and size bounds, atomic UTF-8 replacement, WorkspaceViewModel JSON/HTML/JUnit export commands, selected-report KPI/filter state, and live-trace selection. |
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release` | Passed; 0 warnings, 0 errors. |
+| `dotnet build SimuKit.sln -c Release` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1 --logger 'trx;LogFileName=p19.22-test-sessions-verified.trx'` | Passed; 246 passed, 0 failed, 5 explicit environment/provider skips, 251 total across 29 project result files. TRX outcomes were parsed. Network and server integration projects completed in this serialized run. |
+| Production Test Sessions UI Automation | Passed; imported genuine test-run outcomes as JUnit data, showed 45/45, exported JSON through the production dialog, and validated the 45-case file. No execution was triggered. |
+
+### P19.22.11 — Communication trace management (partial)
+
+- Reworked `Views/LogsTracesView.xaml` into a reference-based KPI and two-column layout with a virtualized trace table, metadata inspector, and capture settings. The screen includes session/device/direction/kind filters, metadata search, pause/resume, auto-scroll, JSON/CSV/plain-text export, and separate commands for clearing only the display or confirmed in-memory simulator trace history.
+- Added `StudioTraceExportService` for metadata-only exports, with 20,000-row, 10 MiB output, and per-field length bounds; exports are written through an atomic temporary sibling. Added engine `SimulationSession.ClearTraceHistory()` that clears entries/drop count and keeps sequence IDs monotonic.
+- Extended `IStudioSimulationController` with `ClearTraceHistory()` and `IStudioDialogs` with compatible default export/confirmation methods. This is a Studio-facing contract extension; it does not change plugin contracts. Persisted recording files are not managed or deleted by the screen.
+- Studio trace data intentionally excludes payload bytes. Direction is inferred from trace kind strings; it is not a transport-level guarantee. HEX/ASCII payload representation, decoded protocol fields, raw-binary export, and recording file management remain unsupported because Studio does not retain/connect those payload-bearing captures. The UI states this limit.
+- Fresh Release runtime screenshot: `docs/studio/visual-audit/intermediate/logs-traces-functional-runtime.png` (1536 × 1024); visual findings are recorded in `docs/studio/visual-audit/visual-gap-analysis.md`. On first runtime launch, WPF raised an unhandled two-way binding exception on the read-only inspector property. The binding was changed to one-way; the subsequent Release launch rendered and was captured. Trace action UI automation against a populated live session was not performed.
+- The latest serialized full solution regression run was re-executed after the trace changes. TRX aggregation across 29 project results: 250 passed, 0 failed, and 5 NotExecuted environment/provider skips (255 total). The server integration project took 23 seconds and completed; the test run returned a final result.
+
+| Command | Result |
+|---|---|
+| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release` | Passed after WPF binding correction; 0 warnings, 0 errors. |
+| `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 48 passed, 0 failed, 0 skipped. Added trace filtering/display-clear and export-format/atomic-write checks. |
+| `dotnet test tests/Integration/SimuKit.Engine.IntegrationTests/SimuKit.Engine.IntegrationTests.csproj -c Release --filter FullyQualifiedName~ClearTraceHistoryRetainsMonotonicSequence` | Passed; 1 passed, 0 failed, 0 skipped. |
+| `dotnet build SimuKit.sln -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet test SimuKit.sln -c Release --no-build -m:1 --logger 'trx;LogFileName=p19.22-traces-verified.trx'` | Passed; 250 passed, 0 failed, 5 environment/provider skips, 255 total across 29 projects. Parsed individual TRX outcomes; skips were OS serial pair, opt-in SerialLoom, preconfigured existing pair, socat/Linux, and SerialLoom combined-session requirements. |
+| Production WPF Release launch and trace screen capture | Passed after binding correction; 1536 × 1024 window. The empty trace route rendered with production controls. |
+
+### Remaining P19.22 work
+
+- Complete shared theme/shell review against the supplied title/menu/navigation and finish Dashboard visual corrections; correct remaining Rules screen differences including matcher discovery, dynamic response forms and dry-run.
+- Complete graphical protocol framing/checksum parameter forms, packet structure offset visualization, and a manual create/save/reload/use-in-simulation workflow; complete the state/event graphical editor (scheduled events, typed parameter/action forms, editable transition conditions, full validation and save/reload/runtime checks); complete serial communication/provider tests and virtual-pair management; complete HTTP route editing/validation; finish fault schema-driven settings, counter reset and detailed history; exercise Test Sessions file dialogs against real report data and compare a populated run; complete any remaining reporting workflows; finish payload-bearing trace capture, decoded inspection and persisted recording management; and implement persistent settings.
+- Correct and recapture all 16 production screens after final theme changes; final comparisons and user acceptance remain outstanding.
+- Add feature tests for remaining capabilities and rerun regression after those changes. The current full-suite checkpoint is recorded above; the earlier network and recording test issues have been isolated and corrected.

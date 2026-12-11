@@ -145,6 +145,13 @@ lease's simulator-facing port. The returned endpoint publishes the
 client-facing port and provider/lease metadata. Default composition registers
 only the non-owned Existing provider; no virtual-port fallback is attempted.
 
+Providers may optionally implement `IVirtualSerialPortManagementCapability`
+to report supported pair administration and enumerate managed pairs. The
+Studio manager tracks only leases acquired by the current Studio process when
+a provider cannot enumerate. It never treats unpaired OS-visible serial ports
+as orphans and never deletes externally owned endpoints. Unsupported provider
+operations are displayed as unavailable.
+
 Reads preserve arbitrary binary bytes and transport copies each received
 chunk into an owned envelope. A bounded single-writer queue serializes sends.
 Read/write timeouts are optional millisecond bounds (zero means no timeout);

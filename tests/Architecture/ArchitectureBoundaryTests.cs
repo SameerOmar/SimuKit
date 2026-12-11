@@ -324,12 +324,15 @@ public sealed class ArchitectureBoundaryTests
         Assert.Equal("true", properties["UseWPF"]);
 
         string[] wpfProjects = Directory.EnumerateFiles(RepositoryRoot, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => !Path.GetRelativePath(RepositoryRoot, path).StartsWith($"design{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
             .Where(path => XDocument.Load(path).Descendants().Any(element =>
                 element.Name.LocalName == "UseWPF" && bool.TryParse(element.Value, out bool enabled) && enabled))
             .Select(Path.GetFullPath)
             .ToArray();
 
         Assert.Equal([Path.GetFullPath(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/SimuKit.Studio.csproj"))], wpfProjects);
+        string solution = File.ReadAllText(Path.Combine(RepositoryRoot, "SimuKit.sln"));
+        Assert.DoesNotContain("SimuKit-Studio.Mockup.csproj", solution, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Confirms Studio services and view models stay portable and plugin-independent.</summary>
@@ -363,19 +366,22 @@ public sealed class ArchitectureBoundaryTests
     public void StudioShellDeclaresKeyboardShortcutsAndAccessibleNames()
     {
         string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        string plugins = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/PluginsView.xaml"));
         Assert.Contains("Modifiers=\"Control\"", xaml, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name", xaml, StringComparison.Ordinal);
-        Assert.Contains("PasswordBox", xaml, StringComparison.Ordinal);
+        Assert.Contains("PasswordBox", plugins, StringComparison.Ordinal);
     }
 
     /// <summary>Confirms read-only Studio report and endpoint fields do not use a TwoWay binding.</summary>
     [Fact]
     public void StudioReadOnlyTextFieldsUseOneWayBindings()
     {
-        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        string reports = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/TestSessionsView.xaml"));
+        string dashboard = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/DashboardView.xaml"));
 
-        Assert.Contains("Binding Workspace.ReportJson, Mode=OneWay", xaml, StringComparison.Ordinal);
-        Assert.Contains("Binding Endpoint, Mode=OneWay", xaml, StringComparison.Ordinal);
+        Assert.Contains("Binding Workspace.ReportJson, Mode=OneWay", reports, StringComparison.Ordinal);
+        Assert.Contains("Binding=\"{Binding Endpoint}\"", dashboard, StringComparison.Ordinal);
+        Assert.Contains("IsReadOnly=\"True\"", dashboard, StringComparison.Ordinal);
     }
 
     /// <summary>Confirms the dashboard is the initial dark shell and displays live workspace snapshots.</summary>
@@ -383,13 +389,51 @@ public sealed class ArchitectureBoundaryTests
     public void StudioDashboardUsesLiveWorkspaceData()
     {
         string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        string dashboard = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/DashboardView.xaml"));
+        string workspace = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.ViewModels/WorkspaceViewModel.cs"));
         string shell = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs"));
+        string app = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/App.xaml"));
 
-        Assert.Contains("Background=\"#0D1420\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("ItemsSource=\"{Binding Workspace.Session.Devices}\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("ItemsSource=\"{Binding Workspace.VisibleTraffic}\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Communication Monitor", xaml, StringComparison.Ordinal);
+        Assert.Contains("Background=\"#111923\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("WindowStyle=\"None\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("studioViews:DashboardView", xaml, StringComparison.Ordinal);
+        Assert.Contains("Source=\"Resources/StudioTheme.xaml\"", app, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding Workspace.DashboardDevices}\"", dashboard, StringComparison.Ordinal);
+        Assert.Contains("DashboardRunningDeviceCount", workspace, StringComparison.Ordinal);
+        Assert.Contains("DashboardRuntimeEventCount", workspace, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding Workspace.VisibleTraffic}\"", dashboard, StringComparison.Ordinal);
+        Assert.Contains("Communication monitor", dashboard, StringComparison.Ordinal);
+        Assert.Contains("Workspace.TriggerEventCommand", dashboard, StringComparison.Ordinal);
+        Assert.Contains("Workspace.ToggleFaultCommand", dashboard, StringComparison.Ordinal);
+        Assert.DoesNotContain("Cash Acceptor", dashboard, StringComparison.Ordinal);
+        Assert.DoesNotContain("COM10", dashboard, StringComparison.Ordinal);
         Assert.Contains("SelectedModule = Modules.First(module => module.Id == \"dashboard\")", shell, StringComparison.Ordinal);
+    }
+
+    /// <summary>Confirms every supplied non-dashboard design screen resolves to one production route.</summary>
+    [Fact]
+    public void StudioReferenceScreensResolveToProductionViews()
+    {
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        (string View, string Route)[] routes =
+        [
+            ("DevicesView", "device-editor"), ("ProfilesView", "workspace"), ("SerialEditorView", "serial"),
+            ("HttpEditorView", "http"), ("ProtocolDesignerView", "protocol"), ("RulesView", "rules"),
+            ("StatesEventsView", "states"), ("LiveControlsView", "events"), ("FaultInjectionView", "faults"),
+            ("ScenariosView", "scenarios"), ("PluginsView", "plugins"), ("VirtualPortsView", "ports"),
+            ("TestSessionsView", "reports"), ("LogsTracesView", "traffic"), ("SettingsView", "settings")
+        ];
+
+        foreach ((string view, string route) in routes)
+        {
+            string viewPath = Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views", $"{view}.xaml");
+            Assert.True(File.Exists(viewPath), $"Missing production view {view}.");
+            Assert.Contains($"studioViews:{view} Grid.Row=\"1\"", xaml, StringComparison.Ordinal);
+            Assert.Contains($"ConverterParameter={route}", xaml, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("Cash Acceptor", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/DevicesView.xaml")), StringComparison.Ordinal);
+        Assert.DoesNotContain("COM10", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/SerialEditorView.xaml")), StringComparison.Ordinal);
     }
 
     /// <summary>Confirms cross-platform builds exclude the Studio project.</summary>

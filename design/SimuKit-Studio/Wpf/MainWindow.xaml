@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SimuKit.Studio.Mockup.MainWindow" Title="SimuKit Studio — Device Simulation &amp; Integration Testing" Width="1536" Height="1024" MinWidth="1120" MinHeight="760" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResizeWithGrip" Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44"/>
+            <RowDefinition Height="36"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="40"/>
+        </Grid.RowDefinitions>
+        <Border Background="#151C26" BorderBrush="#3A4656" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <DockPanel Margin="18,0,8,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="−" Width="44" Background="Transparent" BorderThickness="0" Click="Minimize_Click"/>
+                    <Button Content="□" Width="44" Background="Transparent" BorderThickness="0" Click="Maximize_Click"/>
+                    <Button Content="×" Width="44" Background="Transparent" BorderThickness="0" Click="Close_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="25" Height="25" Background="#2563EB" CornerRadius="6" VerticalAlignment="Center" Margin="0,0,13,0">
+                        <TextBlock Text="S" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="SimuKit Studio" FontSize="17" FontWeight="Medium"/>
+                    <TextBlock Text=" — Device Simulation &amp; Integration Testing" Foreground="#A4B2C5" FontSize="16"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border Grid.Row="1" Background="#202936" BorderBrush="#34404F" BorderThickness="0,0,0,1">
+            <Menu Background="#202936" Margin="8,0" VerticalAlignment="Center">
+                <MenuItem Header="File"/>
+                <MenuItem Header="Edit"/>
+                <MenuItem Header="View"/>
+                <MenuItem Header="Devices"/>
+                <MenuItem Header="Simulation"/>
+                <MenuItem Header="Tools"/>
+                <MenuItem Header="Help"/>
+            </Menu>
+        </Border>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="235"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="#141D29" BorderBrush="#34404F" BorderThickness="0,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="8,15,8,10">
+                        <TextBlock Text="WORKSPACE" FontSize="11" FontWeight="Bold" Foreground="#8296B0" Margin="14,6,0,10"/>
+                        <ListBox x:Name="Navigation" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavigationItem}" SelectionChanged="Navigation_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBoxItem Tag="Dashboard">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="⌂" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Dashboard"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="Devices">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="▣" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Devices"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="SerialEditor" Height="31" Padding="46,0,8,0">
+                                <TextBlock Text="Serial editor" FontSize="13" Foreground="#A6B7CC"/>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="HttpEditor" Height="31" Padding="46,0,8,0">
+                                <TextBlock Text="HTTP editor" FontSize="13" Foreground="#A6B7CC"/>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="LiveControls" Height="31" Padding="46,0,8,0">
+                                <TextBlock Text="Live controls" FontSize="13" Foreground="#A6B7CC"/>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="FaultInjection" Height="31" Padding="46,0,8,0">
+                                <TextBlock Text="Fault injection" FontSize="13" Foreground="#A6B7CC"/>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="Profiles">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="▱" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Profiles"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem IsEnabled="False" Height="27" Padding="14,0">
+                                <TextBlock Text="DESIGN &amp; SIMULATE" FontSize="11" FontWeight="Bold" Foreground="#8296B0"/>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="ProtocolDesigner">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="◇" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Protocol designer"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="Rules">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="≡" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Rules and responses"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="StatesEvents">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="◎" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="State machines"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="Scenarios">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="▷" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Scenarios"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem IsEnabled="False" Height="27" Padding="14,0">
+                                <TextBlock Text="INSPECT &amp; MANAGE" FontSize="11" FontWeight="Bold" Foreground="#8296B0"/>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="TestSessions">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="✓" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Test sessions"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="LogsTraces">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="▤" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Logs &amp; Traces"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="Plugins">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="⊞" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Plugins"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="VirtualPorts">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="⇄" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Virtual ports"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="Settings">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="⚙" FontSize="18" Width="32" Foreground="#C9D9EC"/>
+                                    <TextBlock Text="Settings"/>
+                                </StackPanel>
+                            </ListBoxItem>
+                        </ListBox>
+                        <Border BorderBrush="#34404F" BorderThickness="0,1,0,0" Margin="10,15,10,0" Padding="4,13,0,0">
+                            <StackPanel>
+                                <TextBlock Text="RECENT PROFILES" FontSize="11" FontWeight="Bold" Foreground="#8296B0"/>
+                                <TextBlock Text="▱  cash-acceptor.json" FontSize="12" Foreground="#A4B2C5" Margin="0,10,0,0"/>
+                                <TextBlock Text="▱  payment-terminal.json" FontSize="12" Foreground="#A4B2C5" Margin="0,8,0,0"/>
+                                <TextBlock Text="▱  receipt-printer.json" FontSize="12" Foreground="#A4B2C5" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <ContentControl x:Name="ScreenHost" Grid.Column="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </Grid>
+        <Border Grid.Row="3" Background="#202936" BorderBrush="#3A4656" BorderThickness="0,1,0,0">
+            <DockPanel Margin="18,0">
+                <TextBlock DockPanel.Dock="Right" Text="SimuKit v0.1  ·  Design preview" FontSize="13" Foreground="#A4B2C5"/>
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="12" Height="12" Fill="#27C752" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Text="Studio preview    |    Kiosk Lab workspace    |    3 sample devices" FontSize="13" Foreground="#D3DEEB"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

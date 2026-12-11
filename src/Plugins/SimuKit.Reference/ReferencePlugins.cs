@@ -23,6 +23,12 @@ public sealed class ReferencePlugins : ISimulatorPlugin
     public void Register(IPluginRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
+        registry.Register<IFaultInjectionStrategy>("fault.delay", new FaultStrategyFactory(FaultStrategyKind.Delay), CreateExtensionDescriptor<IFaultInjectionStrategy>("fault.delay", "Delay response"));
+        registry.Register<IFaultInjectionStrategy>("fault.drop", new FaultStrategyFactory(FaultStrategyKind.Drop), CreateExtensionDescriptor<IFaultInjectionStrategy>("fault.drop", "Drop response"));
+        registry.Register<IFaultInjectionStrategy>("fault.timeout", new FaultStrategyFactory(FaultStrategyKind.Drop), CreateExtensionDescriptor<IFaultInjectionStrategy>("fault.timeout", "Timeout response"));
+        registry.Register<IFaultInjectionStrategy>("fault.corrupt", new FaultStrategyFactory(FaultStrategyKind.Corrupt), CreateExtensionDescriptor<IFaultInjectionStrategy>("fault.corrupt", "Corrupt response"));
+        registry.Register<IFaultInjectionStrategy>("fault.fragment", new FaultStrategyFactory(FaultStrategyKind.Fragment), CreateExtensionDescriptor<IFaultInjectionStrategy>("fault.fragment", "Fragment response"));
+        registry.Register<IFaultInjectionStrategy>("fault.disconnect", new FaultStrategyFactory(FaultStrategyKind.Disconnect), CreateExtensionDescriptor<IFaultInjectionStrategy>("fault.disconnect", "Disconnect transport"));
         registry.Register<IProtocolAdapter>("protocol.binary", new ProtocolFactory(CodecKind.Binary), CreateExtensionDescriptor<IProtocolAdapter>("protocol.binary", "Binary codec"));
         registry.Register<IProtocolAdapter>("protocol.ascii", new ProtocolFactory(CodecKind.Ascii), CreateExtensionDescriptor<IProtocolAdapter>("protocol.ascii", "ASCII codec"));
         registry.Register<IProtocolAdapter>("protocol.packet", new PacketProtocolFactory(), CreateExtensionDescriptor<IProtocolAdapter>("protocol.packet", "Configurable packet codec", "protocol-packet-settings.schema.json"));
@@ -90,6 +96,68 @@ public sealed class ReferencePlugins : ISimulatorPlugin
             return new PacketProtocolAdapter(settings.Clone());
         }
     }
+
+    internal enum FaultStrategyKind { Delay, Drop, Corrupt, Fragment, Disconnect }
+    private sealed class FaultStrategyFactory(FaultStrategyKind kind) : IExtensionFactory<IFaultInjectionStrategy>
+    {
+        public IFaultInjectionStrategy Create(ExtensionContext context, JsonElement settings)
+        {
+            ReferenceFaultStrategy.Validate(kind, settings);
+            return new ReferenceFaultStrategy(kind);
+        }
+    }
+}
+
+internal sealed class ReferenceFaultStrategy(ReferencePlugins.FaultStrategyKind kind) : IFaultInjectionStrategy
+{
+    internal static void Validate(ReferencePlugins.FaultStrategyKind kind, JsonElement settings)
+    {
+        switch (kind)
+        {
+            case ReferencePlugins.FaultStrategyKind.Delay: _ = ReadInt(settings, "durationMs", 0, 86_400_000, 0); break;
+            case ReferencePlugins.FaultStrategyKind.Corrupt:
+                _ = ReadInt(settings, "offset", 0, 1_048_576, 0);
+                _ = ReadInt(settings, "xor", 0, 255, 1);
+                break;
+            case ReferencePlugins.FaultStrategyKind.Fragment: _ = ReadInt(settings, "fragmentBytes", 1, 1_048_576, 1); break;
+        }
+    }
+
+    public FaultDecision Evaluate(FaultContext context, JsonElement settings)
+    {
+        if (kind == ReferencePlugins.FaultStrategyKind.Disconnect) return new(context.Outgoing, RequestDisconnect: true, OutcomeCode: "FAULT_DISCONNECT_REQUESTED");
+        if (kind == ReferencePlugins.FaultStrategyKind.Drop) return new([], OutcomeCode: "FaultDropped");
+        if (kind == ReferencePlugins.FaultStrategyKind.Delay)
+        {
+            int delay = ReadInt(settings, "durationMs", 0, 86_400_000, 0);
+            return new(context.Outgoing, DelayMilliseconds: delay, OutcomeCode: "FaultDelayed");
+        }
+        if (kind == ReferencePlugins.FaultStrategyKind.Corrupt)
+        {
+            int offset = ReadInt(settings, "offset", 0, 1_048_576, 0);
+            byte xor = (byte)ReadInt(settings, "xor", 0, 255, 1);
+            ImmutableArray<TransportEnvelope> changed = context.Outgoing.Select(envelope =>
+            {
+                byte[] payload = envelope.Payload.ToArray();
+                if (payload.Length > 0) payload[Math.Min(offset, payload.Length - 1)] ^= xor;
+                return new TransportEnvelope(envelope.EndpointId, payload, envelope.ConnectionId, envelope.CorrelationId, envelope.Timestamp, envelope.Metadata);
+            }).ToImmutableArray();
+            return new(changed, OutcomeCode: "FaultCorrupted");
+        }
+        int fragmentBytes = ReadInt(settings, "fragmentBytes", 1, 1_048_576, 1);
+        ImmutableArray<TransportEnvelope> fragments = context.Outgoing.SelectMany(envelope => Enumerable.Range(0, (envelope.Payload.Length + fragmentBytes - 1) / fragmentBytes)
+            .Select(index => new TransportEnvelope(envelope.EndpointId, envelope.Payload.AsSpan(index * fragmentBytes, Math.Min(fragmentBytes, envelope.Payload.Length - index * fragmentBytes)), envelope.ConnectionId, envelope.CorrelationId, envelope.Timestamp, envelope.Metadata))).ToImmutableArray();
+        return new(fragments, OutcomeCode: "FaultFragmented");
+    }
+
+    private static int ReadInt(JsonElement settings, string name, int minimum, int maximum, int fallback)
+    {
+        if (settings.ValueKind != JsonValueKind.Object || !settings.TryGetProperty(name, out JsonElement value)) return fallback;
+        if (!value.TryGetInt32(out int result) || result < minimum || result > maximum) throw new ArgumentException($"Fault setting '{name}' must be in range {minimum}..{maximum}.");
+        return result;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
 internal sealed class ReferenceProtocolAdapter(ReferencePlugins.CodecKind kind) : IProtocolAdapter

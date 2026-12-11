@@ -1,0 +1,82 @@
+[
+  {
+    "id": "Dashboard",
+    "title": "Simulation Dashboard",
+    "desc": "Manage virtual devices, run simulations, and monitor communication in real time."
+  },
+  {
+    "id": "Devices",
+    "title": "Devices",
+    "desc": "Create, edit, start, and monitor simulated hardware and service endpoints."
+  },
+  {
+    "id": "Profiles",
+    "title": "Profiles & Workspace",
+    "desc": "Organize reusable JSON profiles, inspect validation, and manage workspace files."
+  },
+  {
+    "id": "SerialEditor",
+    "title": "Serial Device Editor",
+    "desc": "Configure physical and virtual serial endpoints using provider plugins."
+  },
+  {
+    "id": "HttpEditor",
+    "title": "HTTP Device Editor",
+    "desc": "Configure HTTP endpoints, match requests, and define simulated responses."
+  },
+  {
+    "id": "ProtocolDesigner",
+    "title": "Protocol Designer",
+    "desc": "Define packet structures, framing, checksums, and binary field encoding."
+  },
+  {
+    "id": "Rules",
+    "title": "Rules & Responses",
+    "desc": "Match incoming messages and configure state changes, actions, and responses."
+  },
+  {
+    "id": "StatesEvents",
+    "title": "State Machines & Events",
+    "desc": "Model device states, transitions, typed variables, and manual or scheduled events."
+  },
+  {
+    "id": "LiveControls",
+    "title": "Live Device Controls",
+    "desc": "Inspect runtime state and trigger device events without physical hardware."
+  },
+  {
+    "id": "FaultInjection",
+    "title": "Fault Injection",
+    "desc": "Configure repeatable communication errors and device failure scenarios."
+  },
+  {
+    "id": "Scenarios",
+    "title": "Scenario Designer",
+    "desc": "Compose multi-device workflows with events, waits, faults, and assertions."
+  },
+  {
+    "id": "Plugins",
+    "title": "Plugin Manager",
+    "desc": "Discover, register, validate, and manage built-in and third-party extensions."
+  },
+  {
+    "id": "VirtualPorts",
+    "title": "Virtual Port Manager",
+    "desc": "Manage independent serial endpoint providers and inspect owned port leases."
+  },
+  {
+    "id": "TestSessions",
+    "title": "Test Sessions",
+    "desc": "Review automated assertions, execution timelines, and diagnostic traces."
+  },
+  {
+    "id": "LogsTraces",
+    "title": "Logs & Traces",
+    "desc": "Inspect live RX/TX traffic, decoded messages, and sanitized recordings."
+  },
+  {
+    "id": "Settings",
+    "title": "Settings",
+    "desc": "Configure appearance, workspace preferences, diagnostics, and provider selection."
+  }
+]

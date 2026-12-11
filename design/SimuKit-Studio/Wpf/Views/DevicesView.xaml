@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SimuKit.Studio.Mockup.Views.DevicesView" FontFamily="Segoe UI" FontSize="14" Foreground="#F1F5F9">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,22,24,18">
+            <DockPanel Margin="0,0,0,22">
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top">
+                    <Button Content="Import profile" Background="#2B3544" Margin="0,0,8,0"/>
+                    <Button Content="+  Add device" Background="#1478F2" Margin="0,0,8,0"/>
+                </WrapPanel>
+                <StackPanel>
+                    <TextBlock Text="Devices" FontSize="28" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                    <TextBlock Text="Create, edit, start, and monitor simulated hardware and service endpoints." FontSize="14" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,5,14,0"/>
+                </StackPanel>
+            </DockPanel>
+            <UniformGrid Columns="3" Margin="0,0,0,16">
+                <Border Style="{StaticResource PanelCard}" Margin="0,0,12,0" Padding="16,12">
+                    <StackPanel>
+                        <TextBlock Text="Devices" FontSize="12" Foreground="#A4B2C5" FontWeight="SemiBold"/>
+                        <TextBlock Text="3" FontSize="25" Foreground="#F1F5F9" FontWeight="SemiBold" Margin="0,5,0,3"/>
+                        <TextBlock Text="2 running" FontSize="12" Foreground="#A4B2C5"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource PanelCard}" Margin="0,0,12,0" Padding="16,12">
+                    <StackPanel>
+                        <TextBlock Text="Serial" FontSize="12" Foreground="#A4B2C5" FontWeight="SemiBold"/>
+                        <TextBlock Text="2" FontSize="25" Foreground="#F1F5F9" FontWeight="SemiBold" Margin="0,5,0,3"/>
+                        <TextBlock Text="1 active" FontSize="12" Foreground="#A4B2C5"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource PanelCard}" Margin="0,0,12,0" Padding="16,12">
+                    <StackPanel>
+                        <TextBlock Text="HTTP" FontSize="12" Foreground="#A4B2C5" FontWeight="SemiBold"/>
+                        <TextBlock Text="1" FontSize="25" Foreground="#F1F5F9" FontWeight="SemiBold" Margin="0,5,0,3"/>
+                        <TextBlock Text="1 active" FontSize="12" Foreground="#A4B2C5"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.55*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Device inventory" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="All devices in the current workspace." FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <Border CornerRadius="5" BorderThickness="1" BorderBrush="#384454" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <Border Background="#2B3544" BorderBrush="#384454" BorderThickness="0,0,0,1" MinHeight="36" Padding="10,7">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.8*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Name / ID" FontSize="13" Foreground="#A4B2C5" FontWeight="SemiBold" Grid.Column="0" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Name / ID"/>
+                                            <TextBlock Text="Transport" FontSize="13" Foreground="#A4B2C5" FontWeight="SemiBold" Grid.Column="1" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Transport"/>
+                                            <TextBlock Text="Endpoint" FontSize="13" Foreground="#A4B2C5" FontWeight="SemiBold" Grid.Column="2" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Endpoint"/>
+                                            <TextBlock Text="Status" FontSize="13" Foreground="#A4B2C5" FontWeight="SemiBold" Grid.Column="3" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Status"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Background="#18212D" BorderBrush="#384454" BorderThickness="0,0,0,1" MinHeight="36" Padding="10,7">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.8*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Cash Acceptor / cash-01" FontSize="13" Foreground="#F1F5F9" Grid.Column="0" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Cash Acceptor / cash-01"/>
+                                            <TextBlock Text="Serial" FontSize="13" Foreground="#F1F5F9" Grid.Column="1" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Serial"/>
+                                            <TextBlock Text="COM10" FontSize="13" Foreground="#F1F5F9" Grid.Column="2" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="COM10"/>
+                                            <TextBlock Text="● Running" FontSize="13" Foreground="#27C752" Grid.Column="3" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="● Running"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Background="#1B2431" BorderBrush="#384454" BorderThickness="0,0,0,1" MinHeight="36" Padding="10,7">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.8*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Payment Terminal / pay-01" FontSize="13" Foreground="#F1F5F9" Grid.Column="0" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Payment Terminal / pay-01"/>
+                                            <TextBlock Text="HTTP" FontSize="13" Foreground="#F1F5F9" Grid.Column="1" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="HTTP"/>
+                                            <TextBlock Text=":8081" FontSize="13" Foreground="#F1F5F9" Grid.Column="2" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip=":8081"/>
+                                            <TextBlock Text="● Running" FontSize="13" Foreground="#27C752" Grid.Column="3" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="● Running"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Background="#18212D" BorderBrush="#384454" BorderThickness="0,0,0,1" MinHeight="36" Padding="10,7">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.8*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Receipt Printer / print-01" FontSize="13" Foreground="#F1F5F9" Grid.Column="0" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Receipt Printer / print-01"/>
+                                            <TextBlock Text="Serial" FontSize="13" Foreground="#F1F5F9" Grid.Column="1" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="Serial"/>
+                                            <TextBlock Text="COM11" FontSize="13" Foreground="#F1F5F9" Grid.Column="2" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="COM11"/>
+                                            <TextBlock Text="○ Stopped" FontSize="13" Foreground="#A4B2C5" Grid.Column="3" TextTrimming="CharacterEllipsis" Margin="0,0,7,0" ToolTip="○ Stopped"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="▶  Start" Background="#2B3544" Margin="0,0,8,0"/>
+                                <Button Content="■  Stop" Background="#2B3544" Margin="0,0,8,0"/>
+                                <Button Content="Reset" Background="#2B3544" Margin="0,0,8,0"/>
+                                <Button Content="Clone" Background="#2B3544" Margin="0,0,8,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Selected device" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Cash Acceptor" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Device name" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="Cash Acceptor"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Device ID" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="cash-01"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Transport" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="transport.serial"/>
+                                            <ComboBoxItem Content="transport.http"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Protocol" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="protocol.binary"/>
+                                            <ComboBoxItem Content="protocol.ascii"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Framing" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="framing.delimiter"/>
+                                            <ComboBoxItem Content="framing.fixedlength"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Behavior" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="behavior.generic"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Save changes" Background="#1478F2" Margin="0,0,8,0"/>
+                                <Button Content="Validate" Background="#2B3544" Margin="0,0,8,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Runtime inspector" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Live snapshot · read-only" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <Border BorderBrush="#27C752" BorderThickness="3,0,0,0" Background="#17212D" Padding="12,9" CornerRadius="3" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="● Running" FontSize="14" Foreground="#27C752" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Session: kiosk-local · Client port COM10" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="State" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="Enabled" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Accepted amount" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="150" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Banknote count" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="3" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Last event" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="InsertBanknote" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Profile location" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Source configuration" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <Border Background="#101720" BorderBrush="#384454" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="PATH" FontSize="11" Foreground="#A4B2C5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <TextBlock Text="profiles/cash-acceptor.json" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Margin="0,6,0,0">
+                                <Border BorderBrush="#384454" BorderThickness="0,0,0,1" Padding="0,9">
+                                    <StackPanel>
+                                        <TextBlock Text="Serial configuration" FontSize="13" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Virtual provider, port and handshake" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border BorderBrush="#384454" BorderThickness="0,0,0,1" Padding="0,9">
+                                    <StackPanel>
+                                        <TextBlock Text="Rules and responses" FontSize="13" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                                        <TextBlock Text="4 rules · 2 events" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border BorderBrush="#384454" BorderThickness="0,0,0,1" Padding="0,9">
+                                    <StackPanel>
+                                        <TextBlock Text="State and event editor" FontSize="13" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                                        <TextBlock Text="5 states · 3 variables" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Open JSON" Background="#2B3544" Margin="0,0,8,0"/>
+                                <Button Content="Live controls" Background="#1478F2" Margin="0,0,8,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

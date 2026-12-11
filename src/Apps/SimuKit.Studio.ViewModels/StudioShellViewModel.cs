@@ -23,8 +23,8 @@ public sealed partial class StudioShellViewModel : ObservableObject
         Scenario = scenario;
         Publisher = publisher;
         foreach (StudioModuleViewModel module in ModulesForP19) Modules.Add(module);
-        foreach (StudioModuleViewModel module in Modules.Where(module => PrimaryModuleIds.Contains(module.Id))) PrimaryModules.Add(module);
-        foreach (StudioModuleViewModel module in Modules.Where(module => !PrimaryModuleIds.Contains(module.Id))) SecondaryModules.Add(module);
+        foreach (StudioModuleViewModel module in OrderedNavigationModules) NavigationModules.Add(module);
+        foreach (StudioModuleViewModel module in Modules.Where(module => !NavigationIds.Contains(module.Id))) SecondaryModules.Add(module);
         SelectedModule = Modules.First(module => module.Id == "dashboard");
     }
 
@@ -40,9 +40,9 @@ public sealed partial class StudioShellViewModel : ObservableObject
     public PublisherViewModel Publisher { get; }
     /// <summary>Workspace navigation modules, including the planned editor and manager screens.</summary>
     public ObservableCollection<StudioModuleViewModel> Modules { get; } = [];
-    /// <summary>Main navigation modules shown in the left sidebar.</summary>
-    public ObservableCollection<StudioModuleViewModel> PrimaryModules { get; } = [];
-    /// <summary>Additional editor and management modules reachable from the Tools menu.</summary>
+    /// <summary>Production screens shown in the left sidebar in their visual design order.</summary>
+    public ObservableCollection<StudioModuleViewModel> NavigationModules { get; } = [];
+    /// <summary>Additional tools reachable from the View menu.</summary>
     public ObservableCollection<StudioModuleViewModel> SecondaryModules { get; } = [];
     /// <summary>Current module rendered in the workspace pane.</summary>
     [ObservableProperty]
@@ -58,10 +58,15 @@ public sealed partial class StudioShellViewModel : ObservableObject
         if (module.Id == "workspace") Workspace.Status = "Edit the workspace JSON to add or remove device profile references, then save and validate.";
     }
 
-    private static readonly HashSet<string> PrimaryModuleIds = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, int> NavigationOrder = new(StringComparer.Ordinal)
     {
-        "dashboard", "device-editor", "workspace", "plugins", "scenarios", "reports", "traffic", "ports"
+        ["dashboard"] = 0, ["device-editor"] = 1, ["serial"] = 2, ["http"] = 3,
+        ["workspace"] = 4, ["protocol"] = 5, ["rules"] = 6, ["states"] = 7,
+        ["events"] = 8, ["faults"] = 9, ["scenarios"] = 10, ["plugins"] = 11,
+        ["ports"] = 12, ["reports"] = 13, ["traffic"] = 14, ["settings"] = 15
     };
+
+    private static readonly HashSet<string> NavigationIds = new(NavigationOrder.Keys, StringComparer.Ordinal);
 
     /// <summary>All P19.01–P19.18 navigation surfaces.</summary>
     public static IReadOnlyList<StudioModuleViewModel> ModulesForP19 { get; } =
@@ -74,15 +79,21 @@ public sealed partial class StudioShellViewModel : ObservableObject
         new("reports", "Test Sessions", "Review sanitized runtime outcomes and validation diagnostics.", "\uE9D9"),
         new("traffic", "Logs & Traces", "Review bounded, payload-free device and transport traces.", "\uE9D9"),
         new("ports", "Virtual Ports", "Inspect virtual-port provider availability and endpoint ownership.", "\uE756"),
+        new("settings", "Settings", "View the Studio settings surface and current settings availability.", "\uE713"),
         new("json", "JSON and validation", "Edit canonical JSON and review file and JSON pointer diagnostics.", "2"),
-        new("serial", "Serial and providers", "Configure physical or virtual serial settings and inspect providers.", "3"),
-        new("http", "HTTP routes", "Edit HTTP transport routes, matchers and responses.", "4"),
-        new("protocol", "Protocol designer", "Inspect protocol and framing selections and ordered packet fields.", "5"),
-        new("rules", "Rules", "Review rule priorities, matchers, actions and response declarations.", "6"),
-        new("states", "States and variables", "Inspect live state and edit declared typed variables.", "7"),
-        new("events", "Events", "Trigger declared device events with JSON parameters.", "8"),
-        new("faults", "Faults", "Enable and disable profile-declared runtime faults.", "!"),
+        new("serial", "Serial Device Editor", "Configure physical or virtual serial settings and inspect providers.", "\uE7F4"),
+        new("http", "HTTP Device Editor", "Edit HTTP transport routes, matchers and responses.", "\uE774"),
+        new("protocol", "Protocol Designer", "Inspect protocol and framing selections and ordered packet fields.", "\uE8A5"),
+        new("rules", "Rules & Responses", "Review rule priorities, matchers, actions and response declarations.", "\uE713"),
+        new("states", "State Machines & Events", "Inspect live state and edit declared typed variables.", "\uE9D9"),
+        new("events", "Live Device Controls", "Trigger declared device events with JSON parameters.", "\uE814"),
+        new("faults", "Fault Injection", "Enable and disable profile-declared runtime faults.", "\uE7BA"),
         new("export", "Workspace export", "Copy workspace and referenced profiles to a portable folder.", "E"),
         new("install", "Install and publish", "Prepare a portable Studio publish folder without installing drivers.", "\uE8B7")
     ];
+
+    /// <summary>Returns sidebar modules in their approved design order.</summary>
+    public static IReadOnlyList<StudioModuleViewModel> OrderedNavigationModules { get; } =
+        ModulesForP19.Where(module => NavigationOrder.ContainsKey(module.Id))
+            .OrderBy(module => NavigationOrder[module.Id]).ToArray();
 }

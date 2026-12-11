@@ -1,5 +1,7 @@
 # SimuKit repository instructions
 
+SimuKit Studio has one canonical production WPF application. The design directory contains immutable visual reference assets and prototype XAML only. All production UI changes must be implemented in the existing production Studio project. When an approved reference XAML design is supplied, use its visual tree as the implementation baseline, preserving production functionality through existing bindings, ViewModels, commands, and services. Never create a parallel production application under the design directory. Validate changes by building and launching the canonical production application.
+
 Implement only the requested phase; read codex/README.md and relevant docs first. Maintain the architecture, do not invent requirements silently. If a contract must change, document the reason and update affected schemas, examples and tests together. Prefer small vertical slices and straightforward code over speculative abstractions.
 
 ## Mandatory rules
@@ -16,3 +18,27 @@ Implement only the requested phase; read codex/README.md and relevant docs first
 
 ## Standard validation
 Run `dotnet restore`, `dotnet build -c Release --no-restore`, `dotnet test -c Release --no-build` for applicable projects/solution filters. On non-Windows, use cross-platform solution filter and report WPF not executed. Validate schema fixtures and enforce architecture dependency tests. Phase-specific checks are in codex/PHASES.md.
+
+
+## UI Definition of Done
+
+A SimuKit Studio screen is not complete merely because it exists, compiles, or can be opened through navigation.
+
+A completed screen must satisfy all of the following:
+
+1. Its rendered production appearance matches the approved visual reference.
+2. Its required graphical functionality has been implemented.
+3. Its controls are connected to real application commands.
+4. Its data originates from production services.
+5. Applicable automated tests have been executed.
+6. Runtime verification has been performed where supported.
+7. Visual verification uses screenshots from the latest production build.
+8. Remaining differences and limitations are explicitly documented.
+
+Raw JSON editing is an advanced configuration option and must not replace required graphical editors.
+
+Missing mandatory framework capabilities must be implemented in the appropriate architectural layer rather than silently omitted from the UI.
+
+Disabled or omitted mandatory features are unfinished requirements, not completed functionality.
+
+Visual acceptance, functional completion, automated testing, runtime verification, and user approval must be tracked separately.

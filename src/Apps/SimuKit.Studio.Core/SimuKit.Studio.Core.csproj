@@ -4,6 +4,7 @@
     <RootNamespace>SimuKit.Studio.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.IO.Ports" />
     <ProjectReference Include="../../Core/SimuKit.Configuration/SimuKit.Configuration.csproj" />
     <ProjectReference Include="../../SDK/SimuKit.Testing/SimuKit.Testing.csproj" />
     <ProjectReference Include="../../Features/SimuKit.Scenarios/SimuKit.Scenarios.csproj" />

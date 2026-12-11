@@ -12,5 +12,6 @@
     </PackageReference>
     <ProjectReference Include="../../../src/Apps/SimuKit.Studio.Core/SimuKit.Studio.Core.csproj" />
     <ProjectReference Include="../../../src/Apps/SimuKit.Studio.ViewModels/SimuKit.Studio.ViewModels.csproj" />
+    <ProjectReference Include="../../../src/Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
   </ItemGroup>
 </Project>

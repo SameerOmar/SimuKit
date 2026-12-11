@@ -321,6 +321,62 @@ public interface IVirtualSerialPortLease : IAsyncDisposable
     }
 }
 
+/// <summary>Describes administrative virtual-pair operations that a provider can perform safely.</summary>
+public sealed record VirtualPortManagementCapabilities(
+    bool CanEnumerateProviderPairs,
+    bool CanCreatePairs,
+    bool CanReserveExistingPairs,
+    bool CanDeleteOwnedPairs,
+    bool CanDetectOrphans);
+
+/// <summary>A pair a provider can identify without inferring ownership from endpoint names.</summary>
+public sealed record ManagedVirtualSerialPair(
+    string ProviderId,
+    string ClientPort,
+    string SimulatorPort,
+    bool IsOwned,
+    bool IsReserved,
+    string? LeaseId = null);
+
+/// <summary>Optional provider capability for safe administrative inspection of virtual serial pairs.</summary>
+/// <remarks>Providers that do not implement this interface remain valid for simulation leases.</remarks>
+public interface IVirtualSerialPortManagementCapability
+{
+    /// <summary>Administrative capabilities supported by this provider.</summary>
+    VirtualPortManagementCapabilities ManagementCapabilities { get; }
+
+    /// <summary>Lists only pairs whose relationship and ownership the provider can establish.</summary>
+    ValueTask<IReadOnlyList<ManagedVirtualSerialPair>> ListManagedPairsAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Immutable context for evaluating one configured fault against a matched response.</summary>
+public sealed record FaultContext(
+    string DeviceId,
+    string FaultId,
+    string RuleId,
+    long RuleOccurrence,
+    string? CorrelationId,
+    ImmutableArray<TransportEnvelope> Outgoing);
+
+/// <summary>Result requested by a fault strategy; the engine applies bounds and transport capabilities.</summary>
+public sealed record FaultDecision(
+    ImmutableArray<TransportEnvelope> Outgoing,
+    int DelayMilliseconds = 0,
+    bool RequestDisconnect = false,
+    string OutcomeCode = "FaultApplied");
+
+/// <summary>Extensible strategy for changing a bounded set of outgoing transport envelopes.</summary>
+/// <remarks>
+/// Evaluate synchronously without external I/O. Instances are scoped to one fault in one device
+/// runtime. The engine serializes calls for that device, bounds returned envelopes, and checks
+/// requested disconnect support before applying the result.
+/// </remarks>
+public interface IFaultInjectionStrategy : IAsyncDisposable
+{
+    /// <summary>Evaluates one matching fault occurrence using the settings validated at startup.</summary>
+    FaultDecision Evaluate(FaultContext context, JsonElement settings);
+}
+
 /// <summary>Creates virtual serial providers.</summary>
 public interface IVirtualSerialPortProviderFactory : IExtensionFactory<IVirtualSerialPortProvider>
 {

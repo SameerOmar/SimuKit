@@ -56,7 +56,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         SimulationEngineOptions options,
         EngineTraceBuffer trace,
         CancellationToken startupToken,
-        JsonElement profileDocument)
+        JsonElement profileDocument,
+        FaultPipeline faults)
     {
         _sessionId = sessionId;
         _definition = definition;
@@ -76,7 +77,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         });
         _behaviorSettings = definition.Behavior.Settings.Clone();
         _profileDocument = profileDocument.ValueKind == JsonValueKind.Object ? profileDocument.Clone() : default;
-        _faults = new FaultPipeline(_profileDocument, definition.Id);
+        _faults = faults;
         (_initialState, _initialVariables) = ReadInitialState(profileDocument);
         _snapshot = new DeviceSnapshot(definition.Id, _initialState, _initialVariables);
         _protocolContext = new ProtocolContext(definition.Id, definition.Protocol.Settings.Clone());
@@ -131,8 +132,10 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         IProtocolAdapter? protocol = null;
         IDeviceBehaviorAdapter? behavior = null;
         ExtensionContext extensionContext = new ExtensionContext(resolver, options.TimeProvider, diagnostic => trace.Record("PluginDiagnostic", definition.Id, diagnostic: diagnostic with { SessionId = sessionId, DeviceId = definition.Id }));
+        FaultPipeline? faults = null;
         try
         {
+            faults = await FaultPipeline.CreateAsync(profileDocument, definition.Id, resolver, extensionContext, startupToken).ConfigureAwait(false);
             transport = resolver.Create<ITransportAdapter>(definition.Transport.PluginId, definition.Transport.Settings, extensionContext);
             if (definition.Framing is { } framingSelection)
             {
@@ -141,10 +144,11 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
             protocol = resolver.Create<IProtocolAdapter>(definition.Protocol.PluginId, definition.Protocol.Settings, extensionContext);
             behavior = resolver.Create<IDeviceBehaviorAdapter>(definition.Behavior.PluginId, definition.Behavior.Settings, extensionContext);
-            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, startupToken, profileDocument);
+            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, startupToken, profileDocument, faults);
         }
         catch
         {
+            if (faults is not null) await faults.DisposeAsync().ConfigureAwait(false);
             await DisposeCreatedAsync(behavior, transport, trace, definition.Id).ConfigureAwait(false);
             throw;
         }
@@ -255,6 +259,12 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             await _outbox.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception exception) { cleanupFailure = exception; _trace.Record("OutboxDisposeFailed", DeviceId); }
+
+        try
+        {
+            await _faults.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("FaultStrategiesDisposeFailed", DeviceId); }
 
         try
         {
@@ -698,7 +708,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
         if (!plan.Outgoing.IsDefault)
         {
-            IReadOnlyList<TransportEnvelope> effectiveOutgoing = _faults.Apply(matchedRuleId, plan.Outgoing,
+            IReadOnlyList<TransportEnvelope> effectiveOutgoing = _faults.Apply(DeviceId, matchedRuleId, plan.Outgoing,
                 (capability, correlation, length) =>
                 {
                     if (_transport.Capabilities.Supports(capability))

@@ -6,8 +6,10 @@
 // -----------------------------------------------------------------------
 
 using SimuKit.Studio.ViewModels;
-using System.Windows.Controls;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Data;
 
 namespace SimuKit.Studio;
 
@@ -21,6 +23,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         ViewModel = viewModel;
         DataContext = viewModel;
+        ICollectionView navigationView = CollectionViewSource.GetDefaultView(ViewModel.NavigationModules);
+        navigationView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(StudioModuleViewModel.NavigationGroup)));
+        NavigationList.ItemsSource = navigationView;
     }
 
     /// <summary>Current application shell state.</summary>
@@ -28,15 +33,23 @@ public partial class MainWindow : Window
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void SettingsPasswordLoaded(object sender, RoutedEventArgs e)
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is PasswordBox { DataContext: SettingsFieldViewModel field } passwordBox && passwordBox.Password != field.Value)
-            passwordBox.Password = field.Value;
+        if (e.ClickCount == 2)
+        {
+            ToggleWindowState();
+            return;
+        }
+
+        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
     }
 
-    private void SettingsPasswordChanged(object sender, RoutedEventArgs e)
-    {
-        if (sender is PasswordBox { DataContext: SettingsFieldViewModel field } passwordBox && passwordBox.Password != field.Value)
-            field.Value = passwordBox.Password;
-    }
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Maximize_Click(object sender, RoutedEventArgs e) => ToggleWindowState();
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void ToggleWindowState() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
 }

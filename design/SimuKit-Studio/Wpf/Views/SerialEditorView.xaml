@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SimuKit.Studio.Mockup.Views.SerialEditorView" FontFamily="Segoe UI" FontSize="14" Foreground="#F1F5F9">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,22,24,18">
+            <DockPanel Margin="0,0,0,22">
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top">
+                    <Button Content="Test connection" Background="#2B3544" Margin="0,0,8,0"/>
+                    <Button Content="Save profile" Background="#1478F2" Margin="0,0,8,0"/>
+                </WrapPanel>
+                <StackPanel>
+                    <TextBlock Text="Serial Device Editor" FontSize="28" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                    <TextBlock Text="Configure physical and virtual serial endpoints using provider plugins." FontSize="14" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,5,14,0"/>
+                </StackPanel>
+            </DockPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.55*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Transport settings" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="transport.serial · cash-acceptor" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Port mode" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="Virtual"/>
+                                            <ComboBoxItem Content="Physical"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Provider" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="virtualport.serialloom"/>
+                                            <ComboBoxItem Content="virtualport.com0com"/>
+                                            <ComboBoxItem Content="virtualport.existing"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Client port" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="Auto"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Simulator port" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="Auto"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Baud rate" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="9600"/>
+                                            <ComboBoxItem Content="19200"/>
+                                            <ComboBoxItem Content="38400"/>
+                                            <ComboBoxItem Content="115200"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Data bits" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="8"/>
+                                            <ComboBoxItem Content="7"/>
+                                            <ComboBoxItem Content="6"/>
+                                            <ComboBoxItem Content="5"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Parity" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="None"/>
+                                            <ComboBoxItem Content="Even"/>
+                                            <ComboBoxItem Content="Odd"/>
+                                            <ComboBoxItem Content="Mark"/>
+                                            <ComboBoxItem Content="Space"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Stop bits" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="One"/>
+                                            <ComboBoxItem Content="Two"/>
+                                            <ComboBoxItem Content="OnePointFive"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Handshake" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <ComboBox SelectedIndex="0">
+                                            <ComboBoxItem Content="None"/>
+                                            <ComboBoxItem Content="XOnXOff"/>
+                                            <ComboBoxItem Content="RequestToSend"/>
+                                        </ComboBox>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Read timeout (ms)" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="1000"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Write timeout (ms)" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="1000"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Delete on dispose" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <CheckBox IsChecked="true" Content="Enabled"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Validate settings" Background="#2B3544" Margin="0,0,8,0"/>
+                                <Button Content="Save" Background="#1478F2" Margin="0,0,8,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Virtual endpoint preview" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Provider discovery and lease information" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <Border BorderBrush="#27C752" BorderThickness="3,0,0,0" Background="#17212D" Padding="12,9" CornerRadius="3" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="● Provider available" FontSize="14" Foreground="#27C752" FontWeight="SemiBold"/>
+                                    <TextBlock Text="SerialLoom · win-x64 · dependency detected" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Client endpoint" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="COM10" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Simulator endpoint" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="COM12" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.9*"/>
+                                        <ColumnDefinition Width="1.7*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Ownership" FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <ContentControl Grid.Column="1" HorizontalContentAlignment="Stretch" ContentTemplate="{x:Null}">
+                                        <TextBox Text="Owned lease · automatic cleanup" IsReadOnly="True"/>
+                                    </ContentControl>
+                                </Grid>
+                            </StackPanel>
+                            <Border BorderBrush="#F2B65D" BorderThickness="3,0,0,0" Background="#17212D" Padding="12,9" CornerRadius="3" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Capability note" FontSize="14" Foreground="#F2B65D" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Modem control and baud emulation depend on the selected provider." FontSize="13" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Configuration preview" FontSize="18" Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Generated JSON settings" FontSize="12" Foreground="#A4B2C5" TextWrapping="Wrap" Margin="0,4,0,5"/>
+                            <Border Background="#101720" BorderBrush="#384454" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="JSON" FontSize="11" Foreground="#A4B2C5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <TextBlock Text="&quot;transport&quot;: {" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="  &quot;plugin&quot;: &quot;transport.serial&quot;," FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="  &quot;settings&quot;: {" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="    &quot;portMode&quot;: &quot;virtual&quot;," FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="    &quot;baudRate&quot;: 9600," FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="    &quot;dataBits&quot;: 8," FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="    &quot;parity&quot;: &quot;None&quot;" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="  }," FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="  &quot;virtualPort&quot;: {" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="    &quot;plugin&quot;: &quot;virtualport.serialloom&quot;" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="  }" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                    <TextBlock Text="}" FontSize="13" Foreground="#C7DAF7" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Copy JSON" Background="#2B3544" Margin="0,0,8,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

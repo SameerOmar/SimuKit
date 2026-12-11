@@ -11,7 +11,7 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.VirtualPort.Providers;
 
-internal sealed class ExistingVirtualSerialPortProvider : IVirtualSerialPortProvider
+internal sealed class ExistingVirtualSerialPortProvider : IVirtualSerialPortProvider, IVirtualSerialPortManagementCapability
 {
     private static readonly object ReservationGate = new();
     private static readonly HashSet<string> Reservations = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -26,6 +26,13 @@ internal sealed class ExistingVirtualSerialPortProvider : IVirtualSerialPortProv
 
     public string Id => "virtualport.existing";
     public VirtualPortCapabilities Capabilities { get; } = new(ImmutableHashSet.Create(StringComparer.Ordinal, "existingEndpoints", "preservation"));
+    public VirtualPortManagementCapabilities ManagementCapabilities { get; } = new(false, false, true, false, false);
+
+    public ValueTask<IReadOnlyList<ManagedVirtualSerialPair>> ListManagedPairsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<IReadOnlyList<ManagedVirtualSerialPair>>([]);
+    }
 
     public ValueTask<ProviderAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken)
     {

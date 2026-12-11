@@ -134,6 +134,27 @@ public sealed class SimulationSessionTests
         Assert.True(session.Trace.Zip(session.Trace.Skip(1), (previous, next) => previous.Sequence < next.Sequence).All(isOrdered => isOrdered));
     }
 
+    /// <summary>Clears retained trace history while keeping sequence numbers monotonic for future records.</summary>
+    [Fact]
+    public async Task ClearTraceHistoryRetainsMonotonicSequence()
+    {
+        TestState state = new TestState();
+        await using SimulationSession session = await CreateBuilder(state, "alpha").StartAsync().ConfigureAwait(true);
+        await session.GetDevice("alpha").TriggerEventAsync(new DeviceEvent("send")).ConfigureAwait(true);
+        long lastSequence = session.GetTraceSnapshot().LatestSequence;
+
+        session.ClearTraceHistory();
+
+        EngineTraceSnapshot cleared = session.GetTraceSnapshot();
+        Assert.Empty(cleared.Records);
+        Assert.Equal(0, cleared.DroppedRecordCount);
+        Assert.Equal(lastSequence, cleared.LatestSequence);
+        Assert.Equal(lastSequence + 1, cleared.FirstAvailableSequence);
+
+        await session.GetDevice("alpha").TriggerEventAsync(new DeviceEvent("send")).ConfigureAwait(true);
+        Assert.All(session.Trace, record => Assert.True(record.Sequence > lastSequence));
+    }
+
     /// <summary>Commits a behavior snapshot before the outbound transport send completes.</summary>
     [Fact]
     public async Task SnapshotCommitPrecedesOutboundDelivery()

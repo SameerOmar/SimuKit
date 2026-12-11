@@ -40,6 +40,12 @@ public partial class App : System.Windows.Application
             services.AddSingleton<SimulationConfigurationLoader>();
             services.AddSingleton<WorkspaceValidator>();
             services.AddSingleton<IStudioSimulationController, StudioSimulationController>();
+            services.AddSingleton<StudioProtocolPreviewService>();
+            services.AddSingleton<IStudioSerialDiagnosticsService, StudioSerialDiagnosticsService>();
+            services.AddSingleton<StudioVirtualPortManagerService>();
+            services.AddSingleton<StudioHttpRequestService>();
+            services.AddSingleton<StudioReportService>();
+            services.AddSingleton<StudioTraceExportService>();
             services.AddSingleton<WorkspaceViewModel>();
             services.AddSingleton<PluginManagerViewModel>();
             services.AddSingleton<ProviderManagerViewModel>();

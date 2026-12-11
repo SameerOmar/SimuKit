@@ -44,6 +44,21 @@ public sealed class ProviderTests
             new VirtualSerialPortOptions("LEFT", "RIGHT", true), CancellationToken.None).ConfigureAwait(true));
     }
 
+    /// <summary>Existing provider exposes only reservation and release management capabilities.</summary>
+    [Fact]
+    public async Task ExistingProviderReportsSupportedManagementOperations()
+    {
+        ExistingVirtualSerialPortProvider provider = new(_ => { }, () => ["LEFT", "RIGHT"]);
+        IVirtualSerialPortManagementCapability management = provider;
+
+        Assert.False(management.ManagementCapabilities.CanEnumerateProviderPairs);
+        Assert.False(management.ManagementCapabilities.CanCreatePairs);
+        Assert.True(management.ManagementCapabilities.CanReserveExistingPairs);
+        Assert.False(management.ManagementCapabilities.CanDeleteOwnedPairs);
+        Assert.False(management.ManagementCapabilities.CanDetectOrphans);
+        Assert.Empty(await management.ListManagedPairsAsync(CancellationToken.None));
+    }
+
     /// <summary>Registers all provider IDs with local schema URIs and restrictive platform metadata.</summary>
     [Fact]
     public void PluginRegistersExistingWindowsAndUnixProvidersByContract()

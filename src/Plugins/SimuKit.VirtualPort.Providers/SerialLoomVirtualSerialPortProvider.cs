@@ -13,7 +13,7 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.VirtualPort.Providers;
 
-internal sealed class SerialLoomVirtualSerialPortProvider : IVirtualSerialPortProvider
+internal sealed class SerialLoomVirtualSerialPortProvider : IVirtualSerialPortProvider, IVirtualSerialPortManagementCapability
 {
     private static readonly Regex PortToken = new(@"\bCOM[0-9]+\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private readonly ProviderProcessSettings _settings;
@@ -31,6 +31,13 @@ internal sealed class SerialLoomVirtualSerialPortProvider : IVirtualSerialPortPr
 
     public string Id => "virtualport.serialloom";
     public VirtualPortCapabilities Capabilities { get; } = new(ImmutableHashSet.Create(StringComparer.Ordinal, "dynamicAllocation", "osVisible", "binaryStream", "parallelSessions"));
+    public VirtualPortManagementCapabilities ManagementCapabilities { get; } = new(false, true, false, true, false);
+
+    public ValueTask<IReadOnlyList<ManagedVirtualSerialPair>> ListManagedPairsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<IReadOnlyList<ManagedVirtualSerialPair>>([]);
+    }
 
     public ValueTask<ProviderAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken)
     {

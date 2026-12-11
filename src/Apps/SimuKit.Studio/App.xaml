@@ -3,26 +3,22 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnMainWindowClose">
   <Application.Resources>
-    <SolidColorBrush x:Key="StudioBackground" Color="#FFF5F7FA" />
-    <SolidColorBrush x:Key="StudioSurface" Color="#FFFFFFFF" />
-    <SolidColorBrush x:Key="StudioAccent" Color="#FF2458A6" />
-    <SolidColorBrush x:Key="StudioText" Color="#FF17212F" />
-    <Style TargetType="Button">
-      <Setter Property="Margin" Value="3" />
-      <Setter Property="Padding" Value="10,6" />
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="AutomationProperties.IsOffscreenBehavior" Value="Default" />
-    </Style>
-    <Style TargetType="TextBox">
-      <Setter Property="Margin" Value="3" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="MinHeight" Value="28" />
-      <Setter Property="AutomationProperties.IsRequiredForForm" Value="False" />
-    </Style>
-    <Style TargetType="ComboBox">
-      <Setter Property="Margin" Value="3" />
-      <Setter Property="Padding" Value="4" />
-      <Setter Property="MinHeight" Value="30" />
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Resources/StudioTheme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <SolidColorBrush x:Key="StudioBackground" Color="#FF111923" />
+      <SolidColorBrush x:Key="StudioSurface" Color="#FF1B2431" />
+      <SolidColorBrush x:Key="StudioAccent" Color="#FF1478F2" />
+      <SolidColorBrush x:Key="StudioText" Color="#FFF1F5F9" />
+      <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="#1478F2" />
+        <Setter Property="BorderBrush" Value="#238BFF" />
+      </Style>
+      <Style x:Key="StartButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="#168E31" />
+        <Setter Property="BorderBrush" Value="#27C752" />
+      </Style>
+    </ResourceDictionary>
   </Application.Resources>
 </Application>
