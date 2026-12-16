@@ -19,7 +19,9 @@ public sealed class SimulationEngineOptions
         TimeProvider? timeProvider = null,
         int maximumDevices = 256,
         int maximumStreamConnections = 256,
-        int maximumBufferedBytes = 16 * 1024 * 1024)
+        int maximumBufferedBytes = 16 * 1024 * 1024,
+        int scheduledEventCapacity = 128,
+        int maximumScheduledEventDepth = 16)
     {
         if (mailboxCapacity is < 1 or > 65536)
         {
@@ -56,6 +58,9 @@ public sealed class SimulationEngineOptions
             throw new ArgumentOutOfRangeException(nameof(maximumBufferedBytes), "Aggregate stream buffer must hold at least one maximum-sized frame and be no larger than 1 GiB.");
         }
 
+        if (scheduledEventCapacity is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(scheduledEventCapacity));
+        if (maximumScheduledEventDepth is < 1 or > 1024) throw new ArgumentOutOfRangeException(nameof(maximumScheduledEventDepth));
+
         MailboxCapacity = mailboxCapacity;
         OutboxCapacity = outboxCapacity;
         MaximumFrameBytes = maximumFrameBytes;
@@ -64,6 +69,8 @@ public sealed class SimulationEngineOptions
         MaximumDevices = maximumDevices;
         MaximumStreamConnections = maximumStreamConnections;
         MaximumBufferedBytes = maximumBufferedBytes;
+        ScheduledEventCapacity = scheduledEventCapacity;
+        MaximumScheduledEventDepth = maximumScheduledEventDepth;
     }
 
     /// <summary>Maximum queued commands per device.</summary>
@@ -113,4 +120,10 @@ public sealed class SimulationEngineOptions
     {
         get;
     }
+
+    /// <summary>Maximum delayed behavior events retained per device.</summary>
+    public int ScheduledEventCapacity { get; }
+
+    /// <summary>Maximum consecutive scheduled event re-dispatch depth.</summary>
+    public int MaximumScheduledEventDepth { get; }
 }

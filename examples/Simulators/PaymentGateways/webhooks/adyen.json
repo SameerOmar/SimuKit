@@ -1,0 +1,47 @@
+{
+  "gateway": "adyen",
+  "publicBaseUrl": "http://127.0.0.1:18103",
+  "upstreamBaseUrl": "http://127.0.0.1:19103",
+  "referenceBaseUrl": "https://checkout-test.adyen.com",
+  "examplePath": "/v72/payments",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/adyen",
+  "signingScheme": "adyen-standard-hmac",
+  "secret": "abababababababababababababababababababababababababababababababab",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "payment-approve": {
+      "event": "AUTHORISATION",
+      "state": "authorized"
+    },
+    "payment-decline": {
+      "event": "AUTHORISATION",
+      "state": "failed"
+    },
+    "captures-authorized": {
+      "event": "CAPTURE",
+      "state": "captured"
+    },
+    "refunds-captured": {
+      "event": "REFUND",
+      "state": "refunded"
+    },
+    "cancels-authorized": {
+      "event": "CANCELLATION",
+      "state": "canceled"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": 1000,
+    "currency": "EUR"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

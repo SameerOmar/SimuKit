@@ -96,7 +96,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         Rule? rule = null;
         foreach (Rule candidate in profile.Rules)
         {
-            if (!candidate.TryMatch(message, out ProtocolMessage? enriched) || !candidate.Conditions.All(condition => condition.Matches(snapshot)))
+            if (!candidate.Enabled || !candidate.TryMatch(message, out ProtocolMessage? enriched) || !candidate.Conditions.All(condition => condition.Matches(snapshot)))
             {
                 continue;
             }
@@ -166,6 +166,8 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         ulong random = _random;
         long sequence = _sequence;
         ImmutableArray<TransportEnvelope>.Builder outgoing = ImmutableArray.CreateBuilder<TransportEnvelope>();
+        ImmutableArray<PluginActionRequest>.Builder postCommitActions = ImmutableArray.CreateBuilder<PluginActionRequest>();
+        ImmutableArray<ScheduledDeviceEvent>.Builder scheduledEvents = ImmutableArray.CreateBuilder<ScheduledDeviceEvent>();
         foreach (JsonObject action in actions)
         {
             string kind = RequiredString(action, "type");
@@ -218,6 +220,28 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                         outgoing.Add(new TransportEnvelope("simukit.callback", JsonSerializer.SerializeToUtf8Bytes(payload), correlationId: message?.CorrelationId, metadata: callbackMetadata));
                         break;
                     }
+                case "scheduleEvent":
+                    {
+                        string eventName = RequiredString(action, "event");
+                        JsonNode? renderedParameters = RenderNode(action["parameters"] ?? new JsonObject(), snapshot, variables, message, parameters, ref random, ref sequence);
+                        if (renderedParameters is not JsonObject parameterObject) throw new InvalidOperationException("Scheduled event parameters must render to an object.");
+                        ImmutableDictionary<string, JsonElement> eventParameters = parameterObject.ToImmutableDictionary(
+                            pair => pair.Key,
+                            pair => JsonSerializer.SerializeToElement(pair.Value),
+                            StringComparer.Ordinal);
+                        int delayMs = action["delayMs"]?.GetValue<int>() ?? throw new InvalidOperationException("Scheduled event requires delayMs.");
+                        scheduledEvents.Add(new ScheduledDeviceEvent(new DeviceEvent(eventName, eventParameters, source: "behavior"), TimeSpan.FromMilliseconds(delayMs)));
+                        break;
+                    }
+                case "plugin":
+                    {
+                        string pluginId = RequiredString(action, "plugin");
+                        JsonElement settings = action["settings"] is JsonNode settingsNode
+                            ? JsonSerializer.SerializeToElement(settingsNode)
+                            : JsonSerializer.SerializeToElement(new Dictionary<string, object?>());
+                        postCommitActions.Add(new PluginActionRequest(pluginId, settings));
+                        break;
+                    }
                 case "script":
                     {
                         Profile profile = RequireProfile();
@@ -251,7 +275,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         ImmutableDictionary<string, JsonElement> updated = variables.ToImmutableDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value), StringComparer.Ordinal);
         _random = random;
         _sequence = sequence;
-        return new DeviceActionPlan(nextState, updated, outgoing.ToImmutable());
+        return new DeviceActionPlan(nextState, updated, outgoing.ToImmutable(), PostCommitActions: postCommitActions.ToImmutable(), ScheduledEvents: scheduledEvents.ToImmutable());
     }
 
     private DeviceActionPlan ResponsePlan(JsonObject response, DeviceSnapshot snapshot, ProtocolMessage message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
@@ -647,7 +671,9 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                     diagnostics.Add(Error("BEHAVIOR_TRANSITION_INVALID", $"Undeclared transition state '{transition}'.", $"/rules/{index}/transitionTo"));
                 }
 
-                rules.Add(new Rule(rule["id"]?.GetValue<string>() ?? $"rule-{index}", rule["priority"]?.GetValue<int>() ?? 0, index++, match, conditions, actions, rule["response"]?.AsObject()?.DeepClone().AsObject(), transition));
+                rules.Add(new Rule(rule["id"]?.GetValue<string>() ?? $"rule-{index}", rule["priority"]?.GetValue<int>() ?? 0,
+                    !rule.TryGetPropertyValue("enabled", out JsonNode? enabled) || enabled?.GetValue<bool>() != false,
+                    index++, match, conditions, actions, rule["response"]?.AsObject()?.DeepClone().AsObject(), transition));
             }
 
             List<EventDefinition> events = new List<EventDefinition>();
@@ -666,6 +692,21 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                 if (ev.RequiredState is not null && !states.Contains(ev.RequiredState))
                 {
                     diagnostics.Add(Error("BEHAVIOR_EVENT_STATE_INVALID", $"Event '{ev.Id}' requires undeclared state '{ev.RequiredState}'.", "/events"));
+                }
+            }
+
+            HashSet<string> eventIds = events.Select(ev => ev.Id).ToHashSet(StringComparer.Ordinal);
+            IEnumerable<(List<JsonObject> Actions, string Pointer)> allActions = rules.SelectMany(rule => new[] { (rule.Actions, $"/rules/{rule.Index}/actions") })
+                .Concat(events.Select((ev, eventIndex) => (ev.Actions, $"/events/{eventIndex}/actions")));
+            foreach ((List<JsonObject> actions, string pointer) in allActions)
+            {
+                for (int actionIndex = 0; actionIndex < actions.Count; actionIndex++)
+                {
+                    JsonObject action = actions[actionIndex];
+                    if (action["type"]?.GetValue<string>() == "scheduleEvent" && action["event"] is JsonValue eventValue && eventValue.TryGetValue<string>(out string? scheduledId) && !eventIds.Contains(scheduledId))
+                    {
+                        diagnostics.Add(Error("BEHAVIOR_EVENT_UNKNOWN", $"Scheduled action references undeclared event '{scheduledId}'.", $"{pointer}/{actionIndex}/event"));
+                    }
                 }
             }
 
@@ -688,7 +729,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             {
                 JsonObject action = actions[index];
                 string? type = action["type"]?.GetValue<string>();
-                if (type is not ("setVariable" or "increment" or "setState" or "send" or "callback" or "script"))
+                if (type is not ("setVariable" or "increment" or "setState" or "send" or "callback" or "script" or "plugin" or "scheduleEvent"))
                 {
                     diagnostics.Add(Error("BEHAVIOR_ACTION_UNSUPPORTED", $"Unsupported or missing action type '{type}'.", $"{pointer}/{index}/type"));
                 }
@@ -716,6 +757,21 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                     diagnostics.Add(Error("BEHAVIOR_CALLBACK_INVALID", "Callback action requires a target ID and body; the transport must separately allowlist the target.", $"{pointer}/{index}"));
                 }
 
+                if (type == "plugin" &&
+                    (action["plugin"] is not JsonValue plugin || !plugin.TryGetValue<string>(out string? pluginId) || string.IsNullOrWhiteSpace(pluginId) ||
+                     action["settings"] is not JsonObject))
+                {
+                    diagnostics.Add(Error("BEHAVIOR_PLUGIN_ACTION_INVALID", "Plugin action requires a registered plugin ID and an object-valued settings property.", $"{pointer}/{index}"));
+                }
+
+                if (type == "scheduleEvent" &&
+                    (action["event"] is not JsonValue eventNameValue || !eventNameValue.TryGetValue<string>(out string? eventName) || string.IsNullOrWhiteSpace(eventName) ||
+                     action["delayMs"] is not JsonValue delayValue || !delayValue.TryGetValue<int>(out int delayMs) || delayMs < 0 || delayMs > (int)ScheduledDeviceEvent.MaximumDelay.TotalMilliseconds ||
+                     action["parameters"] is not JsonObject))
+                {
+                    diagnostics.Add(Error("BEHAVIOR_SCHEDULED_EVENT_INVALID", "Scheduled event action requires an event ID, an object-valued parameters property, and delayMs between 0 and 86400000.", $"{pointer}/{index}"));
+                }
+
                 if (type == "setState" && action["value"] is JsonValue stateValue && stateValue.TryGetValue<string>(out string? state) && !state.Contains("$" + "{", StringComparison.Ordinal) && !states.Contains(state))
                 {
                     diagnostics.Add(Error("BEHAVIOR_STATE_INVALID", $"Undeclared state '{state}'.", $"{pointer}/{index}/value"));
@@ -728,7 +784,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         }
     }
 
-    private sealed record Rule(string Id, int Priority, int Index, JsonObject Match, List<Condition> Conditions, List<JsonObject> Actions, JsonObject? Response, string? Transition)
+    private sealed record Rule(string Id, int Priority, bool Enabled, int Index, JsonObject Match, List<Condition> Conditions, List<JsonObject> Actions, JsonObject? Response, string? Transition)
     {
         public bool TryMatch(ProtocolMessage message, out ProtocolMessage matched)
         {

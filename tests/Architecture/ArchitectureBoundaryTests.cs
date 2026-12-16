@@ -312,16 +312,16 @@ public sealed class ArchitectureBoundaryTests
         Assert.Empty(project.Descendants("PackageReference"));
     }
 
-    /// <summary>Confirms WPF is isolated to the Windows Studio application.</summary>
+    /// <summary>Confirms Avalonia is portable and WPF remains isolated to the preserved migration reference.</summary>
     [Fact]
-    public void StudioTargetsWindowsAndIsTheOnlyWpfProject()
+    public void StudioAvaloniaTargetsPortableFrameworkAndWpfRemainsIsolated()
     {
-        XDocument project = LoadProject("src/Apps/SimuKit.Studio/SimuKit.Studio.csproj");
+        XDocument project = LoadProject("src/Apps/SimuKit.Studio.Avalonia/SimuKit.Studio.Avalonia.csproj");
         Dictionary<string, string> properties = project.Root!.Elements("PropertyGroup").SelectMany(group => group.Elements())
             .ToDictionary(element => element.Name.LocalName, element => element.Value, StringComparer.OrdinalIgnoreCase);
 
-        Assert.Equal("net10.0-windows", properties["TargetFramework"]);
-        Assert.Equal("true", properties["UseWPF"]);
+        Assert.Equal("net10.0", properties["TargetFramework"]);
+        Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName is "UseWPF" or "UseWindowsForms");
 
         string[] wpfProjects = Directory.EnumerateFiles(RepositoryRoot, "*.csproj", SearchOption.AllDirectories)
             .Where(path => !Path.GetRelativePath(RepositoryRoot, path).StartsWith($"design{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
@@ -333,6 +333,26 @@ public sealed class ArchitectureBoundaryTests
         Assert.Equal([Path.GetFullPath(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/SimuKit.Studio.csproj"))], wpfProjects);
         string solution = File.ReadAllText(Path.Combine(RepositoryRoot, "SimuKit.sln"));
         Assert.DoesNotContain("SimuKit-Studio.Mockup.csproj", solution, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SimuKit.Studio.Avalonia.csproj", solution, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Confirms desktop framework references stay in the Avalonia presentation layer.</summary>
+    [Fact]
+    public void AvaloniaReferencesDoNotLeakIntoCoreRuntimeOrTestingProjects()
+    {
+        string[] portableProjects = Directory.EnumerateFiles(RepositoryRoot, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => path.Contains($"{Path.DirectorySeparatorChar}Core{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                path.Contains($"{Path.DirectorySeparatorChar}Plugins{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                path.Contains($"{Path.DirectorySeparatorChar}SDK{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                path.Contains($"{Path.DirectorySeparatorChar}Features{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        foreach (string path in portableProjects)
+        {
+            XDocument project = XDocument.Load(path);
+            Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName == "PackageReference" &&
+                element.Attribute("Include")?.Value.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) == true);
+        }
     }
 
     /// <summary>Confirms Studio services and view models stay portable and plugin-independent.</summary>
@@ -436,7 +456,7 @@ public sealed class ArchitectureBoundaryTests
         Assert.DoesNotContain("COM10", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/SerialEditorView.xaml")), StringComparison.Ordinal);
     }
 
-    /// <summary>Confirms cross-platform builds exclude the Studio project.</summary>
+    /// <summary>Confirms cross-platform builds include Avalonia Studio and exclude the WPF migration reference.</summary>
     [Fact]
     public void HeadlessSolutionFilterDoesNotIncludeStudio()
     {
@@ -445,7 +465,9 @@ public sealed class ArchitectureBoundaryTests
             .EnumerateArray().Select(element => element.GetString()!).ToArray();
 
         Assert.Contains("src\\Core\\SimuKit.Engine\\SimuKit.Engine.csproj", projects);
-        Assert.DoesNotContain(projects, path => path.Contains("Studio", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("src\\Apps\\SimuKit.Studio.Avalonia\\SimuKit.Studio.Avalonia.csproj", projects);
+        Assert.Contains("tests\\Unit\\SimuKit.Studio.Avalonia.Tests\\SimuKit.Studio.Avalonia.Tests.csproj", projects);
+        Assert.DoesNotContain(projects, path => path.Equals("src\\Apps\\SimuKit.Studio\\SimuKit.Studio.csproj", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Ensures the core testing SDK uses public portable APIs and does not reference concrete plugins or WPF.</summary>

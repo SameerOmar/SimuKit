@@ -40,6 +40,18 @@ public sealed class GenericBehaviorTests
         Assert.Equal("1-On-0A", Encoding.ASCII.GetString(result.Outgoing[0].Payload.AsSpan()));
     }
 
+    /// <summary>Skips explicitly disabled rules while retaining legacy enabled-by-default behavior.</summary>
+    [Fact]
+    public async Task DisabledRuleDoesNotMatchAndEvaluationFallsThrough()
+    {
+        const string profile = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{}},"rules":[{"id":"disabled","enabled":false,"priority":100,"match":{"type":"ascii","value":"go"},"response":{"encoding":"ascii","value":"wrong"}},{"id":"fallback","priority":1,"match":{"type":"ascii","value":"go"},"response":{"encoding":"ascii","value":"fallback"}}]}""";
+        using JsonDocument document = JsonDocument.Parse(profile);
+        GenericBehaviorAdapter adapter = Create(document.RootElement);
+        DeviceActionPlan result = await adapter.HandleMessageAsync(Message("go"), new DeviceSnapshot("test", "Ready", Vars()), default);
+        Assert.Equal("fallback", Encoding.ASCII.GetString(result.Outgoing.Single().Payload.AsSpan()));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "BEHAVIOR_RULE_MATCHED" && diagnostic.Message.Contains("fallback", StringComparison.Ordinal));
+    }
+
     /// <summary>Rejects invalid events and failed plans without changing the supplied snapshot.</summary>
     [Fact]
     public async Task EventsEnforceStateAndTypesAndCommitAtomically()
@@ -63,6 +75,20 @@ public sealed class GenericBehaviorTests
         DeviceSnapshot on = new DeviceSnapshot("test", "On", Vars(("count", "0"), ("flag", "true")));
         DeviceActionPlan plan = await adapter.HandleEventAsync(new DeviceEvent("Pulse", Vars(("amount", "3"))), on, default);
         Assert.Equal(3, plan.VariableUpdates!["count"].GetInt32());
+    }
+
+    /// <summary>Returns a delayed event action for the engine scheduler without dispatching it inline.</summary>
+    [Fact]
+    public async Task BehaviorCanRequestBoundedDelayedEvent()
+    {
+        const string profile = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{}},"events":[{"id":"Start","parameters":{},"actions":[{"type":"scheduleEvent","event":"Finish","delayMs":25,"parameters":{"reason":"timer"}}]},{"id":"Finish","parameters":{"reason":{"type":"string"}},"actions":[] }]}""";
+        using JsonDocument document = JsonDocument.Parse(profile);
+        GenericBehaviorAdapter adapter = Create(document.RootElement);
+        DeviceActionPlan plan = await adapter.HandleEventAsync(new DeviceEvent("Start"), new DeviceSnapshot("test", "Ready", Vars()), default);
+        ScheduledDeviceEvent scheduled = Assert.Single(plan.ScheduledEvents);
+        Assert.Equal("Finish", scheduled.Event.Name);
+        Assert.Equal("timer", scheduled.Event.Parameters["reason"].GetString());
+        Assert.Equal(TimeSpan.FromMilliseconds(25), scheduled.Delay);
     }
 
     /// <summary>Rejects writes that change a variable's declared JSON type.</summary>

@@ -1,0 +1,54 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "payment",
+      "method": "POST",
+      "path": "/v72/payments",
+      "body": {
+        "amount": {
+          "value": 1000,
+          "currency": "EUR"
+        },
+        "reference": "local-order",
+        "merchantAccount": "local-test",
+        "paymentMethod": {
+          "type": "scheme"
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "payment-approve"
+    },
+    {
+      "name": "captures",
+      "method": "POST",
+      "path": "/v72/payments/SIMUKITPSP001/captures",
+      "body": {
+        "merchantAccount": "local-test",
+        "amount": {
+          "value": 1000,
+          "currency": "EUR"
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "captures-authorized"
+    },
+    {
+      "name": "refunds",
+      "method": "POST",
+      "path": "/v72/payments/SIMUKITPSP001/refunds",
+      "body": {
+        "merchantAccount": "local-test",
+        "amount": {
+          "value": 1000,
+          "currency": "EUR"
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refunds-captured"
+    }
+  ]
+}

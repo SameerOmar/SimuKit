@@ -1,0 +1,72 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "token",
+      "method": "POST",
+      "path": "/v1/oauth2/token",
+      "body": {
+        "grant_type": "client_credentials"
+      },
+      "expectedStatus": 200,
+      "contentType": "application/x-www-form-urlencoded",
+      "expectedFixtureStatus": "new",
+      "matchedRuleId": "token",
+      "encodedBody": "grant_type=client_credentials"
+    },
+    {
+      "name": "create-order",
+      "method": "POST",
+      "path": "/v2/checkout/orders",
+      "body": {
+        "intent": "AUTHORIZE",
+        "purchase_units": [
+          {
+            "amount": {
+              "currency_code": "USD",
+              "value": "10.00"
+            }
+          }
+        ]
+      },
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "created",
+      "matchedRuleId": "create-order"
+    },
+    {
+      "name": "authorize",
+      "method": "POST",
+      "path": "/v2/checkout/orders/SIMORDER001/authorize",
+      "body": {},
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "authorize-approve"
+    },
+    {
+      "name": "capture",
+      "method": "POST",
+      "path": "/v2/payments/authorizations/SIMAUTH001/capture",
+      "body": {},
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "capture-authorized"
+    },
+    {
+      "name": "get-capture",
+      "method": "GET",
+      "path": "/v2/payments/captures/SIMCAP001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "get-capture-captured"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/v2/payments/captures/SIMCAP001/refund",
+      "body": {},
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

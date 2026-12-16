@@ -14,13 +14,15 @@ using SimuKit.VirtualPort.Providers;
 
 namespace SimuKit.Studio;
 
-internal sealed class StudioPluginManagerService : IStudioPluginManager, IDisposable
+/// <summary>Portable Studio composition service for built-in and explicitly trusted runtime plugins.</summary>
+public sealed class StudioPluginManagerService : IStudioPluginManager, IDisposable
 {
     private readonly DefaultPluginSet _defaults;
     private readonly Func<bool> _isRuntimeStopped;
     private PluginCatalog? _trustedCatalog;
     private int _disposed;
 
+    /// <summary>Creates the built-in plugin catalog and configures trusted plugin replacement policy.</summary>
     public StudioPluginManagerService(Func<bool> isRuntimeStopped)
     {
         _isRuntimeStopped = isRuntimeStopped;
@@ -28,15 +30,19 @@ internal sealed class StudioPluginManagerService : IStudioPluginManager, IDispos
         Resolver = new SwitchingExtensionResolver(_defaults.Catalog);
     }
 
+    /// <summary>Resolves built-in and explicitly trusted runtime extensions.</summary>
     public SwitchingExtensionResolver Resolver { get; }
 
+    /// <inheritdoc />
     public IReadOnlyList<PluginDescriptor> Plugins => _defaults.Catalog.Plugins.Concat(_trustedCatalog?.Plugins ?? []).OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
 
+    /// <inheritdoc />
     public IReadOnlyList<ExtensionDescriptor> Extensions =>
         Resolver.Describe<ITransportAdapter>().Concat(Resolver.Describe<IProtocolAdapter>())
             .Concat(Resolver.Describe<IFramingAdapter>()).Concat(Resolver.Describe<IDeviceBehaviorAdapter>())
             .Concat(Resolver.Describe<IVirtualSerialPortProvider>()).OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
 
+    /// <inheritdoc />
     public IReadOnlyList<string> InspectDirectory(string directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
@@ -58,6 +64,7 @@ internal sealed class StudioPluginManagerService : IStudioPluginManager, IDispos
         return pluginIds;
     }
 
+    /// <inheritdoc />
     public async Task TrustAndLoadAsync(string directory, IReadOnlyCollection<string> inspectedPluginIds, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -78,6 +85,7 @@ internal sealed class StudioPluginManagerService : IStudioPluginManager, IDispos
         previous?.Dispose();
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

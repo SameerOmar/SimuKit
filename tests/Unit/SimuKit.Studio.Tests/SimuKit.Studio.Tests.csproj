@@ -11,6 +11,10 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="../../../src/Apps/SimuKit.Studio.Core/SimuKit.Studio.Core.csproj" />
+    <ProjectReference Include="../../../src/Apps/SimuKit.Studio.Extensions/SimuKit.Studio.Extensions.csproj" />
+    <ProjectReference Include="../../../src/Apps/SimuKit.Studio.Hosting/SimuKit.Studio.Hosting.csproj" />
+    <ProjectReference Include="../../../src/UI/SimuKit.Studio.Avalonia.Contracts/SimuKit.Studio.Avalonia.Contracts.csproj" />
+    <ProjectReference Include="../../../src/UI/SimuKit.UI.Avalonia.Controls/SimuKit.UI.Avalonia.Controls.csproj" />
     <ProjectReference Include="../../../src/Apps/SimuKit.Studio.ViewModels/SimuKit.Studio.ViewModels.csproj" />
     <ProjectReference Include="../../../src/Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
   </ItemGroup>

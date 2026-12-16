@@ -1,0 +1,527 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "square",
+  "name": "Square Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "USD"
+    }
+  },
+  "rules": [
+    {
+      "id": "payment-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "payment": {
+            "id": "sim_payment_001",
+            "status": "APPROVED",
+            "amount_money": {
+              "amount": "${variables.amount}",
+              "currency": "${variables.currency}"
+            },
+            "source_type": "CARD"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "authorized"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "square",
+            "event": "payment.created",
+            "state": "authorized"
+          }
+        }
+      ]
+    },
+    {
+      "id": "payment-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments"
+      },
+      "response": {
+        "statusCode": 400,
+        "contentType": "application/json",
+        "body": {
+          "errors": [
+            {
+              "category": "PAYMENT_METHOD_ERROR",
+              "code": "CARD_DECLINED"
+            }
+          ]
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "id": "payment-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "payment": {
+            "id": "sim_payment_001",
+            "status": "PENDING",
+            "amount_money": {
+              "amount": "${variables.amount}",
+              "currency": "${variables.currency}"
+            },
+            "source_type": "CARD"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "square",
+            "event": "payment.created",
+            "state": "pending"
+          }
+        }
+      ]
+    },
+    {
+      "id": "payment-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments"
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "complete-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/sim_payment_001/complete"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "payment": {
+            "id": "sim_payment_001",
+            "status": "COMPLETED",
+            "amount_money": {
+              "amount": "${variables.amount}",
+              "currency": "${variables.currency}"
+            },
+            "source_type": "CARD"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "square",
+            "event": "payment.updated",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "complete-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/sim_payment_001/complete"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "get-captured",
+      "priority": 100,
+      "match": {
+        "method": "GET",
+        "path": "/v2/payments/sim_payment_001"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "payment": {
+            "id": "sim_payment_001",
+            "status": "COMPLETED",
+            "amount_money": {
+              "amount": "${variables.amount}",
+              "currency": "${variables.currency}"
+            },
+            "source_type": "CARD"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ]
+    },
+    {
+      "id": "get-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "GET",
+        "path": "/v2/payments/sim_payment_001"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "cancel-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/sim_payment_001/cancel"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "payment": {
+            "id": "sim_payment_001",
+            "status": "CANCELED",
+            "amount_money": {
+              "amount": "${variables.amount}",
+              "currency": "${variables.currency}"
+            },
+            "source_type": "CARD"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "square",
+            "event": "payment.updated",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancel-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/sim_payment_001/cancel"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/refunds"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "refund": {
+            "id": "sim_refund_001",
+            "payment_id": "sim_payment_001",
+            "status": "COMPLETED",
+            "amount_money": {
+              "amount": "${variables.amount}",
+              "currency": "${variables.currency}"
+            }
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "square",
+            "event": "refund.created",
+            "state": "refunded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v2/refunds"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": 1000
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "USD"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "payment-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "payment-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/square",
+    "formatter": "webhook.payload.square",
+    "signer": "webhook.signer.square",
+    "secret": "simukit_local_square",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "payment.created",
+      "payment.updated",
+      "refund.created"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "USD"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal"
+  }
+}

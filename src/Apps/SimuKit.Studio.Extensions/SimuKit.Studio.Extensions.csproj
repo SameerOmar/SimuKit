@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Studio.Extensions</AssemblyName>
+    <RootNamespace>SimuKit.Studio.Extensions</RootNamespace>
+  </PropertyGroup>
+</Project>

@@ -33,17 +33,25 @@ public sealed class RuntimeFaultCommandTests
         StudioFaultDefinitionViewModel editableFault = Assert.Single(viewModel.FaultDefinitions);
         viewModel.Session = simulation.Snapshot;
         viewModel.SelectedDevice = simulation.Snapshot.Devices[0];
+        viewModel.SelectedDashboardFaultDefinition = editableFault;
         string savedDefinition = viewModel.ProfileJson;
+
+        Assert.True(viewModel.CanActivateSelectedDashboardFault);
+        Assert.False(viewModel.CanClearSelectedDashboardFault);
 
         await viewModel.ActivateRuntimeFaultCommand.ExecuteAsync(editableFault);
 
         Assert.True(simulation.LastEnabled);
+        Assert.False(viewModel.CanActivateSelectedDashboardFault);
+        Assert.True(viewModel.CanClearSelectedDashboardFault);
         Assert.Equal(savedDefinition, viewModel.ProfileJson);
         Assert.Contains("saved profile definition was not changed", viewModel.Status, StringComparison.OrdinalIgnoreCase);
 
         await viewModel.ClearRuntimeFaultCommand.ExecuteAsync(editableFault);
 
         Assert.Equal(false, simulation.LastEnabled);
+        Assert.True(viewModel.CanActivateSelectedDashboardFault);
+        Assert.False(viewModel.CanClearSelectedDashboardFault);
         Assert.Equal("slow-payment", simulation.LastFaultId);
         Assert.Equal(savedDefinition, viewModel.ProfileJson);
         Assert.Contains("profile definition was retained", viewModel.Status, StringComparison.OrdinalIgnoreCase);

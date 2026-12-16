@@ -189,7 +189,93 @@ public sealed record DeviceActionPlan(
     string? TransitionTo = null,
     ImmutableDictionary<string, JsonElement>? VariableUpdates = null,
     ImmutableArray<TransportEnvelope> Outgoing = default,
-    ImmutableArray<Diagnostic> Diagnostics = default);
+    ImmutableArray<Diagnostic> Diagnostics = default,
+    ImmutableArray<PluginActionRequest> PostCommitActions = default,
+    ImmutableArray<ScheduledDeviceEvent> ScheduledEvents = default);
+
+/// <summary>A behavior event requested for bounded, delayed dispatch through the owning device actor.</summary>
+public sealed record ScheduledDeviceEvent
+{
+    /// <summary>Maximum delay accepted for one scheduled event.</summary>
+    public static readonly TimeSpan MaximumDelay = TimeSpan.FromDays(1);
+
+    /// <summary>Creates a delayed event request.</summary>
+    public ScheduledDeviceEvent(DeviceEvent deviceEvent, TimeSpan delay)
+    {
+        ArgumentNullException.ThrowIfNull(deviceEvent);
+        if (delay < TimeSpan.Zero || delay > MaximumDelay) throw new ArgumentOutOfRangeException(nameof(delay));
+        Event = deviceEvent;
+        Delay = delay;
+    }
+
+    /// <summary>Event delivered through the device's serialized actor.</summary>
+    public DeviceEvent Event { get; }
+
+    /// <summary>Time to wait after the creating behavior transaction commits.</summary>
+    public TimeSpan Delay { get; }
+}
+
+/// <summary>A registered plugin action that runs only after the behavior plan commits.</summary>
+public sealed record PluginActionRequest
+{
+    /// <summary>Creates a plugin action request with owned settings.</summary>
+    public PluginActionRequest(string pluginId, JsonElement settings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        if (settings.ValueKind != JsonValueKind.Object) throw new ArgumentException("Plugin action settings must be a JSON object.", nameof(settings));
+        PluginId = pluginId;
+        Settings = settings.Clone();
+    }
+
+    /// <summary>Registered action executor ID.</summary>
+    public string PluginId { get; }
+
+    /// <summary>Owned immutable action settings.</summary>
+    public JsonElement Settings { get; }
+}
+
+/// <summary>State and redacted-capable request context supplied to a committed action.</summary>
+public sealed record CommittedActionContext(
+    Guid SessionId,
+    string DeviceId,
+    string? RuleId,
+    string? EventName,
+    DeviceSnapshot PreviousSnapshot,
+    DeviceSnapshot CommittedSnapshot,
+    JsonElement? Request,
+    JsonElement? Response,
+    JsonElement Profile,
+    DateTimeOffset CommittedAt);
+
+/// <summary>Executes one named behavior action after the owning state transaction has committed.</summary>
+public interface ICommittedActionExecutor : IAsyncDisposable
+{
+    /// <summary>Queues or performs a committed action. Implementations should return promptly and avoid blocking a device actor on network I/O.</summary>
+    ValueTask ExecuteAsync(CommittedActionContext context, JsonElement settings, CancellationToken cancellationToken);
+}
+
+/// <summary>Optional bounded history exposed by committed action plugins to testing and host integrations.</summary>
+public interface ICommittedActionHistoryProvider
+{
+    /// <summary>Returns retained action history in insertion order.</summary>
+    ImmutableArray<PluginActionHistoryEntry> GetHistory();
+
+    /// <summary>Waits until a history sequence newer than <paramref name="afterSequence"/> is available.</summary>
+    ValueTask<ImmutableArray<PluginActionHistoryEntry>> WaitForHistoryChangeAsync(long afterSequence, CancellationToken cancellationToken);
+}
+
+/// <summary>Secret-free summary of a committed plugin action and its delivery outcome.</summary>
+public sealed record PluginActionHistoryEntry(
+    long Sequence,
+    Guid ActionId,
+    DateTimeOffset Timestamp,
+    string DeviceId,
+    string ActionIdName,
+    string Status,
+    int Attempt,
+    int? ResponseStatusCode,
+    TimeSpan? Duration,
+    string? DiagnosticCode);
 
 /// <summary>Processes messages and external events for one device instance.</summary>
 public interface IDeviceBehaviorAdapter : IAsyncDisposable

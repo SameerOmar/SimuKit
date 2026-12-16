@@ -20,4 +20,12 @@ public sealed record StudioTraceSnapshot(long Sequence, DateTimeOffset Timestamp
         Kind.Contains("Send", StringComparison.OrdinalIgnoreCase) ||
         Kind.Contains("Outbound", StringComparison.OrdinalIgnoreCase) ||
         Kind.StartsWith("Tx", StringComparison.OrdinalIgnoreCase) ? "Send" : "Runtime";
+
+    /// <summary>Compact receive/send label for the Dashboard traffic table.</summary>
+    public string DirectionLabel => Direction switch { "Receive" => "RX", "Send" => "TX", _ => "Event" };
+
+    /// <summary>Payload-free event summary using only recorded kind, length, and diagnostic metadata.</summary>
+    public string MetadataSummary => DiagnosticCode is null
+        ? $"{Kind} · {PayloadLength} bytes"
+        : $"{Kind} · {PayloadLength} bytes · {DiagnosticCode}";
 }

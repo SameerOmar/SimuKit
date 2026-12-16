@@ -191,6 +191,37 @@ public sealed class ReferenceAdapterTests
         Assert.Equal(wire.ToArray(), decoded.Frame.ToArray());
     }
 
+    /// <summary>Encodes constants and calculated payload lengths without requiring those fields in the message JSON.</summary>
+    [Fact]
+    public void PacketCodecEncodesConstantAndCalculatedLengthFields()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""
+            {"fields":[
+              {"name":"start","offset":0,"type":"uint8","source":"constant","constantValue":2},
+              {"name":"command","offset":1,"type":"uint8"},
+              {"name":"length","offset":2,"type":"uint8","source":"length","lengthOf":"payload"},
+              {"name":"payload","offset":3,"type":"bytes","length":3},
+              {"name":"end","offset":6,"type":"uint8","source":"constant","constantValue":3}
+            ]}
+            """);
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument payload = JsonDocument.Parse("""{"command":16,"payload":"AAEC"}""");
+        ProtocolMessage message = new("protocol.packet", "packet", [], payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+
+        TransportEnvelope encoded = protocol.Encode(message, new ProtocolContext("x", settings.RootElement));
+
+        Assert.Equal("02100300010203", Convert.ToHexString(encoded.Payload.AsSpan()));
+        ProtocolDecodeResult decoded = protocol.Decode(encoded, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal(ProtocolDecodeStatus.Valid, decoded.Status);
+        Assert.Equal(2, decoded.Message!.Payload.GetProperty("start").GetInt32());
+        Assert.Equal(3, decoded.Message.Payload.GetProperty("length").GetInt32());
+        Assert.Equal("AAEC", decoded.Message.Payload.GetProperty("payload").GetString());
+
+        TransportEnvelope invalidStart = new("test", [0x01, 0x10, 0x03, 0xAA, 0x01, 0x02, 0x03]);
+        Assert.Equal("PACKET_CONSTANT_INVALID", protocol.Decode(invalidStart, new ProtocolContext("x", settings.RootElement)).ErrorCode);
+    }
+
     /// <summary>Encodes and decodes a configurable packet against the published CRC-16/MODBUS check vector.</summary>
     [Fact]
     public void PacketCodecMatchesCrc16ModbusKnownVectorAndDetectsCorruption()
@@ -246,6 +277,8 @@ public sealed class ReferenceAdapterTests
     [InlineData("{\"fields\":[{\"name\":\"a\",\"offset\":0,\"type\":\"uint16\"},{\"name\":\"b\",\"offset\":1,\"type\":\"uint8\"}]}")]
     [InlineData("{\"fields\":[{\"name\":\"a\",\"offset\":0,\"type\":\"uint8\"},{\"name\":\"a\",\"offset\":1,\"type\":\"uint8\"}]}")]
     [InlineData("{\"fields\":[{\"name\":\"a\",\"offset\":1048576,\"type\":\"uint8\"}]}")]
+    [InlineData("{\"fields\":[{\"name\":\"marker\",\"offset\":0,\"type\":\"uint8\",\"source\":\"constant\"}]}")]
+    [InlineData("{\"fields\":[{\"name\":\"length\",\"offset\":0,\"type\":\"uint8\",\"source\":\"length\",\"lengthOf\":\"missing\"}]}")]
     public void PacketCodecRejectsInvalidLayouts(string configuration)
     {
         using DefaultPluginSet plugins = DefaultPluginSet.Create();

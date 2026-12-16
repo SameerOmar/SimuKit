@@ -15,6 +15,7 @@ using SimuKit.Transport.InMemory;
 using SimuKit.Transport.Network;
 using SimuKit.Transport.Serial;
 using SimuKit.VirtualPort.Providers;
+using SimuKit.Webhooks;
 
 namespace SimuKit.Defaults;
 
@@ -62,7 +63,8 @@ public sealed class DefaultPluginSet : IDisposable
                 new ExistingVirtualPortPlugin(),
                 new HttpTransportPlugin(),
                 new NetworkTransportsPlugin(),
-                new HttpProtocolPlugin()
+                new HttpProtocolPlugin(),
+                new WebhookPlugin()
             };
             foreach (ISimulatorPlugin plugin in plugins)
             {

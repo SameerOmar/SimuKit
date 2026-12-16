@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Studio.Hosting</AssemblyName>
+    <RootNamespace>SimuKit.Studio</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimuKit.Studio.Core/SimuKit.Studio.Core.csproj" />
+    <ProjectReference Include="../SimuKit.Studio.Extensions/SimuKit.Studio.Extensions.csproj" />
+    <ProjectReference Include="../../Core/SimuKit.PluginHost/SimuKit.PluginHost.csproj" />
+    <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />
+  </ItemGroup>
+</Project>

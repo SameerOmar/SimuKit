@@ -8,6 +8,7 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using SimuKit.Abstractions.Diagnostics;
 using SimuKit.Abstractions.Models;
@@ -28,11 +29,13 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     private readonly CancellationTokenSource _lifetime;
     private readonly Channel<ActorCommand> _mailbox;
     private readonly OutboundScheduler _outbox;
+    private readonly ScheduledEventScheduler _scheduledEvents;
     private readonly ProtocolContext _protocolContext;
     private readonly FramingContext _framingContext;
     private readonly JsonElement _behaviorSettings;
     private readonly JsonElement _profileDocument;
     private readonly FaultPipeline _faults;
+    private readonly ImmutableDictionary<string, ICommittedActionExecutor> _postCommitActions;
     private readonly SemaphoreSlim _framingGate = new(1, 1);
     private readonly string _initialState;
     private readonly ImmutableDictionary<string, JsonElement> _initialVariables;
@@ -57,7 +60,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         EngineTraceBuffer trace,
         CancellationToken startupToken,
         JsonElement profileDocument,
-        FaultPipeline faults)
+        FaultPipeline faults,
+        ImmutableDictionary<string, ICommittedActionExecutor> postCommitActions)
     {
         _sessionId = sessionId;
         _definition = definition;
@@ -78,6 +82,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         _behaviorSettings = definition.Behavior.Settings.Clone();
         _profileDocument = profileDocument.ValueKind == JsonValueKind.Object ? profileDocument.Clone() : default;
         _faults = faults;
+        _postCommitActions = postCommitActions;
         (_initialState, _initialVariables) = ReadInitialState(profileDocument);
         _snapshot = new DeviceSnapshot(definition.Id, _initialState, _initialVariables);
         _protocolContext = new ProtocolContext(definition.Id, definition.Protocol.Settings.Clone());
@@ -88,6 +93,9 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             () => Interlocked.Read(ref _generation),
             (code, correlation, length) => trace.Record("Diagnostic", definition.Id, correlation, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, "Outbound transport operation failed or was rejected.", SessionId: sessionId, DeviceId: definition.Id, CorrelationId: correlation)),
             (kind, correlation, length) => trace.Record(kind, definition.Id, correlation, length));
+        _scheduledEvents = new ScheduledEventScheduler(options, () => Interlocked.Read(ref _generation), DispatchScheduledEventAsync,
+            (code, eventName) => Report(code, "A scheduled behavior event could not be queued or dispatched.", eventName),
+            (kind, eventName) => trace.Record(kind, definition.Id, eventName));
     }
 
     public string DeviceId => _definition.Id;
@@ -97,18 +105,16 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
     public IReadOnlyList<Diagnostic> ValidateBehaviorProfile()
     {
-        if (_behavior is not IDeviceProfileValidator validator)
-        {
-            return [];
-        }
-
-        if (_profileDocument.ValueKind != JsonValueKind.Object)
+        bool requiresProfile = _behavior is IDeviceProfileValidator || _postCommitActions.Values.Any(action => action is IDeviceProfileValidator);
+        if (requiresProfile && _profileDocument.ValueKind != JsonValueKind.Object)
         {
             return [new Diagnostic("CFG_BEHAVIOR_PROFILE_REQUIRED", DiagnosticSeverity.Error,
-                "The selected behavior requires the full validated device profile.", JsonPointer: "/behavior")];
+                "A selected behavior or action extension requires the full validated device profile.", JsonPointer: "/behavior")];
         }
 
-        return validator.ValidateProfile(_profileDocument)
+        IEnumerable<Diagnostic> diagnostics = (_behavior is IDeviceProfileValidator validator ? validator.ValidateProfile(_profileDocument) : [])
+            .Concat(_postCommitActions.Values.OfType<IDeviceProfileValidator>().SelectMany(actionValidator => actionValidator.ValidateProfile(_profileDocument)));
+        return diagnostics
             .Select(diagnostic => diagnostic with { SessionId = _sessionId, DeviceId = DeviceId })
             .ToArray();
     }
@@ -133,6 +139,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         IDeviceBehaviorAdapter? behavior = null;
         ExtensionContext extensionContext = new ExtensionContext(resolver, options.TimeProvider, diagnostic => trace.Record("PluginDiagnostic", definition.Id, diagnostic: diagnostic with { SessionId = sessionId, DeviceId = definition.Id }));
         FaultPipeline? faults = null;
+        ImmutableDictionary<string, ICommittedActionExecutor>.Builder postCommitActions = ImmutableDictionary.CreateBuilder<string, ICommittedActionExecutor>(StringComparer.Ordinal);
         try
         {
             faults = await FaultPipeline.CreateAsync(profileDocument, definition.Id, resolver, extensionContext, startupToken).ConfigureAwait(false);
@@ -144,10 +151,16 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
             protocol = resolver.Create<IProtocolAdapter>(definition.Protocol.PluginId, definition.Protocol.Settings, extensionContext);
             behavior = resolver.Create<IDeviceBehaviorAdapter>(definition.Behavior.PluginId, definition.Behavior.Settings, extensionContext);
-            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, startupToken, profileDocument, faults);
+            foreach (string pluginId in EnumeratePostCommitActionPluginIds(profileDocument).Distinct(StringComparer.Ordinal))
+            {
+                postCommitActions.Add(pluginId, resolver.Create<ICommittedActionExecutor>(pluginId, EmptyObject(), extensionContext));
+            }
+
+            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, startupToken, profileDocument, faults, postCommitActions.ToImmutable());
         }
         catch
         {
+            foreach (ICommittedActionExecutor executor in postCommitActions.Values) await executor.DisposeAsync().ConfigureAwait(false);
             if (faults is not null) await faults.DisposeAsync().ConfigureAwait(false);
             await DisposeCreatedAsync(behavior, transport, trace, definition.Id).ConfigureAwait(false);
             throw;
@@ -186,6 +199,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         _actorTask = Task.Run(ProcessActorAsync);
         await _actorStarted.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         await _outbox.StartAsync(cancellationToken).ConfigureAwait(false);
+        await _scheduledEvents.StartAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask StartIngressAsync(CancellationToken sessionToken)
@@ -254,6 +268,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         await ObserveWorkerAsync(_receiveTask).ConfigureAwait(false);
         await ObserveWorkerAsync(_actorTask).ConfigureAwait(false);
         Exception? cleanupFailure = null;
+        try { await _scheduledEvents.DisposeAsync().ConfigureAwait(false); }
+        catch (Exception exception) { cleanupFailure = exception; _trace.Record("ScheduledEventsDisposeFailed", DeviceId); }
         try
         {
             await _outbox.DisposeAsync().ConfigureAwait(false);
@@ -265,6 +281,12 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             await _faults.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("FaultStrategiesDisposeFailed", DeviceId); }
+
+        foreach (ICommittedActionExecutor action in _postCommitActions.Values)
+        {
+            try { await action.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("PostCommitActionDisposeFailed", DeviceId); }
+        }
 
         try
         {
@@ -529,7 +551,10 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                         await ProcessMessageAsync(message.Message, _lifetime.Token).ConfigureAwait(false);
                         break;
                     case EventCommand eventCommand:
-                        await ProcessEventAsync(eventCommand).ConfigureAwait(false);
+                        await ProcessEventAsync(eventCommand.Event, 0, eventCommand).ConfigureAwait(false);
+                        break;
+                    case ScheduledEventCommand scheduledEvent:
+                        await ProcessEventAsync(scheduledEvent.Event, scheduledEvent.Depth, null).ConfigureAwait(false);
                         break;
                     case ResetCommand resetCommand:
                         await ProcessResetAsync(resetCommand).ConfigureAwait(false);
@@ -560,31 +585,37 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         try
         {
             DeviceActionPlan plan = await _behavior.HandleMessageAsync(message, Snapshot, cancellationToken).ConfigureAwait(false);
-            await CommitPlanAsync(plan, message.CorrelationId, cancellationToken).ConfigureAwait(false);
+            await CommitPlanAsync(plan, message.CorrelationId, cancellationToken, message, null).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception) { Report("BEHAVIOR_FAILED", "Device behavior failed while handling a message.", message.CorrelationId); }
     }
 
-    private async ValueTask ProcessEventAsync(EventCommand command)
+    private async ValueTask ProcessEventAsync(DeviceEvent deviceEvent, int depth, EventCommand? command)
     {
         try
         {
-            command.CancellationToken.ThrowIfCancellationRequested();
-            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, command.CancellationToken);
-            DeviceActionPlan plan = await _behavior.HandleEventAsync(command.Event, Snapshot, linked.Token).ConfigureAwait(false);
-            await CommitPlanAsync(plan, null, linked.Token).ConfigureAwait(false);
-            command.Completion.TrySetResult();
+            command?.CancellationToken.ThrowIfCancellationRequested();
+            using CancellationTokenSource linked = command is null
+                ? CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token)
+                : CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, command.CancellationToken);
+            DeviceActionPlan plan = await _behavior.HandleEventAsync(deviceEvent, Snapshot, linked.Token).ConfigureAwait(false);
+            await CommitPlanAsync(plan, null, linked.Token, null, deviceEvent.Name, depth).ConfigureAwait(false);
+            command?.Completion.TrySetResult();
         }
-        catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (command?.CancellationToken.IsCancellationRequested == true)
         {
-            command.Completion.TrySetCanceled(command.CancellationToken);
+            command!.Completion.TrySetCanceled(command.CancellationToken);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
-            command.Completion.TrySetCanceled(_lifetime.Token);
+            command?.Completion.TrySetCanceled(_lifetime.Token);
         }
-        catch (Exception exception) { command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_EVENT_FAILED", "Device behavior failed while handling an event.", innerException: exception)); }
+        catch (Exception exception)
+        {
+            if (command is not null) command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_EVENT_FAILED", "Device behavior failed while handling an event.", innerException: exception));
+            else Report("BEHAVIOR_EVENT_FAILED", "Scheduled device behavior failed while handling an event.", deviceEvent.Name);
+        }
     }
 
     private async ValueTask ProcessResetAsync(ResetCommand command)
@@ -668,7 +699,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         }
     }
 
-    private async ValueTask CommitPlanAsync(DeviceActionPlan plan, string? correlationId, CancellationToken cancellationToken)
+    private async ValueTask CommitPlanAsync(DeviceActionPlan plan, string? correlationId, CancellationToken cancellationToken, ProtocolMessage? requestMessage, string? eventName, int scheduledDepth = 0)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (plan is null)
@@ -705,6 +736,21 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         DeviceSnapshot next = new DeviceSnapshot(DeviceId, plan.TransitionTo ?? previous.State, variables.ToImmutable(), previous.Revision + 1);
         Volatile.Write(ref _snapshot, next);
         _trace.Record("StateCommitted", DeviceId, correlationId, revision: next.Revision);
+
+        if (!plan.ScheduledEvents.IsDefaultOrEmpty)
+        {
+            foreach (ScheduledDeviceEvent scheduled in plan.ScheduledEvents)
+            {
+                if (scheduledDepth >= _options.MaximumScheduledEventDepth)
+                {
+                    Report("SCHEDULED_EVENT_DEPTH_LIMIT", "Scheduled event recursion exceeded the configured depth limit.", scheduled.Event.Name);
+                    continue;
+                }
+
+                try { await _scheduledEvents.EnqueueAsync(scheduled, Generation, _lifetime.Token, scheduledDepth + 1).ConfigureAwait(false); }
+                catch (SimulationEngineException exception) when (exception.Code == "SCHEDULED_EVENT_QUEUE_LIMIT") { }
+            }
+        }
 
         if (!plan.Outgoing.IsDefault)
         {
@@ -773,6 +819,112 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                 }
             }
         }
+
+        if (!plan.PostCommitActions.IsDefaultOrEmpty)
+        {
+            CommittedActionContext actionContext = new CommittedActionContext(_sessionId, DeviceId, matchedRuleId, eventName,
+                previous, next, requestMessage is null ? null : Redact(requestMessage.Payload), ReadResponsePayload(plan.Outgoing) is { } response ? Redact(response) : null,
+                _profileDocument.ValueKind == JsonValueKind.Object ? Redact(_profileDocument) : _profileDocument.Clone(), _options.TimeProvider.GetUtcNow());
+            foreach (PluginActionRequest action in plan.PostCommitActions)
+            {
+                if (!_postCommitActions.TryGetValue(action.PluginId, out ICommittedActionExecutor? executor))
+                {
+                    Report("ACTION_PLUGIN_NOT_CONFIGURED", "Behavior referenced a post-commit action plugin not prepared during startup.", correlationId);
+                    continue;
+                }
+
+                try { await executor.ExecuteAsync(actionContext, action.Settings, _lifetime.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+                catch (Exception) { Report("ACTION_PLUGIN_FAILED", "A post-commit action failed while queuing work.", correlationId); }
+            }
+        }
+    }
+
+    public ImmutableArray<PluginActionHistoryEntry> GetActionHistory(string pluginId)
+    {
+        return _postCommitActions.TryGetValue(pluginId, out ICommittedActionExecutor? executor) && executor is ICommittedActionHistoryProvider history
+            ? history.GetHistory()
+            : [];
+    }
+
+    public ValueTask<ImmutableArray<PluginActionHistoryEntry>> WaitForActionHistoryChangeAsync(string pluginId, long afterSequence, CancellationToken cancellationToken)
+    {
+        if (_postCommitActions.TryGetValue(pluginId, out ICommittedActionExecutor? executor) && executor is ICommittedActionHistoryProvider history)
+            return history.WaitForHistoryChangeAsync(afterSequence, cancellationToken);
+        return ValueTask.FromException<ImmutableArray<PluginActionHistoryEntry>>(new NotSupportedException("The selected action plugin does not expose history."));
+    }
+
+    private static JsonElement? ReadResponsePayload(ImmutableArray<TransportEnvelope> outgoing)
+    {
+        if (outgoing.IsDefaultOrEmpty) return null;
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(outgoing[^1].Payload.ToArray());
+            return document.RootElement.Clone();
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static JsonElement Redact(JsonElement source)
+    {
+        JsonNode? node = JsonNode.Parse(source.GetRawText());
+        RedactNode(node);
+        using JsonDocument sanitized = JsonDocument.Parse(node?.ToJsonString() ?? "null");
+        return sanitized.RootElement.Clone();
+    }
+
+    private static void RedactNode(JsonNode? node)
+    {
+        if (node is JsonObject objectNode)
+        {
+            foreach (string key in objectNode.Select(pair => pair.Key).ToArray())
+            {
+                if (IsSensitiveKey(key)) objectNode[key] = "[REDACTED]";
+                else RedactNode(objectNode[key]);
+            }
+        }
+        else if (node is JsonArray arrayNode)
+        {
+            foreach (JsonNode? item in arrayNode) RedactNode(item);
+        }
+        else if (node is JsonValue value && value.TryGetValue<string>(out string? text) && text is not null && text.Contains('=') && text.Contains('&'))
+        {
+            string[] pairs = text.Split('&');
+            for (int index = 0; index < pairs.Length; index++)
+            {
+                int separator = pairs[index].IndexOf('=');
+                if (separator > 0 && IsSensitiveKey(Uri.UnescapeDataString(pairs[index][..separator].Replace('+', ' '))))
+                    pairs[index] = pairs[index][..(separator + 1)] + "[REDACTED]";
+            }
+            value.ReplaceWith(string.Join('&', pairs));
+        }
+    }
+
+    private static bool IsSensitiveKey(string key)
+    {
+        string normalized = key.Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+        return normalized.Contains("secret", StringComparison.Ordinal) || normalized.Contains("token", StringComparison.Ordinal) ||
+            normalized.Contains("password", StringComparison.Ordinal) || normalized.Contains("authorization", StringComparison.Ordinal) ||
+            normalized is "pan" or "cvv" or "cvc" or "cardnumber" or "card" or "apikey" or "privatekeypem";
+    }
+
+    private static IEnumerable<string> EnumeratePostCommitActionPluginIds(JsonElement profile)
+    {
+        if (profile.ValueKind != JsonValueKind.Object) yield break;
+        foreach (string section in new[] { "rules", "events" })
+        {
+            if (!profile.TryGetProperty(section, out JsonElement definitions) || definitions.ValueKind != JsonValueKind.Array) continue;
+            foreach (JsonElement definition in definitions.EnumerateArray())
+            {
+                if (!definition.TryGetProperty("actions", out JsonElement actions) || actions.ValueKind != JsonValueKind.Array) continue;
+                foreach (JsonElement action in actions.EnumerateArray())
+                {
+                    if (action.TryGetProperty("type", out JsonElement type) && type.ValueKind == JsonValueKind.String && type.GetString() == "plugin" &&
+                        action.TryGetProperty("plugin", out JsonElement pluginId) && pluginId.ValueKind == JsonValueKind.String)
+                        yield return pluginId.GetString()!;
+                }
+            }
+        }
     }
 
     private async ValueTask WriteCommandAsync(ActorCommand command, CancellationToken cancellationToken)
@@ -787,6 +939,11 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             await _mailbox.Writer.WriteAsync(command, cancellationToken).ConfigureAwait(false);
         }
         catch (ChannelClosedException) { throw new SimulationEngineException("DEVICE_STOPPED", "Device is stopping."); }
+    }
+
+    private async ValueTask DispatchScheduledEventAsync(DeviceEvent deviceEvent, int depth, CancellationToken cancellationToken)
+    {
+        await _mailbox.Writer.WriteAsync(new ScheduledEventCommand(deviceEvent, depth), cancellationToken).ConfigureAwait(false);
     }
 
     private void Report(string code, string message, string? correlationId = null)
@@ -924,6 +1081,13 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                 Completion.TrySetException(exception);
             }
         }
+    }
+
+    private sealed class ScheduledEventCommand(DeviceEvent deviceEvent, int depth) : ActorCommand
+    {
+        public DeviceEvent Event { get; } = deviceEvent;
+        public int Depth { get; } = depth;
+        public override void Fail(Exception exception) { _ = exception; }
     }
 
     private sealed class ResetCommand(CancellationToken cancellationToken) : ActorCommand

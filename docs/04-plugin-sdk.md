@@ -80,11 +80,105 @@ the lease reports provider ownership and the caller requested that cleanup.
 
 Additional extensions: middleware (async next delegate, cancellation, order), trace sink, replay provider, report exporter, test assertion provider, storage provider; implement when needed, avoid prematurely freezing unstable signatures. ExtensionDescriptor includes contract type, namespaced ID, version, schema URI/content, UI hints, capabilities and platform support. Context exposes scoped resolver, TimeProvider, diagnostics, safe resource policy; no internal engine state mutation. DeviceActionPlan is declarative, includes proposed state/variable changes, scheduled events, outgoing responses and diagnostics. Core validates bounds and capabilities. ProtocolDecodeResult discriminated outcome valid/invalid; FrameDecodeResult status complete/incomplete/invalid and consumed/examined lengths, frame ownership. Transport capabilities distinguish byte stream, datagram, complete request, correlated response, unsolicited send, disconnect, TLS, control lines and raw wire sends. Optional interfaces expose additional operations, never assume all transports support them.
 
+### Committed actions and outbound webhooks
+
+The optional `ICommittedActionExecutor` capability is resolved per device when a
+validated profile contains plugin actions. The engine invokes it after the
+behavior plan and device snapshot have committed. Executors receive detached,
+secret-redacted request/response/profile context and cannot alter the committed
+state. The `SimuKit.Webhooks` plugin uses this hook to enqueue notifications on a
+bounded per-device queue; HTTP delivery runs asynchronously, retries transient
+failures, and stores bounded secret-free history. It composes independent
+`IWebhookPayloadFormatter` and `IWebhookSignatureProvider` extensions, so new
+provider formats do not require engine changes. Invalid request-derived callback
+destinations are rejected and recorded without failing the already-committed
+simulator transition. HTTP redirects and proxy use are disabled; destinations
+are loopback literals unless an explicit private-IP allowlist is supplied.
+
+This generic action contract is distinct from a core payment abstraction. The
+built-in payment payloads are example extensions, and their provider SDK
+compatibility claims must remain scoped to the tests that actually use those
+SDKs.
+
 ## Registry and loading
 - Registration key (contract type, canonical ID); reject duplicates, validate ID pattern, case policy ordinal lowercase; registry frozen after host build. Extension factory new instance per device/session unless immutable documented service. Do not expose generic IServiceProvider as unrestricted service locator; give scoped resolver.
 - Static: composition root registers plugin object or factory via builder. Dynamic: scan explicitly allowed directories for plugin.json, validate path containment and schema, version range and platform, then load entry assembly using dedicated collectible AssemblyLoadContext and AssemblyDependencyResolver. Share canonical public contract assembly from default context to preserve type identity; do not load private copies. Reject missing deps/ambiguous entry type. Registration transactional: stage entries then commit if all valid. Reject incompatible plugins before binding endpoints. Unload only when no live instances/tasks and references released; report if unload not achieved. No hot reload in MVP.
 - Manifest declares ID, version, minimum contract version, entry assembly/type, platform list, dependencies and declared capabilities; runtime descriptor cross-checked. Semantic version API policy: breaking contract changes require major version; add optional interfaces rather than changing existing interface methods. Version and package compatibility checked separately. Never trust manifest as security proof.
 - Configuration schemas supplied by plugin descriptors. Core validates common selection envelope; plugin validators handle settings and capability composition. Studio can render supported schema subset. Do not make core aware of protocol-specific property names.
+
+### Studio editor contributions
+
+Studio editor extensions are separate from simulation plugin contracts and are
+not required by headless hosts. `IStudioEditorContribution` declares a stable
+editor ID and document kind in `SimuKit.Studio.Extensions`. A contribution may
+also implement `IStudioEditorSchemaContribution` and provide a JSON Schema
+object for the document. When no Avalonia presenter is registered, the Avalonia
+host generates controls recursively through object properties for string, integer, number, and
+boolean fields, including typed enum choices, descriptions, displayed defaults,
+numeric minimum/maximum, and string minimum/maximum lengths. String arrays have
+graphical add/remove controls, min/max item counts, item length checks, and
+`uniqueItems` enforcement for string values. Integer and number arrays use typed
+text inputs with numeric bounds, while boolean arrays use checkboxes; scalar arrays
+also apply schema defaults for new items, min/max item counts, and `uniqueItems`.
+Arrays of objects support graphical add/remove rows and scalar
+child fields, including typed enums, displayed defaults, and the same
+numeric/string edit-time constraints. Nested object properties inside array
+items are rendered recursively with scalar child controls and synchronized
+through canonical JSON Pointer array indices. Nested arrays and unsupported item
+fields remain editable through advanced JSON and are preserved.
+Displayed defaults do not add absent values to the document until a user edits
+that field. Complex item schemas and unsupported properties remain in the
+advanced JSON editor. Host document sessions can target properties through existing array items by
+canonical numeric JSON Pointer indices; they do not append, remove, or shift array entries. Missing
+object parents can still be created, while paths through scalar parents are rejected.
+Both editing paths update the same isolated document
+session, preserving fields outside the generated form; the host remains
+responsible for validation and commit. The portable contracts do not reference
+Avalonia, and the optional presenter contract lives in the Avalonia UI layer.
+An Avalonia presenter whose view needs asynchronous cleanup should return a view
+that implements `IAsyncDisposable`; the host awaits cleanup of replaced and active
+views before disposing its services. View cleanup must be idempotent because
+visual detachment may begin release before the host awaits it during shutdown.
+
+Avalonia companions may be loaded from `studio-editor.json` manifests at a
+configured root or one directory below it. The host loads them only when
+`Studio:EditorExtensions:DynamicLoadingEnabled` is true and the companion's
+editor ID and exact discovery directory are both allowlisted through
+`TrustedEditorIds` and `TrustedDirectories`. Loading uses a collectible
+`AssemblyLoadContext`, shares the Studio/Avalonia contract assemblies with the
+host, and rejects paths that escape the companion directory or traverse
+reparse points. Manifests are limited to 32 KiB, reject unknown fields, and are
+read asynchronously with cancellation. Companion discovery is part of host
+startup, so catalogs are not resolved until loading has completed; failed
+startup awaits cleanup of already-created companions. This load context is not
+a sandbox: trusted companion code runs with the Studio process permissions.
+Companions are released when the host shuts down; hot replacement is not
+supported.
+
+The corresponding .NET configuration keys are
+`Studio:EditorExtensions:DynamicLoadingEnabled`,
+`Studio:EditorExtensions:DiscoveryDirectories:0`,
+`Studio:EditorExtensions:TrustedDirectories:0`, and
+`Studio:EditorExtensions:TrustedEditorIds:0` (use later numeric indices for
+additional entries). Loading remains disabled unless the Boolean flag is true
+and every discovered editor and directory is explicitly trusted.
+
+Example manifest (`studio-editor.json`):
+
+```json
+{
+  "schemaVersion": 1,
+  "editorId": "vendor.device-editor",
+  "assembly": "Vendor.DeviceEditor.dll",
+  "contributionType": "Vendor.DeviceEditor.DeviceEditorContribution",
+  "presenterType": "Vendor.DeviceEditor.Avalonia.DeviceEditorPresenter"
+}
+```
+
+The manifest structure is validated by [`studio-editor.schema.json`](../schemas/studio-editor.schema.json).
+Both named types must be public concrete implementations with public
+parameterless constructors, and their contribution/presenter editor IDs must
+match the manifest's `editorId`.
 
 ## External protocol proof
 Create separate sample repository/solution against packed public SDK only. Implement a length-prefixed echo protocol and register `protocol.example.echo` and optional framer. Build DLL + manifest. Start original published host, load profile referencing IDs, send request over in-memory and serial where compatible, verify decoded command and response. Compare engine binary hash before/after. Include positive and negative contract tests; no core source reference. This is a mandatory MVP gate, not postponed to P16.

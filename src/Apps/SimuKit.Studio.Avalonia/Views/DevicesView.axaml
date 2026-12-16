@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             x:DataType="vm:StudioShellViewModel"
+             x:Class="SimuKit.Studio.Avalonia.Views.DevicesView">
+  <Grid Margin="24,19,24,24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Devices" FontSize="28" FontWeight="Bold" />
+        <TextBlock Text="Inspect workspace devices, open their graphical editors, and control the active simulation."
+                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
+        <Button Content="Open workspace" Command="{Binding Workspace.OpenCommand}" />
+        <Button Content="Manage profiles" Classes="primary" Command="{Binding SelectModuleCommand}" CommandParameter="workspace" />
+      </WrapPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+      <Border Classes="panel" Padding="15,12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Devices" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Text="{Binding Workspace.DashboardDeviceCount}" FontSize="22" FontWeight="Bold" />
+          <TextBlock Text="{Binding Workspace.DashboardRunningDeviceCount, StringFormat='{}{0} running'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Serial" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Text="{Binding Workspace.DashboardSerialDeviceCount}" FontSize="22" FontWeight="Bold" />
+          <TextBlock Text="Configured profiles" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="HTTP" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Text="{Binding Workspace.DashboardHttpDeviceCount}" FontSize="22" FontWeight="Bold" />
+          <TextBlock Text="Configured profiles" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.55*,12,1*" ColumnSpacing="0">
+      <Grid RowDefinitions="260,*" RowSpacing="12">
+        <Border Classes="panel" Padding="15">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Device inventory" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="All device profiles referenced by the open workspace." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="1.25*,75,*,90" Background="#202B39" MinHeight="32">
+              <TextBlock Text="Name / ID" Margin="8,7" FontSize="11" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="1" Text="Transport" Margin="5,7" FontSize="11" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="2" Text="Endpoint" Margin="5,7" FontSize="11" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="3" Text="Status" Margin="5,7" FontSize="11" FontWeight="SemiBold" />
+            </Grid>
+            <ListBox Grid.Row="2" ItemsSource="{Binding Workspace.DashboardDevices}"
+                     SelectedItem="{Binding Workspace.SelectedDashboardDevice}"
+                     Background="Transparent" BorderThickness="0" Padding="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:StudioDashboardDeviceViewModel">
+                  <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" MinHeight="31" Padding="7,5">
+                    <Grid ColumnDefinitions="1.25*,75,*,90">
+                      <TextBlock Text="{Binding DisplayNameAndId}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding Transport}" FontSize="11" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding Endpoint}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding State}" FontSize="11" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <WrapPanel Grid.Row="3" ItemSpacing="7">
+              <Button Content="▶ Start all enabled" Classes="success" Command="{Binding Workspace.StartCommand}"
+                      IsEnabled="{Binding Workspace.IsNotRunning}" />
+              <Button Content="■ Stop all" Command="{Binding Workspace.StopCommand}" IsEnabled="{Binding Workspace.IsRunning}" />
+              <Button Content="Reset selected" Command="{Binding Workspace.ResetDeviceCommand}"
+                      CommandParameter="{Binding Workspace.SelectedDashboardDevice.Id}"
+                      IsEnabled="{Binding Workspace.HasSelectedRuntimeDevice}" />
+            </WrapPanel>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Classes="panel" Padding="15">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Selected device" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Workspace.SelectedDashboardDevice.Name, FallbackValue='Select a device from the inventory'}"
+                         FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="7" ColumnSpacing="8">
+              <TextBlock Text="Device ID" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding Workspace.SelectedDashboardDevice.Id}" />
+              <TextBlock Grid.Row="1" Text="Transport" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Workspace.SelectedDashboardDevice.Transport}" />
+              <TextBlock Grid.Row="2" Text="Endpoint" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.SelectedDashboardDevice.Endpoint}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="3" Text="Profile" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Workspace.SelectedProfile.Reference}" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <WrapPanel Grid.Row="2" ItemSpacing="7">
+              <Button Content="Serial editor" Command="{Binding SelectModuleCommand}" CommandParameter="serial" IsEnabled="{Binding Workspace.HasSelectedDashboardDevice}" />
+              <Button Content="HTTP editor" Command="{Binding SelectModuleCommand}" CommandParameter="http" IsEnabled="{Binding Workspace.HasSelectedDashboardDevice}" />
+              <Button Content="Protocol designer" Command="{Binding SelectModuleCommand}" CommandParameter="protocol" IsEnabled="{Binding Workspace.HasSelectedDashboardDevice}" />
+              <Button Content="Live controls" Classes="primary" Command="{Binding SelectModuleCommand}" CommandParameter="events" IsEnabled="{Binding Workspace.HasSelectedDashboardDevice}" />
+            </WrapPanel>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <Grid Grid.Column="2" RowDefinitions="1.2*,12,1*">
+        <Border Classes="panel" Padding="15">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Runtime inspector" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Live snapshot · read-only" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Spacing="8" IsVisible="{Binding Workspace.HasSelectedRuntimeDevice}">
+              <Border Background="#17212D" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="2,0,0,0" Padding="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="● Running" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Workspace.DeviceManagerSessionLabel}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Grid ColumnDefinitions="95,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                <TextBlock Text="State" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedDevice.State}" IsReadOnly="True" />
+                <TextBlock Grid.Row="1" Text="Endpoint" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Workspace.SelectedDevice.Endpoint}" IsReadOnly="True" />
+                <TextBlock Grid.Row="2" Text="Last activity" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.SelectedRuntimeLastActivity}" IsReadOnly="True" />
+              </Grid>
+              <TextBlock Text="Runtime variables" FontSize="12" FontWeight="SemiBold" />
+              <ItemsControl ItemsSource="{Binding Workspace.SelectedRuntimeVariables}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="*,*" Margin="0,2">
+                      <TextBlock Text="{Binding Key}" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <Border Grid.Row="1" Background="#17212D" Padding="12" IsVisible="{Binding !Workspace.HasSelectedRuntimeDevice}">
+              <StackPanel Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="No runtime snapshot for the selected device." FontWeight="SemiBold" />
+                <TextBlock Text="Start the workspace simulation to inspect its state, endpoint, and variables." FontSize="11"
+                           Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Classes="panel" Padding="15">
+          <StackPanel Spacing="9">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Profile location" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Source configuration from the current workspace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <Border Background="#17212D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10">
+              <StackPanel Spacing="5">
+                <TextBlock Text="PATH" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding Workspace.SelectedProfile.FullPath, FallbackValue='No profile selected'}"
+                           FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <TextBlock Text="Select an editor to change this profile. Configuration is saved through the profile workflow."
+                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            <WrapPanel ItemSpacing="7">
+              <Button Content="Profiles" Command="{Binding SelectModuleCommand}" CommandParameter="workspace" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

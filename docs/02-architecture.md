@@ -5,7 +5,7 @@
 flowchart LR
  App[Application under test] <-->|Serial / HTTP / network| End[Transport plugins]
  Tests[Integration tests] --> API[Public host API]
- Studio[WPF Studio] --> API
+ Studio[Avalonia Studio] --> API
  CLI[CLI] --> API
  Server[Remote control server] --> API
  API --> Kernel[Simulation microkernel]
@@ -35,8 +35,9 @@ flowchart TD
  DefaultPlugins --> ReferencePlugins
  Testing --> Engine
  Testing --> Abstractions
- Studio --> Engine
- Studio --> DefaultPlugins
+ StudioAvalonia --> StudioHosting
+ StudioAvalonia --> StudioViewModels
+ StudioHosting --> DefaultPlugins
  CLI --> Engine
  CLI --> DefaultPlugins
  Server --> Engine
@@ -48,13 +49,12 @@ flowchart TD
  StudioViewModels --> StudioCore
  StudioCore --> Configuration
  StudioCore --> Testing
- Studio --> DefaultPlugins
 ```
 Domain is internal or BCL-only shared value contracts; avoid cycles. PluginSdk is a convenience package referencing the canonical contract assembly, not a second copy of interfaces. Composition roots register plugins explicitly; `DefaultPlugins` excludes driver-installing components, includes Existing provider. Testing API uses public engine API, no direct WPF or specific provider dependency. Cross-platform solution filter excludes WPF.
 
 `SimuKit.Server.Contracts` contains BCL-only versioned wire models. `SimuKit.Server.Client` depends only on those models and BCL HTTP/WebSocket APIs. The ASP.NET Core server is an application composition root and may compose the Testing SDK and selected virtual-port providers; neither server nor client is referenced by Engine or plugin contracts.
 
-Studio is split into a Windows-only WPF composition root, portable `Studio.ViewModels` and portable `Studio.Core` services. The core uses the canonical configuration loader and Testing SDK; only the WPF composition root selects `DefaultPlugins` and resolves trusted dynamic extensions. Neither core nor view models reference WPF or concrete plugins.
+Studio is split into a portable Avalonia composition root, portable `Studio.Hosting`, `Studio.ViewModels`, and `Studio.Core` services. The core uses the canonical configuration loader and Testing SDK; only application composition selects `DefaultPlugins` and resolves trusted dynamic extensions. Neither core nor view models reference WPF, Avalonia, or concrete optional UI companions. The WPF application remains in the solution only until Avalonia visual and functional acceptance.
 
 ## Repository structure
 ```
@@ -88,7 +88,8 @@ Workspace -> validated immutable device definitions -> session factory -> adapte
 | Mode | Components | Platform |
 |---|---|---|
 | Embedded | Engine + selected plugins in test/application process | .NET supported OS |
-| WPF | Windows desktop composition root + engine | Windows only |
+| Desktop Studio | Avalonia composition root + engine | Windows/Linux/macOS, subject to transport/provider support |
+| WPF migration reference | Existing WPF app and reference-only views | Windows only; temporary |
 | CLI | headless host | Windows/Linux/macOS subject to plugins |
 | Server | ASP.NET control plane + session hosts | same |
 | Docker | headless network/in-memory, optional explicitly configured PTY | Linux containers |
@@ -100,7 +101,7 @@ Management and simulated traffic endpoints are separate; server APIs authenticat
 - ADR-002 JSON-first; explicit semantics, schema extension hooks, no executable arbitrary code in profile.
 - ADR-003 Per-device single-reader actor; parallel across devices; I/O independent from state mutation; bounded queues.
 - ADR-004 Virtual ports independent lease providers, not driver dependencies; no silent fallback.
-- ADR-005 Headless-first, WPF/MVVM consumer; no UI types in contracts.
+- ADR-005 records the historical WPF/MVVM consumer decision; superseded for the Studio presentation by ADR-024. No UI types in runtime contracts.
 - ADR-006 In-process trusted plugins only in MVP; later process isolation for untrusted code; dynamic loading not sandbox.
 - ADR-007 TimeProvider for engine-controlled timing; OS timeout behavior remains real.
 - ADR-008 Local persistence optional; JSON profiles and bounded memory required, SQLite only for Studio history/indexes if justified.

@@ -9,8 +9,10 @@ using SimuKit.Studio.Core;
 
 namespace SimuKit.Studio;
 
-internal sealed class StudioPublisher : IStudioPublisher
+/// <summary>Copies the current Studio application directory to a portable destination.</summary>
+public sealed class StudioPublisher : IStudioPublisher
 {
+    /// <inheritdoc />
     public async Task<string> PublishPortableAsync(string destinationRoot, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);

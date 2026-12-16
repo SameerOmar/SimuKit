@@ -1,0 +1,47 @@
+{
+  "gateway": "checkout-com",
+  "publicBaseUrl": "http://127.0.0.1:18107",
+  "upstreamBaseUrl": "http://127.0.0.1:19107",
+  "referenceBaseUrl": "https://api.sandbox.checkout.com",
+  "examplePath": "/payments",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/checkout-com",
+  "signingScheme": "checkout-raw-sha256",
+  "secret": "simukit_local_checkout-com",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "payment-approve": {
+      "event": "payment_approved",
+      "state": "authorized"
+    },
+    "payment-decline": {
+      "event": "payment_declined",
+      "state": "failed"
+    },
+    "capture-authorized": {
+      "event": "payment_captured",
+      "state": "captured"
+    },
+    "refund-captured": {
+      "event": "payment_refunded",
+      "state": "refunded"
+    },
+    "void-authorized": {
+      "event": "payment_voided",
+      "state": "canceled"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": 1000,
+    "currency": "USD"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

@@ -1,0 +1,580 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "paypal",
+  "name": "PayPal Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": "10.00",
+      "currency": "USD"
+    }
+  },
+  "rules": [
+    {
+      "id": "token",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/oauth2/token"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "access_token": "simukit_local_only",
+          "token_type": "Bearer",
+          "expires_in": 3600
+        }
+      }
+    },
+    {
+      "id": "create-order",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/checkout/orders"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "SIMORDER001",
+          "status": "CREATED",
+          "intent": "AUTHORIZE",
+          "purchase_units": [
+            {
+              "amount": {
+                "currency_code": "${variables.currency}",
+                "value": "${variables.amount}"
+              }
+            }
+          ]
+        }
+      },
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "created"
+        }
+      ]
+    },
+    {
+      "id": "authorize-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/checkout/orders/SIMORDER001/authorize"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "SIMORDER001",
+          "status": "COMPLETED",
+          "purchase_units": [
+            {
+              "payments": {
+                "authorizations": [
+                  {
+                    "id": "SIMAUTH001",
+                    "status": "CREATED",
+                    "amount": {
+                      "currency_code": "${variables.currency}",
+                      "value": "${variables.amount}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "authorized"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paypal",
+            "event": "PAYMENT.AUTHORIZATION.CREATED",
+            "state": "authorized"
+          }
+        }
+      ]
+    },
+    {
+      "id": "authorize-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/checkout/orders/SIMORDER001/authorize"
+      },
+      "response": {
+        "statusCode": 422,
+        "contentType": "application/json",
+        "body": {
+          "name": "UNPROCESSABLE_ENTITY",
+          "details": [
+            {
+              "issue": "INSTRUMENT_DECLINED"
+            }
+          ]
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "id": "authorize-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/checkout/orders/SIMORDER001/authorize"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "SIMORDER001",
+          "status": "PAYER_ACTION_REQUIRED",
+          "intent": "AUTHORIZE",
+          "purchase_units": [
+            {
+              "amount": {
+                "currency_code": "${variables.currency}",
+                "value": "${variables.amount}"
+              }
+            }
+          ]
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "authorize-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/checkout/orders/SIMORDER001/authorize"
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ]
+    },
+    {
+      "id": "capture-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/authorizations/SIMAUTH001/capture"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "SIMCAP001",
+          "status": "COMPLETED",
+          "amount": {
+            "currency_code": "${variables.currency}",
+            "value": "${variables.amount}"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paypal",
+            "event": "PAYMENT.CAPTURE.COMPLETED",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "capture-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/authorizations/SIMAUTH001/capture"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "get-capture-captured",
+      "priority": 100,
+      "match": {
+        "method": "GET",
+        "path": "/v2/payments/captures/SIMCAP001"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "SIMCAP001",
+          "status": "COMPLETED",
+          "amount": {
+            "currency_code": "${variables.currency}",
+            "value": "${variables.amount}"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ]
+    },
+    {
+      "id": "get-capture-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "GET",
+        "path": "/v2/payments/captures/SIMCAP001"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/captures/SIMCAP001/refund"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "SIMREF001",
+          "status": "COMPLETED",
+          "amount": {
+            "currency_code": "${variables.currency}",
+            "value": "${variables.amount}"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paypal",
+            "event": "PAYMENT.CAPTURE.REFUNDED",
+            "state": "refunded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/captures/SIMCAP001/refund"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "void-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/authorizations/SIMAUTH001/void"
+      },
+      "response": {
+        "statusCode": 204,
+        "contentType": "application/json",
+        "body": null
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paypal",
+            "event": "PAYMENT.AUTHORIZATION.VOIDED",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "void-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v2/payments/authorizations/SIMAUTH001/void"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": "10.00"
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "USD"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "authorize-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "authorize-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/paypal",
+    "formatter": "webhook.payload.paypal",
+    "signer": "webhook.signer.paypal",
+    "secret": "simukit_local_paypal",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "PAYMENT.AUTHORIZATION.CREATED",
+      "PAYMENT.CAPTURE.COMPLETED",
+      "PAYMENT.CAPTURE.REFUNDED",
+      "PAYMENT.AUTHORIZATION.VOIDED"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": "10.00",
+      "currency": "USD"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "editorId": "sample.partner.json",
+  "assembly": "SimuKit.Studio.EditorCompanion.Sample.dll",
+  "contributionType": "SimuKit.Studio.EditorCompanion.Sample.SampleJsonEditorContribution",
+  "presenterType": "SimuKit.Studio.EditorCompanion.Sample.SampleJsonEditorPresenter"
+}

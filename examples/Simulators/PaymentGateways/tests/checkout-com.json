@@ -1,0 +1,48 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "payment",
+      "method": "POST",
+      "path": "/payments",
+      "body": {
+        "source": {
+          "type": "token",
+          "token": "tok_local"
+        },
+        "amount": 1000,
+        "currency": "USD",
+        "capture": false
+      },
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "payment-approve"
+    },
+    {
+      "name": "capture",
+      "method": "POST",
+      "path": "/payments/pay_simukit001/captures",
+      "body": {},
+      "expectedStatus": 202,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "capture-authorized"
+    },
+    {
+      "name": "get",
+      "method": "GET",
+      "path": "/payments/pay_simukit001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "get-captured"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/payments/pay_simukit001/refunds",
+      "body": {},
+      "expectedStatus": 202,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

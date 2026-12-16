@@ -1,0 +1,43 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "intention",
+      "method": "POST",
+      "path": "/v1/intention/",
+      "body": {
+        "amount": 1000,
+        "currency": "EGP",
+        "payment_methods": [
+          1
+        ],
+        "items": [],
+        "billing_data": {}
+      },
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "created",
+      "matchedRuleId": "intention"
+    },
+    {
+      "name": "local-checkout",
+      "method": "POST",
+      "path": "/simukit/checkout",
+      "body": {},
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "local-checkout-approve"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/api/acceptance/void_refund/refund",
+      "body": {
+        "transaction_id": "900002",
+        "amount_cents": "1000"
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

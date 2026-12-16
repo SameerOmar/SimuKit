@@ -1,0 +1,30 @@
+{
+  "gateway": "braintree",
+  "publicBaseUrl": "http://127.0.0.1:18105",
+  "upstreamBaseUrl": "http://127.0.0.1:19105",
+  "referenceBaseUrl": "https://payments.sandbox.braintree-api.com",
+  "examplePath": "/graphql",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/braintree",
+  "signingScheme": "braintree-signed-xml",
+  "secret": "simukit_local_braintree",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {},
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": "10.00",
+    "currency": "USD"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3,
+  "manualEvents": {
+    "transaction_settled": "captured",
+    "transaction_settlement_declined": "failed"
+  }
+}

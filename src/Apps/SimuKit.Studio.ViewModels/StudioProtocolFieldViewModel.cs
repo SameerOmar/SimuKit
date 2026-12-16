@@ -9,14 +9,20 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
     public static IReadOnlyList<string> Types { get; } = ["uint8", "int8", "uint16", "int16", "uint32", "int32", "hex", "bytes", "ascii"];
     /// <summary>Byte order choices supported by the packet settings schema.</summary>
     public static IReadOnlyList<string> ByteOrders { get; } = ["bigEndian", "littleEndian"];
+    /// <summary>Field source modes supported by the packet settings schema.</summary>
+    public static IReadOnlyList<string> Sources { get; } = ["payload", "constant", "length"];
     /// <summary>Creates a field row with values loaded from the profile.</summary>
-    public StudioProtocolFieldViewModel(string name, int offset, string type, int length, string byteOrder)
+    public StudioProtocolFieldViewModel(string name, int offset, string type, int length, string byteOrder,
+        string source = "payload", string constantValueText = "0", string lengthOf = "")
     {
         _nameValue = name;
         _offsetValue = offset;
         _typeValue = type;
         _lengthValue = length;
         _byteOrderValue = byteOrder;
+        _sourceValue = source;
+        _constantValueText = constantValueText;
+        _lengthOfValue = lengthOf;
     }
 
     /// <summary>Notifies the owning editor that the field was changed.</summary>
@@ -31,6 +37,23 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
     [ObservableProperty] private int _lengthValue;
     /// <summary>Byte order for multi-byte integer values.</summary>
     [ObservableProperty] private string _byteOrderValue;
+    /// <summary>Source mode: payload, constant, or calculated length.</summary>
+    [ObservableProperty] private string _sourceValue;
+    /// <summary>Graphical constant value as a scalar string or numeric literal.</summary>
+    [ObservableProperty] private string _constantValueText;
+    /// <summary>Packet field whose encoded byte length is written by a length source.</summary>
+    [ObservableProperty] private string _lengthOfValue;
+    /// <summary>Whether constant value controls should be visible.</summary>
+    public bool IsConstantSource => StringComparer.Ordinal.Equals(SourceValue, "constant");
+    /// <summary>Whether calculated length target controls should be visible.</summary>
+    public bool IsLengthSource => StringComparer.Ordinal.Equals(SourceValue, "length");
+    /// <summary>Compact field source/value description for the graphical packet table.</summary>
+    public string SourceSummary => SourceValue switch
+    {
+        "constant" => $"Constant: {ConstantValueText}",
+        "length" => $"Length of {LengthOfValue}",
+        _ => "Payload"
+    };
 
     /// <summary>Number of bytes occupied by the field according to its selected data type.</summary>
     public int EncodedLength => TypeValue switch
@@ -57,4 +80,21 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
         Changed?.Invoke(this, EventArgs.Empty);
     }
     partial void OnByteOrderValueChanged(string value) => Changed?.Invoke(this, EventArgs.Empty);
+    partial void OnSourceValueChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsConstantSource));
+        OnPropertyChanged(nameof(IsLengthSource));
+        OnPropertyChanged(nameof(SourceSummary));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+    partial void OnConstantValueTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(SourceSummary));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+    partial void OnLengthOfValueChanged(string value)
+    {
+        OnPropertyChanged(nameof(SourceSummary));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 }

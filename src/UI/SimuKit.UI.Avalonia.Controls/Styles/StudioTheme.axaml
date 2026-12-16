@@ -1,0 +1,109 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <Color x:Key="StudioAppBackground">#111923</Color>
+    <Color x:Key="StudioPanelBackground">#1B2431</Color>
+    <Color x:Key="StudioBorder">#384454</Color>
+    <Color x:Key="StudioPrimary">#1478F2</Color>
+    <Color x:Key="StudioSuccess">#27C752</Color>
+    <Color x:Key="StudioWarning">#F2B65D</Color>
+    <Color x:Key="StudioError">#F17680</Color>
+    <Color x:Key="StudioTextPrimary">#F1F5F9</Color>
+    <Color x:Key="StudioTextSecondary">#A4B2C5</Color>
+    <Color x:Key="StudioShellBackground">#151F2B</Color>
+    <Color x:Key="StudioControlBackground">#17212D</Color>
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="{DynamicResource StudioAppBackground}" />
+    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="{DynamicResource StudioPanelBackground}" />
+    <SolidColorBrush x:Key="BorderBrush" Color="{DynamicResource StudioBorder}" />
+    <SolidColorBrush x:Key="PrimaryBrush" Color="{DynamicResource StudioPrimary}" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="{DynamicResource StudioSuccess}" />
+    <SolidColorBrush x:Key="WarningBrush" Color="{DynamicResource StudioWarning}" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="{DynamicResource StudioError}" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{DynamicResource StudioTextPrimary}" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{DynamicResource StudioTextSecondary}" />
+    <SolidColorBrush x:Key="ShellBackgroundBrush" Color="{DynamicResource StudioShellBackground}" />
+    <SolidColorBrush x:Key="ControlBackgroundBrush" Color="{DynamicResource StudioControlBackground}" />
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="FontFamily" Value="Segoe UI" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.success">
+    <Setter Property="Background" Value="#168738" />
+    <Setter Property="BorderBrush" Value="#168738" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.nav-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="Margin" Value="5,2" />
+  </Style>
+  <Style Selector="Button:disabled">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+  </Style>
+  <Style Selector="Button.nav-item:disabled">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.nav-item.selected">
+    <Setter Property="Background" Value="#234879" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="BorderBrush" Value="#234879" />
+  </Style>
+  <Style Selector="Button.nav-item.future">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="Opacity" Value="0.82" />
+  </Style>
+  <Style Selector="Button.window-chrome">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Width" Value="52" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.window-chrome:pointerover">
+    <Setter Property="Background" Value="#2A3544" />
+  </Style>
+  <Style Selector="Button.window-chrome.close:pointerover">
+    <Setter Property="Background" Value="#C42B1C" />
+  </Style>
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+  </Style>
+</Styles>

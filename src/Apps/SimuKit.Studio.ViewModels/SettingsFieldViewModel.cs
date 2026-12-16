@@ -26,6 +26,8 @@ public partial class SettingsFieldViewModel(string name, string type, string val
     public bool IsSecret { get; } = secret;
     /// <summary>Allowed choices for an enum-backed input.</summary>
     public ImmutableArray<string> AllowedValues { get; } = allowedValues;
+    /// <summary>Whether the field uses a fixed set of schema-defined choices.</summary>
+    public bool HasAllowedValues => !AllowedValues.IsDefaultOrEmpty;
     /// <summary>Current editable JSON scalar value.</summary>
     [ObservableProperty]
     private string _value = value;

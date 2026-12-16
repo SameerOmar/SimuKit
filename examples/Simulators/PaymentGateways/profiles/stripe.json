@@ -1,0 +1,773 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "stripe",
+  "name": "Stripe Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "usd"
+    }
+  },
+  "rules": [
+    {
+      "id": "create-intent",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "requires_confirmation",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": 0
+        }
+      },
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "created"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.created",
+            "state": "created"
+          }
+        }
+      ]
+    },
+    {
+      "id": "confirm-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/confirm"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "requires_capture",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": "${variables.amount}",
+          "amount_received": 0
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "authorized"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.amount_capturable_updated",
+            "state": "authorized"
+          }
+        }
+      ]
+    },
+    {
+      "id": "confirm-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/confirm"
+      },
+      "response": {
+        "statusCode": 402,
+        "contentType": "application/json",
+        "body": {
+          "error": {
+            "type": "card_error",
+            "code": "card_declined",
+            "decline_code": "generic_decline",
+            "message": "Synthetic decline"
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.payment_failed",
+            "state": "failed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "confirm-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/confirm"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "requires_action",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": 0
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.requires_action",
+            "state": "pending"
+          }
+        }
+      ]
+    },
+    {
+      "id": "confirm-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/confirm"
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ]
+    },
+    {
+      "id": "capture-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/capture"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "succeeded",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": "${variables.amount}"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.succeeded",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "capture-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/capture"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "retrieve-captured",
+      "priority": 100,
+      "match": {
+        "method": "GET",
+        "path": "/v1/payment_intents/pi_simukit_001"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "succeeded",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": "${variables.amount}"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ]
+    },
+    {
+      "id": "retrieve-refunded",
+      "priority": 100,
+      "match": {
+        "method": "GET",
+        "path": "/v1/payment_intents/pi_simukit_001"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "succeeded",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": "${variables.amount}"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "refunded"
+        }
+      ]
+    },
+    {
+      "id": "retrieve-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "GET",
+        "path": "/v1/payment_intents/pi_simukit_001"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "retrieve-authorized-authorized",
+      "priority": 100,
+      "match": {
+        "method": "GET",
+        "path": "/v1/payment_intents/pi_simukit_001"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "requires_capture",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": "${variables.amount}",
+          "amount_received": 0
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ]
+    },
+    {
+      "id": "retrieve-authorized-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "GET",
+        "path": "/v1/payment_intents/pi_simukit_001"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "cancel-created",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/cancel"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "canceled",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": 0
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.canceled",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancel-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/cancel"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "canceled",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": 0
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.canceled",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancel-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/cancel"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit_001",
+          "object": "payment_intent",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "status": "canceled",
+          "capture_method": "manual",
+          "livemode": false,
+          "client_secret": "pi_simukit_001_secret_local_test",
+          "amount_capturable": 0,
+          "amount_received": 0
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "pending"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "payment_intent.canceled",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancel-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v1/payment_intents/pi_simukit_001/cancel"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/refunds"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "re_simukit_001",
+          "object": "refund",
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "payment_intent": "pi_simukit_001",
+          "status": "succeeded"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "stripe",
+            "event": "refund.created",
+            "state": "refunded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/v1/refunds"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": 1000
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "usd"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "confirm-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "confirm-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/stripe",
+    "formatter": "webhook.payload.stripe",
+    "signer": "webhook.signer.stripe",
+    "secret": "whsec_simukit_local_test",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "payment_intent.created",
+      "payment_intent.amount_capturable_updated",
+      "payment_intent.payment_failed",
+      "payment_intent.requires_action",
+      "payment_intent.succeeded",
+      "payment_intent.canceled",
+      "refund.created"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "usd"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal"
+  }
+}

@@ -1,0 +1,492 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "checkout-com",
+  "name": "Checkout.com Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "USD"
+    }
+  },
+  "rules": [
+    {
+      "id": "payment-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "pay_simukit001",
+          "status": "Authorized",
+          "approved": true,
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "response_code": "10000"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "authorized"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "checkout-com",
+            "event": "payment_approved",
+            "state": "authorized"
+          }
+        }
+      ]
+    },
+    {
+      "id": "payment-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "pay_simukit001",
+          "status": "Declined",
+          "approved": false,
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "response_code": "20005"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "checkout-com",
+            "event": "payment_declined",
+            "state": "failed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "payment-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments"
+      },
+      "response": {
+        "statusCode": 202,
+        "contentType": "application/json",
+        "body": {
+          "id": "pay_simukit001",
+          "status": "Pending"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "payment-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments"
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "capture-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments/pay_simukit001/captures"
+      },
+      "response": {
+        "statusCode": 202,
+        "contentType": "application/json",
+        "body": {
+          "action_id": "act_capture_local"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "checkout-com",
+            "event": "payment_captured",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "capture-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/payments/pay_simukit001/captures"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "get-captured",
+      "priority": 100,
+      "match": {
+        "method": "GET",
+        "path": "/payments/pay_simukit001"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": "pay_simukit001",
+          "status": "Captured",
+          "approved": true,
+          "amount": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "response_code": "10000"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ]
+    },
+    {
+      "id": "get-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "GET",
+        "path": "/payments/pay_simukit001"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments/pay_simukit001/refunds"
+      },
+      "response": {
+        "statusCode": 202,
+        "contentType": "application/json",
+        "body": {
+          "action_id": "act_refund_local"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "checkout-com",
+            "event": "payment_refunded",
+            "state": "refunded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/payments/pay_simukit001/refunds"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "void-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/payments/pay_simukit001/voids"
+      },
+      "response": {
+        "statusCode": 202,
+        "contentType": "application/json",
+        "body": {
+          "action_id": "act_void_local"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "checkout-com",
+            "event": "payment_voided",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "void-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/payments/pay_simukit001/voids"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": 1000
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "USD"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "payment-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "payment-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/checkout-com",
+    "formatter": "webhook.payload.checkout-com",
+    "signer": "webhook.signer.checkout-com",
+    "secret": "simukit_local_checkout-com",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "payment_approved",
+      "payment_declined",
+      "payment_captured",
+      "payment_refunded",
+      "payment_voided"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "USD"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal"
+  }
+}

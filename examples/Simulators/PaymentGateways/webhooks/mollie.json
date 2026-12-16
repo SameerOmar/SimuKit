@@ -1,0 +1,35 @@
+{
+  "gateway": "mollie",
+  "publicBaseUrl": "http://127.0.0.1:18109",
+  "upstreamBaseUrl": "http://127.0.0.1:19109",
+  "referenceBaseUrl": "https://api.mollie.com",
+  "examplePath": "/v2/payments",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/mollie",
+  "signingScheme": "mollie-legacy-form",
+  "secret": "simukit_local_mollie",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "local-checkout-approve": {
+      "event": "payment.status_changed",
+      "state": "captured"
+    },
+    "local-checkout-decline": {
+      "event": "payment.status_changed",
+      "state": "failed"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": "10.00",
+    "currency": "EUR"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

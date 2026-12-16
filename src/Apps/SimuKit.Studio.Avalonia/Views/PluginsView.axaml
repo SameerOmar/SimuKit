@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             xmlns:plugin="using:SimuKit.Abstractions.Plugins"
+             x:Class="SimuKit.Studio.Avalonia.Views.PluginsView"
+             x:Name="PluginRoot"
+             x:DataType="vm:StudioShellViewModel">
+  <Grid Margin="24,19,24,22" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="4"><TextBlock Text="Plugin Manager" FontSize="28" FontWeight="Bold" /><TextBlock Text="Inspect registered extensions and explicitly approve external executable plugins." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" /></StackPanel>
+      <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+        <Button Content="Load settings schema" Command="{Binding PluginManager.LoadSettingsSchemaCommand}" IsEnabled="{Binding PluginManager.HasSelectedSettingsSchema}" />
+        <Button Classes="primary" Content="Trust plugin directory…" Command="{Binding PluginManager.TrustPluginDirectoryCommand}" IsEnabled="{Binding !Workspace.IsRunning}" />
+      </WrapPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+      <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Plugins" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding PluginManager.PluginDescriptors.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Registered by the host" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Extensions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding PluginManager.Extensions.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Contracts discovered" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Trust boundary" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="Explicit approval" FontSize="18" FontWeight="Bold" /><TextBlock Text="External code runs in-process" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+    </Grid>
+
+    <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="12">
+      <Border Classes="panel" Padding="12"><TextBlock Text="{Binding PluginManager.Status}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
+      <Grid Grid.Row="1" ColumnDefinitions="1*,12,1.15*">
+        <Border Classes="panel" Padding="14">
+          <Grid RowDefinitions="Auto,Auto,*">
+            <StackPanel Margin="0,0,0,9" Spacing="3"><TextBlock Text="Registered plugin catalog" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Static and explicitly trusted plugins currently loaded by this host." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,10"><TextBlock Text="Extension" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Grid.Column="1" ItemsSource="{Binding PluginManager.Extensions}" SelectedItem="{Binding PluginManager.SelectedExtension}" DisplayMemberBinding="{Binding Id}" PlaceholderText="Select a registered extension" /></Grid>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="125,*,110,110" Background="#202B39" MinHeight="34"><TextBlock Text="Plugin ID" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="1" Text="Version" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="2" Text="Contract min" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="3" Text="Contract max" Margin="8" FontWeight="SemiBold" FontSize="12" /></Grid>
+                <ItemsControl ItemsSource="{Binding PluginManager.PluginDescriptors}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="plugin:PluginDescriptor"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2"><Grid ColumnDefinitions="125,*,110,110" MinHeight="34"><TextBlock Text="{Binding Id}" Margin="8,6" FontSize="11" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Text="{Binding Version}" Margin="8,6" FontFamily="Consolas" FontSize="11" /><TextBlock Grid.Column="2" Text="{Binding MinimumContractVersion}" Margin="8,6" FontFamily="Consolas" FontSize="11" /><TextBlock Grid.Column="3" Text="{Binding MaximumContractVersion, TargetNullValue='Unbounded'}" Margin="8,6" FontFamily="Consolas" FontSize="11" /></Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="No plugins are registered in the current host." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !PluginManager.HasPlugins}" />
+                <TextBlock Text="External plugin directories are inspected before code is loaded. Loading is unavailable while a simulation is active." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="2" Classes="panel" Padding="14">
+          <Grid RowDefinitions="Auto,Auto,*">
+            <StackPanel Margin="0,0,0,10" Spacing="3"><TextBlock Text="Extension settings" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Schema-backed fields preserve unsupported values and mask secret properties in the JSON preview." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,8"><TextBlock Text="Selected extension" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding PluginManager.SelectedExtension.Id, FallbackValue='No extension selected'}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" /></Grid>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="8">
+                <ItemsControl ItemsSource="{Binding PluginManager.SettingsForm.Fields}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsFieldViewModel"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,8"><Grid ColumnDefinitions="160,*" ColumnSpacing="10"><StackPanel Spacing="3"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" /><TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" /></StackPanel><Grid Grid.Column="1"><TextBox Text="{Binding Value}" PasswordChar="●" IsVisible="{Binding !HasAllowedValues}" PlaceholderText="Value" /><ComboBox ItemsSource="{Binding AllowedValues}" SelectedItem="{Binding Value}" IsVisible="{Binding HasAllowedValues}" /></Grid></Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding PluginManager.SettingsForm.ValidationMessage}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="8"><Button Content="Validate settings" Command="{Binding PluginManager.SettingsForm.ValidateFormCommand}" /><Button Content="Refresh JSON preview" Command="{Binding PluginManager.SettingsForm.RefreshJsonCommand}" /></WrapPanel>
+                <TextBox Text="{Binding PluginManager.SettingsForm.ResultJson}" IsReadOnly="True" AcceptsReturn="True" MinHeight="150" FontFamily="Consolas" FontSize="11" TextWrapping="NoWrap" VerticalContentAlignment="Top" />
+                <TextBlock Text="Settings are previewed only. This catalog does not silently change plugin-owned runtime configuration." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" />
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

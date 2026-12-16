@@ -1,0 +1,52 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "create",
+      "method": "POST",
+      "path": "/v2/payments",
+      "body": {
+        "amount": {
+          "currency": "EUR",
+          "value": "10.00"
+        },
+        "description": "Local fixture",
+        "redirectUrl": "http://127.0.0.1:18109/simukit/return"
+      },
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "created",
+      "matchedRuleId": "create"
+    },
+    {
+      "name": "local-checkout",
+      "method": "POST",
+      "path": "/simukit/checkout",
+      "body": {},
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "local-checkout-approve"
+    },
+    {
+      "name": "get-paid",
+      "method": "GET",
+      "path": "/v2/payments/tr_simukit001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "get-paid-captured"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/v2/payments/tr_simukit001/refunds",
+      "body": {
+        "amount": {
+          "currency": "EUR",
+          "value": "10.00"
+        }
+      },
+      "expectedStatus": 201,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

@@ -118,7 +118,11 @@ P10 schemas are `protocol-packet-settings.schema.json`,
 offsets and widths; supported values are signed/unsigned 8/16/32-bit integers,
 fixed-length hex, Base64 bytes, and strict ASCII. Layouts are bounded to 1 MiB,
 reject duplicate names and overlapping fields, and use checked integer
-conversion. Optional checksums are `sum8`, `xor8`, `crc16-modbus` and
+conversion. `source` defaults to `payload`; `constant` fields write a validated
+numeric or string `constantValue`, and unsigned `length` fields write and verify
+the configured encoded byte length of the referenced `lengthOf` field. These
+source options are optional, so prior packet definitions keep their payload
+behavior. Optional checksums are `sum8`, `xor8`, `crc16-modbus` and
 `crc32-iso`; checksum bytes are excluded from calculation and default to
 little-endian representation. `crc` additionally accepts widths 8, 16, or 32,
 polynomial, initial value, input/output reflection, xor-out, byte order, and an

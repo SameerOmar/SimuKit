@@ -71,6 +71,43 @@ public sealed class SimuKitTestDevice
         return _device.SetFaultEnabledAsync(faultId, enabled, cancellationToken);
     }
 
+    /// <summary>Waits for a webhook event to reach the requested delivery status.</summary>
+    public async ValueTask<PluginActionHistoryEntry> WaitForWebhookAsync(string eventName, string status, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
+        ValidateTimeout(timeout);
+        using CancellationTokenSource timeoutSource = new(timeout);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
+        long sequence = 0;
+        try
+        {
+            while (true)
+            {
+                ImmutableArray<PluginActionHistoryEntry> history = _device.GetPluginActionHistory("action.webhook.enqueue");
+                PluginActionHistoryEntry? match = history.LastOrDefault(entry => entry.Sequence > sequence &&
+                    StringComparer.Ordinal.Equals(entry.ActionIdName, eventName) && StringComparer.Ordinal.Equals(entry.Status, status));
+                if (match is not null) return match;
+                sequence = history.IsDefaultOrEmpty ? sequence : Math.Max(sequence, history[^1].Sequence);
+                await _device.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, linked.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw Failure($"Timed out waiting for webhook '{eventName}' to reach '{status}'.");
+        }
+    }
+
+    /// <summary>Asserts the retained number of successful webhook deliveries for an event.</summary>
+    public void VerifyWebhookDelivered(string eventName, Times times)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
+        ArgumentNullException.ThrowIfNull(times);
+        int count = _device.GetPluginActionHistory("action.webhook.enqueue").Count(entry =>
+            StringComparer.Ordinal.Equals(entry.ActionIdName, eventName) && entry.Status is "Delivered" or "DuplicateDelivered");
+        if (!times.Matches(count)) throw Failure($"Webhook '{eventName}' expected {times}, actual successful delivery count was {count}.");
+    }
+
     /// <summary>Waits for a state reached after the host's readiness barrier.</summary>
     public ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, CancellationToken cancellationToken = default)
     {

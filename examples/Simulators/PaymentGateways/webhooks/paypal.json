@@ -1,0 +1,43 @@
+{
+  "gateway": "paypal",
+  "publicBaseUrl": "http://127.0.0.1:18102",
+  "upstreamBaseUrl": "http://127.0.0.1:19102",
+  "referenceBaseUrl": "https://api-m.sandbox.paypal.com",
+  "examplePath": "/v2/checkout/orders",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/paypal",
+  "signingScheme": "paypal-local-rsa-sha256",
+  "secret": "simukit_local_paypal",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "authorize-approve": {
+      "event": "PAYMENT.AUTHORIZATION.CREATED",
+      "state": "authorized"
+    },
+    "capture-authorized": {
+      "event": "PAYMENT.CAPTURE.COMPLETED",
+      "state": "captured"
+    },
+    "refund-captured": {
+      "event": "PAYMENT.CAPTURE.REFUNDED",
+      "state": "refunded"
+    },
+    "void-authorized": {
+      "event": "PAYMENT.AUTHORIZATION.VOIDED",
+      "state": "canceled"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": "10.00",
+    "currency": "USD"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

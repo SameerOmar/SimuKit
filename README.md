@@ -19,6 +19,19 @@ The HTTP sample starts a real loopback Kestrel device and sends a fictitious pay
 
 For OS-visible serial, install and configure a supported provider and its prerequisites first; SimuKit does not install drivers. See the [serial quickstart and provider guide](docs/getting-started.md#os-visible-serial-device).
 
+## Payment gateway Simulators
+
+`examples/Simulators/PaymentGateways/` contains ten synthetic, loopback-only payment gateway Simulators, their canonical combined workspace, and ordered API request fixtures. Validate and start them with the CLI:
+
+```powershell
+dotnet run --project src/Apps/SimuKit.Cli -- validate examples/Simulators/PaymentGateways/simulator.json
+dotnet run --project src/Apps/SimuKit.Cli -- run examples/Simulators/PaymentGateways/simulator.json
+```
+
+The HTTP transport binds each Simulator to an ephemeral loopback port; use the bound endpoint printed by `run`. The profiles use the built-in `transport.http`, `protocol.http`, `behavior.generic`, and `fault.delay` extensions. They are deterministic test fixtures, not certified vendor API emulators, and never call real payment hosts. See the [Simulator pack guide](examples/Simulators/PaymentGateways/README.md) for supported operations, fixture execution, and limitations.
+
+The pack's provider event actions enqueue asynchronous outbound notifications through the reusable Webhooks plugin. Configure only a local receiver in these examples. Delivery history and test fault modes are included; only the Stripe signature/event path has been verified with an official provider SDK (Stripe.net 47.4.0). See the pack guide for the exact signature coverage and compatibility limits.
+
 ## Documentation
 
 - [Getting started and serial prerequisites](docs/getting-started.md)

@@ -1,0 +1,65 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "create-intent",
+      "method": "POST",
+      "path": "/v1/payment_intents",
+      "body": {
+        "amount": 1000,
+        "currency": "usd",
+        "capture_method": "manual"
+      },
+      "expectedStatus": 200,
+      "contentType": "application/x-www-form-urlencoded",
+      "expectedFixtureStatus": "created",
+      "matchedRuleId": "create-intent",
+      "encodedBody": "amount=1000&currency=usd&capture_method=manual"
+    },
+    {
+      "name": "confirm",
+      "method": "POST",
+      "path": "/v1/payment_intents/pi_simukit_001/confirm",
+      "body": {
+        "payment_method": "pm_card_visa"
+      },
+      "expectedStatus": 200,
+      "contentType": "application/x-www-form-urlencoded",
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "confirm-approve",
+      "encodedBody": "payment_method=pm_card_visa"
+    },
+    {
+      "name": "capture",
+      "method": "POST",
+      "path": "/v1/payment_intents/pi_simukit_001/capture",
+      "body": {},
+      "expectedStatus": 200,
+      "contentType": "application/x-www-form-urlencoded",
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "capture-authorized",
+      "encodedBody": ""
+    },
+    {
+      "name": "retrieve",
+      "method": "GET",
+      "path": "/v1/payment_intents/pi_simukit_001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "retrieve-captured"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/v1/refunds",
+      "body": {
+        "payment_intent": "pi_simukit_001"
+      },
+      "expectedStatus": 200,
+      "contentType": "application/x-www-form-urlencoded",
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured",
+      "encodedBody": "payment_intent=pi_simukit_001"
+    }
+  ]
+}

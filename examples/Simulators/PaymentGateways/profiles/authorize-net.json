@@ -1,0 +1,894 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "authorize-net",
+  "name": "Authorize.net Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": "10.00",
+      "currency": "USD"
+    }
+  },
+  "rules": [
+    {
+      "id": "authorize-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authOnlyTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "1",
+            "transId": "900000001",
+            "authCode": "SIM001",
+            "messages": [
+              {
+                "code": "1",
+                "description": "Approved"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Ok",
+            "message": [
+              {
+                "code": "I00001",
+                "text": "Approved"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "authorized"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "authorize-net",
+            "event": "net.authorize.payment.authorization.created",
+            "state": "authorized"
+          }
+        }
+      ]
+    },
+    {
+      "id": "authorize-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authOnlyTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "2",
+            "transId": "900000001",
+            "authCode": "",
+            "messages": [
+              {
+                "code": "2",
+                "description": "Declined"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Error",
+            "message": [
+              {
+                "code": "E00027",
+                "text": "Declined"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "id": "authorize-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authOnlyTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "4",
+            "transId": "900000001",
+            "authCode": "",
+            "messages": [
+              {
+                "code": "4",
+                "description": "Held for review"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Error",
+            "message": [
+              {
+                "code": "E00027",
+                "text": "Held for review"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "authorize-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authOnlyTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "sale-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authCaptureTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "1",
+            "transId": "900000001",
+            "authCode": "SIM001",
+            "messages": [
+              {
+                "code": "1",
+                "description": "Approved"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Ok",
+            "message": [
+              {
+                "code": "I00001",
+                "text": "Approved"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "authorize-net",
+            "event": "net.authorize.payment.authcapture.created",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sale-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authCaptureTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "2",
+            "transId": "900000001",
+            "authCode": "",
+            "messages": [
+              {
+                "code": "2",
+                "description": "Declined"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Error",
+            "message": [
+              {
+                "code": "E00027",
+                "text": "Declined"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "id": "sale-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authCaptureTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "4",
+            "transId": "900000001",
+            "authCode": "",
+            "messages": [
+              {
+                "code": "4",
+                "description": "Held for review"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Error",
+            "message": [
+              {
+                "code": "E00027",
+                "text": "Held for review"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sale-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "authCaptureTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "capture-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "priorAuthCaptureTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "1",
+            "transId": "900000001",
+            "authCode": "SIM001",
+            "messages": [
+              {
+                "code": "1",
+                "description": "Approved"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Ok",
+            "message": [
+              {
+                "code": "I00001",
+                "text": "Approved"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "authorize-net",
+            "event": "net.authorize.payment.priorAuthCapture.created",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "capture-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "priorAuthCaptureTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "refundTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "1",
+            "transId": "900000001",
+            "authCode": "SIM001",
+            "messages": [
+              {
+                "code": "1",
+                "description": "Approved"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Ok",
+            "message": [
+              {
+                "code": "I00001",
+                "text": "Approved"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "authorize-net",
+            "event": "net.authorize.payment.refund.created",
+            "state": "refunded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "refundTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "void-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "voidTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "1",
+            "transId": "900000001",
+            "authCode": "SIM001",
+            "messages": [
+              {
+                "code": "1",
+                "description": "Approved"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Ok",
+            "message": [
+              {
+                "code": "I00001",
+                "text": "Approved"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "authorize-net",
+            "event": "net.authorize.payment.void.created",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "void-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "voidTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "transactionResponse": {
+            "responseCode": "1",
+            "transId": "900000001",
+            "authCode": "SIM001",
+            "messages": [
+              {
+                "code": "1",
+                "description": "Approved"
+              }
+            ]
+          },
+          "messages": {
+            "resultCode": "Ok",
+            "message": [
+              {
+                "code": "I00001",
+                "text": "Approved"
+              }
+            ]
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "canceled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "authorize-net",
+            "event": "net.authorize.payment.void.created",
+            "state": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "void-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/xml/v1/request.api",
+        "body": [
+          {
+            "jsonPath": "$.createTransactionRequest.transactionRequest.transactionType",
+            "operator": "equals",
+            "value": "voidTransaction"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": "10.00"
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "USD"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "authorize-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "authorize-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    },
+    {
+      "id": "sale-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "sale-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/authorize-net",
+    "formatter": "webhook.payload.authorize-net",
+    "signer": "webhook.signer.authorize-net",
+    "secret": "abababababababababababababababababababababababababababababababab",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "net.authorize.payment.authorization.created",
+      "net.authorize.payment.authcapture.created",
+      "net.authorize.payment.priorAuthCapture.created",
+      "net.authorize.payment.refund.created",
+      "net.authorize.payment.void.created"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": "10.00",
+      "currency": "USD"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal"
+  }
+}

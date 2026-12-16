@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.Studio.EditorCompanion.Sample</AssemblyName>
+    <RootNamespace>SimuKit.Studio.EditorCompanion.Sample</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="studio-editor.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Apps/SimuKit.Studio.Extensions/SimuKit.Studio.Extensions.csproj" />
+    <ProjectReference Include="../../src/UI/SimuKit.Studio.Avalonia.Contracts/SimuKit.Studio.Avalonia.Contracts.csproj" />
+  </ItemGroup>
+</Project>

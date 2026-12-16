@@ -1,0 +1,55 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "payment",
+      "method": "POST",
+      "path": "/v2/payments",
+      "body": {
+        "source_id": "cnon:card-nonce-ok",
+        "idempotency_key": "local-001",
+        "amount_money": {
+          "amount": 1000,
+          "currency": "USD"
+        },
+        "autocomplete": false
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "payment-approve"
+    },
+    {
+      "name": "complete",
+      "method": "POST",
+      "path": "/v2/payments/sim_payment_001/complete",
+      "body": {},
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "complete-authorized"
+    },
+    {
+      "name": "get",
+      "method": "GET",
+      "path": "/v2/payments/sim_payment_001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "get-captured"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/v2/refunds",
+      "body": {
+        "payment_id": "sim_payment_001",
+        "idempotency_key": "local-refund",
+        "amount_money": {
+          "amount": 1000,
+          "currency": "USD"
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

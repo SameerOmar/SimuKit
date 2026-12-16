@@ -8,7 +8,7 @@
     "plugin": "transport.http",
     "settings": {
       "host": "127.0.0.1",
-        "port": 0
+      "port": 0
     }
   },
   "protocol": {
@@ -42,7 +42,11 @@
           "status": "${state}",
           "transactionCount": "${variables.transactionCount}"
         }
-      }
+      },
+      "priority": 0,
+      "conditions": [],
+      "actions": [],
+      "enabled": true
     },
     {
       "id": "process-payment",
@@ -90,7 +94,8 @@
           "transactionId": "${variables.lastTransactionId}"
         }
       },
-      "transitionTo": "Approved"
+      "transitionTo": "Approved",
+      "enabled": true
     },
     {
       "id": "decline-payment",
@@ -119,7 +124,9 @@
           "status": "Declined"
         }
       },
-      "transitionTo": "Declined"
+      "transitionTo": "Declined",
+      "actions": [],
+      "enabled": true
     },
     {
       "id": "invalid-payment",
@@ -133,7 +140,10 @@
         "body": {
           "error": "Invalid amount"
         }
-      }
+      },
+      "conditions": [],
+      "actions": [],
+      "enabled": true
     }
   ],
   "events": [
@@ -163,7 +173,8 @@
       "id": "slow-payment",
       "enabled": false,
       "trigger": {
-        "ruleId": "process-payment"
+        "ruleId": "process-payment",
+        "probability": 1
       },
       "action": {
         "plugin": "fault.delay",
@@ -177,6 +188,8 @@
     "statusCode": 404,
     "body": {
       "error": "No matching rule"
-    }
+    },
+    "contentType": "application/json",
+    "delayMs": 0
   }
 }

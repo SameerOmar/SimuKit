@@ -113,6 +113,81 @@ public sealed class InMemoryCashProfileTests
         Assert.Contains(session.Trace, entry => entry.Kind == "FaultDelayed");
     }
 
+    /// <summary>Dispatches a scheduled behavior event through the actor after fake time advances.</summary>
+    [Fact]
+    public async Task ScheduledBehaviorEventReentersDeviceActorAfterDelay()
+    {
+        string profilePath = FindRepositoryFile(Path.Combine("profiles", "cash-acceptor.json"));
+        JsonObject root = JsonNode.Parse(await File.ReadAllTextAsync(profilePath).ConfigureAwait(true))!.AsObject();
+        root["events"]!.AsArray().Add(JsonNode.Parse("""{"id":"ScheduleIncrement","parameters":{},"actions":[{"type":"scheduleEvent","event":"IncrementLater","delayMs":1000,"parameters":{}}]}"""));
+        root["events"]!.AsArray().Add(JsonNode.Parse("""{"id":"IncrementLater","parameters":{},"actions":[{"type":"increment","variable":"totalAccepted","value":1}]}"""));
+        using JsonDocument profile = JsonDocument.Parse(root.ToJsonString());
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
+        ManualTimeProvider clock = new ManualTimeProvider();
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog, new SimulationEngineOptions(timeProvider: clock))
+            .WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        SimulationDevice device = session.GetDevice("cash-acceptor");
+        using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        long cursor = session.GetTraceSnapshot().LatestSequence;
+
+        await device.TriggerEventAsync(new DeviceEvent("ScheduleIncrement"), timeout.Token).ConfigureAwait(true);
+        while (!session.Trace.Any(entry => entry.Kind == "BehaviorEventScheduled"))
+        {
+            EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
+            cursor = snapshot.LatestSequence;
+        }
+
+        await clock.WaitForTimerAsync().WaitAsync(timeout.Token).ConfigureAwait(true);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        while (device.Snapshot.Variables["totalAccepted"].GetInt32() != 1)
+        {
+            EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
+            cursor = snapshot.LatestSequence;
+        }
+
+        Assert.Contains(session.Trace, entry => entry.Kind == "BehaviorEventDispatched" && entry.CorrelationId == "IncrementLater");
+        Assert.Equal(1, device.Snapshot.Variables["totalAccepted"].GetInt32());
+    }
+
+    /// <summary>Suppresses scheduled work created before a device reset.</summary>
+    [Fact]
+    public async Task ResetSuppressesPreviouslyScheduledBehaviorEvent()
+    {
+        string profilePath = FindRepositoryFile(Path.Combine("profiles", "cash-acceptor.json"));
+        JsonObject root = JsonNode.Parse(await File.ReadAllTextAsync(profilePath).ConfigureAwait(true))!.AsObject();
+        root["events"]!.AsArray().Add(JsonNode.Parse("""{"id":"ScheduleIncrement","parameters":{},"actions":[{"type":"scheduleEvent","event":"IncrementLater","delayMs":1000,"parameters":{}}]}"""));
+        root["events"]!.AsArray().Add(JsonNode.Parse("""{"id":"IncrementLater","parameters":{},"actions":[{"type":"increment","variable":"totalAccepted","value":1}]}"""));
+        using JsonDocument profile = JsonDocument.Parse(root.ToJsonString());
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
+        ManualTimeProvider clock = new ManualTimeProvider();
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog, new SimulationEngineOptions(timeProvider: clock))
+            .WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        SimulationDevice device = session.GetDevice("cash-acceptor");
+        using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        long cursor = session.GetTraceSnapshot().LatestSequence;
+
+        await device.TriggerEventAsync(new DeviceEvent("ScheduleIncrement"), timeout.Token).ConfigureAwait(true);
+        while (!session.Trace.Any(entry => entry.Kind == "BehaviorEventScheduled"))
+        {
+            EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
+            cursor = snapshot.LatestSequence;
+        }
+
+        await device.ResetAsync(timeout.Token).ConfigureAwait(true);
+        await clock.WaitForTimerAsync().WaitAsync(timeout.Token).ConfigureAwait(true);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        while (!session.Trace.Any(entry => entry.Kind == "BehaviorEventSuppressedAfterReset"))
+        {
+            EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
+            cursor = snapshot.LatestSequence;
+        }
+
+        Assert.Equal(0, device.Snapshot.Variables["totalAccepted"].GetInt32());
+        Assert.DoesNotContain(session.Trace, entry => entry.Kind == "BehaviorEventDispatched" && entry.CorrelationId == "IncrementLater");
+    }
+
     /// <summary>Runs configured time-gap framing through transport ingress, protocol decode, behavior, and response egress.</summary>
     [Fact]
     public async Task TimeGapFramingProcessesPriorChunksWhenObservedGapArrives()

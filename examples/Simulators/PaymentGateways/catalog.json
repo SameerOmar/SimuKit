@@ -1,0 +1,82 @@
+[
+  {
+    "id": "stripe",
+    "name": "Stripe Simulator",
+    "profile": "profiles/stripe.json",
+    "source": "https://docs.stripe.com/api/payment_intents",
+    "rules": 18,
+    "events": 5
+  },
+  {
+    "id": "paypal",
+    "name": "PayPal Simulator",
+    "profile": "profiles/paypal.json",
+    "source": "https://developer.paypal.com/api/orders/v2",
+    "rules": 14,
+    "events": 5
+  },
+  {
+    "id": "adyen",
+    "name": "Adyen Simulator",
+    "profile": "profiles/adyen.json",
+    "source": "https://docs.adyen.com/api-explorer/Checkout/72/overview",
+    "rules": 10,
+    "events": 5
+  },
+  {
+    "id": "square",
+    "name": "Square Simulator",
+    "profile": "profiles/square.json",
+    "source": "https://developer.squareup.com/reference/square/payments",
+    "rules": 12,
+    "events": 5
+  },
+  {
+    "id": "braintree",
+    "name": "Braintree GraphQL Simulator",
+    "profile": "profiles/braintree.json",
+    "source": "https://developer.paypal.com/braintree/graphql/guides/transactions/",
+    "rules": 8,
+    "events": 5
+  },
+  {
+    "id": "authorize-net",
+    "name": "Authorize.net Simulator",
+    "profile": "profiles/authorize-net.json",
+    "source": "https://developer.authorize.net/api/reference/features/payment-transactions.html",
+    "rules": 15,
+    "events": 5
+  },
+  {
+    "id": "checkout-com",
+    "name": "Checkout.com Simulator",
+    "profile": "profiles/checkout-com.json",
+    "source": "https://api-reference.checkout.com/tag/payments",
+    "rules": 12,
+    "events": 5
+  },
+  {
+    "id": "razorpay",
+    "name": "Razorpay Simulator",
+    "profile": "profiles/razorpay.json",
+    "source": "https://razorpay.com/docs/api/",
+    "rules": 12,
+    "events": 8
+  },
+  {
+    "id": "mollie",
+    "name": "Mollie Simulator",
+    "profile": "profiles/mollie.json",
+    "source": "https://docs.mollie.com/reference/create-payment",
+    "rules": 16,
+    "events": 5
+  },
+  {
+    "id": "paymob",
+    "name": "Paymob Simulator",
+    "profile": "profiles/paymob.json",
+    "source": "https://developers.paymob.com/paymob-docs/developers/intention-apis/create-intention",
+    "rules": 7,
+    "events": 5
+  }
+]

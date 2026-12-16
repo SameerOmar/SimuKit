@@ -9,6 +9,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -23,6 +24,10 @@ namespace SimuKit.Studio.ViewModels;
 /// <summary>Owns workspace editing, validation, runtime lifecycle and live device controls.</summary>
 public partial class WorkspaceViewModel : ObservableObject
 {
+    private string[] _behaviorStateNames = [];
+    private string[] _behaviorVariableNames = [];
+    private string[] _ruleTransitionStateOptions = [string.Empty];
+    private const int DashboardTrafficRowLimit = 6;
     private readonly WorkspaceStore _store;
     private readonly WorkspaceValidator _validator;
     private readonly IStudioSimulationController _simulation;
@@ -30,24 +35,32 @@ public partial class WorkspaceViewModel : ObservableObject
     private readonly IStudioDispatcher _dispatcher;
     private CancellationTokenSource? _runtimeRefresh;
     private bool _lastSaveSucceeded;
+
+    /// <summary>Whether the most recent workspace save completed successfully.</summary>
+    public bool LastSaveSucceeded => _lastSaveSucceeded;
     private bool _syncingProtocolFields;
     private bool _syncingRules;
     private bool _syncingBehaviorDesigner;
     private bool _syncingSerialSelection;
     private bool _syncingHttpSettings;
+    private string? _liveEventProjectionId;
+    private string? _lastLiveDeviceId;
+    private readonly Dictionary<string, string> _liveEventParameterValues = new(StringComparer.Ordinal);
     private bool _syncingFaults;
     private readonly StudioProtocolPreviewService? _protocolPreview;
     private readonly IStudioSerialDiagnosticsService? _serialDiagnostics;
     private readonly StudioHttpRequestService? _httpRequests;
     private readonly StudioReportService _reportService;
     private readonly StudioTraceExportService _traceExportService;
+    private readonly StudioRulePreviewService? _rulePreview;
     private long _trafficDisplayClearedThroughSequence = -1;
     private Guid? _trafficSessionId;
 
     /// <summary>Creates the workspace editing and runtime view model.</summary>
     public WorkspaceViewModel(WorkspaceStore store, WorkspaceValidator validator, IStudioSimulationController simulation, IStudioDialogs dialogs,
         IStudioDispatcher dispatcher, StudioProtocolPreviewService? protocolPreview = null, IStudioSerialDiagnosticsService? serialDiagnostics = null,
-        StudioHttpRequestService? httpRequests = null, StudioReportService? reportService = null, StudioTraceExportService? traceExportService = null)
+        StudioHttpRequestService? httpRequests = null, StudioReportService? reportService = null, StudioTraceExportService? traceExportService = null,
+        StudioRulePreviewService? rulePreview = null)
     {
         _store = store;
         _validator = validator;
@@ -59,7 +72,9 @@ public partial class WorkspaceViewModel : ObservableObject
         _httpRequests = httpRequests;
         _reportService = reportService ?? new StudioReportService();
         _traceExportService = traceExportService ?? new StudioTraceExportService();
+        _rulePreview = rulePreview;
         Profiles.CollectionChanged += Profiles_CollectionChanged;
+        Diagnostics.CollectionChanged += Diagnostics_CollectionChanged;
         ProtocolFields.CollectionChanged += ProtocolFields_CollectionChanged;
         Rules.CollectionChanged += Rules_CollectionChanged;
         FaultDefinitions.CollectionChanged += FaultDefinitions_CollectionChanged;
@@ -82,6 +97,8 @@ public partial class WorkspaceViewModel : ObservableObject
     private string _profileJson = string.Empty;
     /// <summary>Ordered packet fields for the graphical protocol designer.</summary>
     public ObservableCollection<StudioProtocolFieldViewModel> ProtocolFields { get; } = [];
+    /// <summary>Offset-ordered packet fields and checksum ranges shown in the graphical packet strip.</summary>
+    public ObservableCollection<StudioProtocolSegmentViewModel> ProtocolSegments { get; } = [];
     /// <summary>Physical serial endpoints currently reported by the operating system.</summary>
     public ObservableCollection<string> PhysicalSerialPorts { get; } = [];
     /// <summary>Supported serial endpoint modes represented by the serial transport schema.</summary>
@@ -92,6 +109,42 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> SerialStopBits { get; } = ["One", "OnePointFive", "Two"];
     /// <summary>Supported serial handshake values.</summary>
     public IReadOnlyList<string> SerialHandshakes { get; } = ["None", "XOnXOff", "RequestToSend", "RequestToSendXOnXOff"];
+    /// <summary>RTS line policy values; Auto leaves control to the transport handshake.</summary>
+    public IReadOnlyList<string> SerialRtsModes { get; } = ["Auto", "Enabled", "Disabled"];
+    /// <summary>Whether the selected profile currently uses the serial transport.</summary>
+    public bool IsSerialProfile
+    {
+        get
+        {
+            try
+            {
+                using JsonDocument profile = JsonDocument.Parse(ProfileJson);
+                return profile.RootElement.TryGetProperty("transport", out JsonElement transport) &&
+                    transport.TryGetProperty("plugin", out JsonElement plugin) &&
+                    StringComparer.Ordinal.Equals(plugin.GetString(), "transport.serial");
+            }
+            catch (JsonException) { return false; }
+        }
+    }
+    /// <summary>Whether serial controls should explain that another profile must be selected.</summary>
+    public bool IsNotSerialProfile => !IsSerialProfile;
+    /// <summary>Whether the selected profile currently uses the HTTP transport.</summary>
+    public bool IsHttpProfile
+    {
+        get
+        {
+            try
+            {
+                using JsonDocument profile = JsonDocument.Parse(ProfileJson);
+                return profile.RootElement.TryGetProperty("transport", out JsonElement transport) &&
+                    transport.TryGetProperty("plugin", out JsonElement plugin) &&
+                    StringComparer.Ordinal.Equals(plugin.GetString(), "transport.http");
+            }
+            catch (JsonException) { return false; }
+        }
+    }
+    /// <summary>Whether the current profile cannot edit HTTP endpoint settings.</summary>
+    public bool IsNotHttpProfile => !IsHttpProfile;
     /// <summary>Physical endpoint currently configured by the selected profile.</summary>
     [ObservableProperty] private string? _selectedSerialPort;
     /// <summary>Selected endpoint mode.</summary>
@@ -106,6 +159,20 @@ public partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] private string _serialStopBit = "One";
     /// <summary>Configured handshake mode.</summary>
     [ObservableProperty] private string _serialHandshake = "None";
+    /// <summary>Serial read timeout in milliseconds; zero means no timeout.</summary>
+    [ObservableProperty] private int _serialReadTimeoutMilliseconds;
+    /// <summary>Serial write timeout in milliseconds; zero means no timeout.</summary>
+    [ObservableProperty] private int _serialWriteTimeoutMilliseconds;
+    /// <summary>Whether the serial transport should assert the DTR control line.</summary>
+    [ObservableProperty] private bool _serialDtrEnabled;
+    /// <summary>RTS control-line policy; Auto leaves it unset for transport or handshake control.</summary>
+    [ObservableProperty] private string _serialRtsMode = "Auto";
+    /// <summary>Serial receive buffer size in bytes.</summary>
+    [ObservableProperty] private int _serialReadBufferSize = 4096;
+    /// <summary>Maximum serial write size in bytes.</summary>
+    [ObservableProperty] private int _serialMaximumWriteBytes = 1024 * 1024;
+    /// <summary>Capacity of the serial transport's bounded write queue.</summary>
+    [ObservableProperty] private int _serialQueueCapacity = 64;
     /// <summary>Result of the latest physical serial endpoint operation.</summary>
     [ObservableProperty] private string _serialDiagnosticsStatus = "Refresh to enumerate physical serial ports.";
     /// <summary>HTTP test device selected from the active simulation session.</summary>
@@ -134,22 +201,46 @@ public partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] private string _httpBindHost = "127.0.0.1";
     /// <summary>HTTP transport port; zero requests an available port.</summary>
     [ObservableProperty] private int _httpBindPort;
+    /// <summary>Effective HTTP URL or the dynamic-port allocation preview.</summary>
+    public string HttpEffectiveEndpointPreview => !string.IsNullOrWhiteSpace(HttpEndpoint)
+        ? HttpEndpoint
+        : HttpBindPort == 0 ? $"http://{HttpBindHost}:<assigned on start>/" : $"http://{HttpBindHost}:{HttpBindPort}/";
     /// <summary>Profile endpoint setting validation and synchronization status.</summary>
     [ObservableProperty] private string _httpEndpointSettingsStatus = "HTTP transport binds to loopback; port zero selects an available port.";
     /// <summary>HTTP methods available to the request preview.</summary>
     public IReadOnlyList<string> HttpRequestMethods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+    /// <summary>Generic HTTP body matcher operations implemented by the behavior plugin.</summary>
+    public IReadOnlyList<string> HttpBodyMatchOperations { get; } = ["equals", "notEquals", "greaterThan", "lessThan"];
+    /// <summary>Whether graphical HTTP request match conditions are expanded.</summary>
+    [ObservableProperty] private bool _httpMatchEditorExpanded;
+    /// <summary>Whether graphical HTTP response header rows are expanded.</summary>
+    [ObservableProperty] private bool _httpResponseHeadersExpanded;
+    /// <summary>Built-in response representations supported by the graphical rule editor.</summary>
+    public IReadOnlyList<string> RuleResponseFormats { get; } = ["json", "binary"];
+    /// <summary>Binary response encodings supported by the generic behavior engine.</summary>
+    public IReadOnlyList<string> RuleResponseEncodings { get; } = ["hex", "ascii"];
     /// <summary>Ordered generic behavior rules in the selected profile.</summary>
     public ObservableCollection<StudioRuleViewModel> Rules { get; } = [];
+    /// <summary>Matcher kinds supported by the composed generic behavior engine.</summary>
+    public IReadOnlyList<string> RuleMatcherTypes { get; } = ["http", "hex", "ascii"];
     /// <summary>Graphically editable persistent fault definitions in the selected profile.</summary>
     public ObservableCollection<StudioFaultDefinitionViewModel> FaultDefinitions { get; } = [];
     /// <summary>Fault strategies registered by the application plugin registry.</summary>
     public IReadOnlyList<ExtensionDescriptor> AvailableFaultStrategies => _protocolPreview?.FaultStrategies ?? [];
     /// <summary>Graphical state nodes; diagram coordinates are view-only metadata.</summary>
     public ObservableCollection<StudioBehaviorStateViewModel> BehaviorStates { get; } = [];
+    /// <summary>Declared state names for rule condition selectors.</summary>
+    public IReadOnlyList<string> BehaviorStateNames => _behaviorStateNames;
+    /// <summary>Optional rule transition targets: empty means no state transition.</summary>
+    public IReadOnlyList<string> RuleTransitionStateOptions => _ruleTransitionStateOptions;
     /// <summary>Typed behavior variable definitions and initial values.</summary>
     public ObservableCollection<StudioBehaviorVariableViewModel> BehaviorVariables { get; } = [];
+    /// <summary>Declared variable names for rule condition selectors.</summary>
+    public IReadOnlyList<string> BehaviorVariableNames => _behaviorVariableNames;
     /// <summary>Graphically editable behavior events.</summary>
     public ObservableCollection<StudioDeviceEventViewModel> DeviceEvents { get; } = [];
+    /// <summary>Typed scalar input editors for the selected runtime event.</summary>
+    [ObservableProperty] private ObservableCollection<StudioLiveEventParameterViewModel> _liveEventParameters = [];
     /// <summary>Transitions derived from state-guarded rules and event setState actions.</summary>
     public ObservableCollection<StudioBehaviorTransitionViewModel> StateTransitions { get; } = [];
     /// <summary>Currently selected state graph node.</summary>
@@ -166,14 +257,151 @@ public partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] private string _behaviorDesignerStatus = "Select a profile to edit states, variables, and events.";
     /// <summary>Currently selected graphical behavior rule.</summary>
     [ObservableProperty] private StudioRuleViewModel? _selectedRule;
+    /// <summary>Whether a graphical behavior rule is selected for editing.</summary>
+    public bool HasSelectedRule => SelectedRule is not null;
     /// <summary>Status for graphical rule editing and JSON synchronization.</summary>
     [ObservableProperty] private string _ruleDesignerStatus = "Select a profile to edit its rules.";
+    /// <summary>Whether a profile-level response is configured for messages unmatched by rules.</summary>
+    [ObservableProperty] private bool _hasDefaultResponse;
+    /// <summary>Representation of the profile-level unmatched response.</summary>
+    [ObservableProperty] private string _defaultResponseFormat = "json";
+    /// <summary>Whether the profile-level response uses a JSON body.</summary>
+    public bool IsDefaultResponseJson => DefaultResponseFormat == "json";
+    /// <summary>Whether the profile-level response uses a binary value.</summary>
+    public bool IsDefaultResponseBinary => DefaultResponseFormat == "binary";
+    /// <summary>HTTP status code returned by a JSON default response.</summary>
+    [ObservableProperty] private int _defaultResponseStatusCode = 200;
+    /// <summary>Content type returned by a JSON default response.</summary>
+    [ObservableProperty] private string _defaultResponseContentType = "application/json";
+    /// <summary>Body text or JSON value for a default response.</summary>
+    [ObservableProperty] private string _defaultResponseBody = "{}";
+    /// <summary>Whether the default response body editor contains a JSON value.</summary>
+    [ObservableProperty] private bool _defaultResponseBodyIsJson = true;
+    /// <summary>Whether the default JSON response body parses successfully.</summary>
+    public bool IsDefaultResponseBodyValid => !DefaultResponseBodyIsJson || IsJsonValue(DefaultResponseBody);
+    /// <summary>Whether the current default response body contains invalid JSON.</summary>
+    public bool HasInvalidDefaultResponseBody => !IsDefaultResponseBodyValid;
+    /// <summary>Encoding used by a binary default response.</summary>
+    [ObservableProperty] private string _defaultResponseEncoding = "ascii";
+    /// <summary>Binary value or template returned when no rule matches.</summary>
+    [ObservableProperty] private string _defaultResponseValue = string.Empty;
+    /// <summary>Delay applied to a default response.</summary>
+    [ObservableProperty] private int _defaultResponseDelayMs;
+    /// <summary>Whether a binary default response uses the configured framing adapter.</summary>
+    [ObservableProperty] private bool _defaultResponseApplyFraming = true;
+    /// <summary>Sample HTTP method used by the isolated rule preview.</summary>
+    [ObservableProperty] private string _rulePreviewMethod = "GET";
+    /// <summary>Sample request path used by the isolated rule preview.</summary>
+    [ObservableProperty] private string _rulePreviewPath = "/";
+    /// <summary>Sample JSON request body used by the isolated rule preview.</summary>
+    [ObservableProperty] private string _rulePreviewPayloadJson = "{}";
+    /// <summary>Optional raw frame bytes for HEX and ASCII matchers.</summary>
+    [ObservableProperty] private string _rulePreviewRawFrameHex = string.Empty;
+    /// <summary>Sample request headers represented as a JSON object.</summary>
+    [ObservableProperty] private string _rulePreviewHeadersJson = "{}";
+    /// <summary>Sample query values represented as a JSON object.</summary>
+    [ObservableProperty] private string _rulePreviewQueryJson = "{}";
+    /// <summary>Sample request content type.</summary>
+    [ObservableProperty] private string _rulePreviewContentType = "application/json";
+    /// <summary>Behavior state supplied to isolated rule conditions.</summary>
+    [ObservableProperty] private string _rulePreviewState = string.Empty;
+    /// <summary>Result of the most recent isolated rule evaluation.</summary>
+    [ObservableProperty] private string _rulePreviewStatus = "Preview evaluates the registered behavior adapter without sending transport traffic.";
     /// <summary>Currently selected graphical protocol field.</summary>
     [ObservableProperty]
     private StudioProtocolFieldViewModel? _selectedProtocolField;
     /// <summary>Protocol adapter identifier currently selected in the canonical profile.</summary>
     [ObservableProperty]
     private string _protocolAdapterId = string.Empty;
+    /// <summary>Checksum algorithms supported by the registered configurable packet codec schema.</summary>
+    public IReadOnlyList<string> ProtocolChecksumAlgorithms { get; } = ["None", "sum8", "xor8", "crc16-modbus", "crc32-iso", "crc"];
+    /// <summary>Byte-order values supported by packet fields and checksums.</summary>
+    public IReadOnlyList<string> ProtocolByteOrders { get; } = ["bigEndian", "littleEndian"];
+    /// <summary>Custom CRC widths supported by the packet settings schema.</summary>
+    public IReadOnlyList<int> ProtocolChecksumWidths { get; } = [8, 16, 32];
+    /// <summary>Selected packet checksum algorithm, or None when no checksum field is configured.</summary>
+    [ObservableProperty] private string _protocolChecksumAlgorithm = "None";
+    /// <summary>Byte offset where the checksum is stored in the packet.</summary>
+    [ObservableProperty] private int _protocolChecksumOffset;
+    /// <summary>Byte order used to write a multi-byte checksum.</summary>
+    [ObservableProperty] private string _protocolChecksumByteOrder = "littleEndian";
+    /// <summary>Custom CRC width in bits; supported values are 8, 16, and 32.</summary>
+    [ObservableProperty] private int _protocolChecksumWidth = 16;
+    /// <summary>Custom CRC polynomial.</summary>
+    [ObservableProperty] private uint _protocolChecksumPolynomial = 0xA001;
+    /// <summary>Custom CRC initial register value.</summary>
+    [ObservableProperty] private uint _protocolChecksumInitialValue = 0xFFFF;
+    /// <summary>Whether the custom CRC reflects input bytes.</summary>
+    [ObservableProperty] private bool _protocolChecksumReflectInput = true;
+    /// <summary>Whether the custom CRC reflects the output value.</summary>
+    [ObservableProperty] private bool _protocolChecksumReflectOutput = true;
+    /// <summary>Custom CRC output XOR value.</summary>
+    [ObservableProperty] private uint _protocolChecksumXorOut;
+    /// <summary>First packet byte included in checksum coverage.</summary>
+    [ObservableProperty] private int _protocolChecksumCoverageStart;
+    /// <summary>Whether checksum coverage extends to the end of the packet.</summary>
+    [ObservableProperty] private bool _protocolChecksumCoverageToEnd = true;
+    /// <summary>Explicit checksum coverage byte count when coverage-to-end is disabled.</summary>
+    [ObservableProperty] private int _protocolChecksumCoverageLength = 1;
+    /// <summary>Encoded packet size implied by the current field and checksum offsets.</summary>
+    public int ProtocolPacketLength
+    {
+        get
+        {
+            long fieldEnd = ProtocolFields.Select(static packetField => (long)packetField.OffsetValue + packetField.EncodedLength).DefaultIfEmpty(0).Max();
+            int checksumWidth = GetProtocolChecksumWidth(ProtocolChecksumAlgorithm, ProtocolChecksumWidth);
+            long checksumEnd = HasProtocolChecksum ? (long)ProtocolChecksumOffset + checksumWidth : 0;
+            return (int)Math.Clamp(Math.Max(fieldEnd, checksumEnd), 0, int.MaxValue);
+        }
+    }
+    /// <summary>Whether the selected framing adapter uses the registered delimiter settings schema.</summary>
+    public bool IsDelimiterFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.delimiter");
+    /// <summary>Whether the selected framing adapter uses length-prefix settings.</summary>
+    public bool IsLengthPrefixFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.length-prefix");
+    /// <summary>Whether the selected framing adapter uses time-gap settings.</summary>
+    public bool IsTimeGapFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.time-gap");
+    /// <summary>Whether the selected framing adapter uses fixed-length settings.</summary>
+    public bool IsFixedLengthFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.fixed");
+    /// <summary>Whether the selected framing adapter uses escaped-delimiter settings.</summary>
+    public bool IsEscapedDelimiterFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.escaped-delimiter");
+    /// <summary>Hexadecimal start marker for delimiter framing.</summary>
+    [ObservableProperty] private string _framingStartBytes = "02";
+    /// <summary>Hexadecimal end marker for delimiter framing.</summary>
+    [ObservableProperty] private string _framingEndBytes = "03";
+    /// <summary>Maximum allowed delimiter-framed message size.</summary>
+    [ObservableProperty] private int _framingMaximumFrameSize = 1024;
+    /// <summary>Offset of the encoded length prefix.</summary>
+    [ObservableProperty] private int _framingLengthFieldOffset;
+    /// <summary>Allowed encoded length-prefix widths.</summary>
+    public IReadOnlyList<int> FramingLengthFieldWidths { get; } = [1, 2, 4];
+    /// <summary>Width of the encoded length prefix.</summary>
+    [ObservableProperty] private int _framingLengthFieldWidth = 2;
+    /// <summary>Byte order of the encoded length prefix.</summary>
+    [ObservableProperty] private string _framingLengthByteOrder = "bigEndian";
+    /// <summary>Whether the encoded length includes the prefix bytes.</summary>
+    [ObservableProperty] private bool _framingLengthIncludesPrefix;
+    /// <summary>Maximum accepted length-prefixed frame size.</summary>
+    [ObservableProperty] private int _framingLengthMaximumFrameSize = 1024 * 1024;
+    /// <summary>Allowed inter-byte silence for completing a time-gap frame in milliseconds.</summary>
+    [ObservableProperty] private int _framingGapMilliseconds = 20;
+    /// <summary>Maximum accepted time-gap frame size.</summary>
+    [ObservableProperty] private int _framingTimeGapMaximumFrameSize = 1024 * 1024;
+    /// <summary>Exact byte length of each fixed frame.</summary>
+    [ObservableProperty] private int _framingFixedLength = 8;
+    /// <summary>Start byte for escaped-delimiter framing.</summary>
+    [ObservableProperty] private string _framingEscapedStartByte = "02";
+    /// <summary>End byte for escaped-delimiter framing.</summary>
+    [ObservableProperty] private string _framingEscapedEndByte = "03";
+    /// <summary>Escape byte for escaped-delimiter framing.</summary>
+    [ObservableProperty] private string _framingEscapeByte = "10";
+    /// <summary>XOR value applied to escaped reserved bytes.</summary>
+    [ObservableProperty] private int _framingEscapeXor = 32;
+    /// <summary>Maximum escaped frame size.</summary>
+    [ObservableProperty] private int _framingEscapedMaximumFrameSize = 1024;
+    /// <summary>Whether the selected packet codec exposes checksum settings.</summary>
+    public bool HasProtocolChecksum => !StringComparer.Ordinal.Equals(ProtocolChecksumAlgorithm, "None");
+    /// <summary>Whether custom CRC parameters should be shown.</summary>
+    public bool IsCustomProtocolChecksum => StringComparer.Ordinal.Equals(ProtocolChecksumAlgorithm, "crc");
     /// <summary>Framing adapter identifier currently selected in the canonical profile.</summary>
     [ObservableProperty]
     private string _framingAdapterId = string.Empty;
@@ -184,6 +412,12 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<ExtensionDescriptor> AvailableProtocolAdapters => _protocolPreview?.ProtocolAdapters ?? [];
     /// <summary>Registered framing adapters discoverable by the host.</summary>
     public IReadOnlyList<ExtensionDescriptor> AvailableFramingAdapters => _protocolPreview?.FramingAdapters ?? [];
+    /// <summary>Registered protocol adapter IDs usable in the protocol selector.</summary>
+    public IReadOnlyList<string> AvailableProtocolAdapterIds => AvailableProtocolAdapters.Select(adapter => adapter.Id).ToArray();
+    /// <summary>Registered framing adapter IDs usable in the framing selector.</summary>
+    public IReadOnlyList<string> AvailableFramingAdapterIds => AvailableFramingAdapters.Select(adapter => adapter.Id).ToArray();
+    /// <summary>Whether the selected codec supports the graphical packet-field model.</summary>
+    public bool IsPacketProtocolSelected => StringComparer.Ordinal.Equals(ProtocolAdapterId, "protocol.packet");
     /// <summary>Sample JSON payload passed to the selected protocol encoder.</summary>
     [ObservableProperty] private string _protocolSampleJson = "{}";
     /// <summary>Sample HEX input passed to the selected protocol decoder.</summary>
@@ -205,12 +439,21 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Current runtime device selected for controls.</summary>
     [ObservableProperty]
     private StudioDeviceSnapshot? _selectedDevice;
+    /// <summary>Stable selected device key used by selectors while runtime snapshots are replaced.</summary>
+    [ObservableProperty] private string? _selectedLiveDeviceId;
+    /// <summary>Stable selector items whose identity does not change with runtime snapshot records.</summary>
+    public ObservableCollection<StudioRuntimeDeviceOption> RuntimeDeviceOptions { get; } = [];
+    /// <summary>Selected stable runtime device selector item.</summary>
+    [ObservableProperty] private StudioRuntimeDeviceOption? _selectedLiveDeviceOption;
     /// <summary>Device identifier selected by the Fault Injection device chooser.</summary>
     [ObservableProperty]
     private string? _faultDeviceId;
     /// <summary>Current profile/runtime row selected in the Dashboard inventory.</summary>
     [ObservableProperty]
     private StudioDashboardDeviceViewModel? _selectedDashboardDevice;
+    /// <summary>Profile-declared fault selected for the Dashboard's session-scoped activate/clear controls.</summary>
+    [ObservableProperty]
+    private StudioFaultDefinitionViewModel? _selectedDashboardFaultDefinition;
     /// <summary>Event JSON parameters, validated as an object before dispatch.</summary>
     [ObservableProperty]
     private string _eventParametersJson = "{}";
@@ -259,6 +502,8 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> TrafficMessageTypeOptions => ["All types", .. (Session?.Trace.Select(record => record.Kind).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>())];
     /// <summary>Whether the trace grid should follow new rows.</summary>
     [ObservableProperty] private bool _trafficAutoScroll = true;
+    /// <summary>Maximum communication history records surfaced in the Studio trace view.</summary>
+    [ObservableProperty] private int _trafficHistoryLimit = 2_000;
     /// <summary>Current bounded runtime report rendered as sanitized JSON.</summary>
     public string ReportJson => GetReportJson();
     /// <summary>Most recent canonical loader diagnostics.</summary>
@@ -288,7 +533,7 @@ public partial class WorkspaceViewModel : ObservableObject
                     record.Kind.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ||
                     (record.CorrelationId?.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (record.DiagnosticCode?.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ?? false));
-            return rows.TakeLast(2_000).ToArray();
+            return rows.TakeLast(TrafficHistoryLimit).ToArray();
         }
     }
     /// <summary>Sanitized JSON metadata for the selected trace record.</summary>
@@ -309,6 +554,8 @@ public partial class WorkspaceViewModel : ObservableObject
         }, new JsonSerializerOptions { WriteIndented = true });
     /// <summary>Number of records in the current filtered view.</summary>
     public int VisibleTrafficCount => VisibleTraffic.Count;
+    /// <summary>Whether the current filter displays any trace records.</summary>
+    public bool HasVisibleTraffic => VisibleTrafficCount > 0;
     /// <summary>Receive and send totals for the currently retained session trace.</summary>
     public string TrafficDirectionSummary
     {
@@ -330,6 +577,22 @@ public partial class WorkspaceViewModel : ObservableObject
         .Where(record => record.Kind.StartsWith("Fault", StringComparison.OrdinalIgnoreCase) ||
             (record.DiagnosticCode?.StartsWith("FAULT_", StringComparison.OrdinalIgnoreCase) ?? false))
         .TakeLast(500).ToArray() ?? [];
+    /// <summary>Whether the current session has retained any fault-related diagnostics.</summary>
+    public bool HasRuntimeFaultHistory => RuntimeFaultHistory.Count > 0;
+    /// <summary>Number of currently active runtime fault instances on the selected device.</summary>
+    public int ActiveRuntimeFaultCount => SelectedDevice?.Faults.Count(fault => fault.Enabled) ?? 0;
+    /// <summary>Whether the selected profile fault is declared and currently inactive in the selected runtime device.</summary>
+    public bool CanActivateSelectedDashboardFault => IsRunning && SelectedDashboardFaultDefinition is { } fault &&
+        SelectedDevice?.Faults.Any(runtimeFault => StringComparer.Ordinal.Equals(runtimeFault.Id, fault.Id) && !runtimeFault.Enabled) == true;
+    /// <summary>Whether the selected profile fault is active in the selected runtime device.</summary>
+    public bool CanClearSelectedDashboardFault => IsRunning && SelectedDashboardFaultDefinition is { } fault &&
+        SelectedDevice?.Faults.Any(runtimeFault => StringComparer.Ordinal.Equals(runtimeFault.Id, fault.Id) && runtimeFault.Enabled) == true;
+    /// <summary>Whether a saved fault definition is selected for Dashboard configuration.</summary>
+    public bool HasSelectedDashboardFaultDefinition => SelectedDashboardFaultDefinition is not null;
+    /// <summary>State label from the selected live device, falling back to the configured inventory row.</summary>
+    public string DashboardDeviceStateLabel => SelectedDevice?.State ?? SelectedDashboardDevice?.State ?? "No device selected";
+    /// <summary>Latest selected-device runtime activity or a clear no-session message.</summary>
+    public string DashboardStateActivityLabel => SelectedDevice is null ? "No active session" : SelectedRuntimeLastActivity;
     /// <summary>Imported and locally executed scenario reports retained for the current Studio session.</summary>
     public ObservableCollection<StudioTestReport> TestReports { get; } = [];
     /// <summary>Report selected for inspection or export; empty selects the current runtime summary.</summary>
@@ -411,12 +674,92 @@ public partial class WorkspaceViewModel : ObservableObject
     public int DashboardRunningDeviceCount => Session?.Devices.Length ?? 0;
     /// <summary>Total configured devices in the workspace.</summary>
     public int DashboardDeviceCount => DashboardDevices.Count;
+    /// <summary>Number of configured serial device profiles in the workspace.</summary>
+    public int DashboardSerialDeviceCount => DashboardDevices.Count(device => StringComparer.Ordinal.Equals(device.Transport, "Serial"));
+    /// <summary>Number of configured HTTP device profiles in the workspace.</summary>
+    public int DashboardHttpDeviceCount => DashboardDevices.Count(device => StringComparer.Ordinal.Equals(device.Transport, "HTTP"));
+    /// <summary>Whether a profile row is selected in a device inventory.</summary>
+    public bool HasSelectedDashboardDevice => SelectedDashboardDevice is not null;
+    /// <summary>Whether the selected profile currently has a matching active runtime device.</summary>
+    public bool HasSelectedRuntimeDevice => SelectedDashboardDevice is { IsRunning: true } &&
+        StringComparer.Ordinal.Equals(SelectedDashboardDevice.Id, SelectedDevice?.Id);
+    /// <summary>Variables from the selected active device snapshot, sorted by name.</summary>
+    public IReadOnlyList<KeyValuePair<string, JsonElement>> SelectedRuntimeVariables => SelectedDevice?.Variables
+        .OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray() ?? [];
+    /// <summary>Friendly selected runtime activity summary without packet payloads.</summary>
+    public string SelectedRuntimeLastActivity => LiveRecentEvents.FirstOrDefault()?.Kind ?? "No runtime activity";
+    /// <summary>Current session status for the Devices inspector.</summary>
+    public string DeviceManagerSessionLabel => Session is null ? "No active session" : $"Session {Session.SessionId:D} · {Session.Devices.Length} device(s) running";
     /// <summary>Non-transport runtime records retained in the current bounded trace snapshot.</summary>
     public int DashboardRuntimeEventCount => Session?.Trace.Count(record => !IsTransportMessageRecord(record)) ?? 0;
     /// <summary>Transport message records retained in the current bounded trace snapshot.</summary>
     public int DashboardMessageCount => Session?.Trace.Count(IsTransportMessageRecord) ?? 0;
+    /// <summary>Most recent dashboard traffic rows, bounded independently of the full Logs &amp; Traces view.</summary>
+    public IReadOnlyList<StudioTraceSnapshot> DashboardTrafficRows => VisibleTraffic.TakeLast(DashboardTrafficRowLimit).ToArray();
     /// <summary>Whether a runtime session is ready.</summary>
     public bool IsRunning => Session is not null;
+    /// <summary>Whether a workspace document is currently open.</summary>
+    public bool HasWorkspace => Document is not null;
+    /// <summary>Whether a device profile is selected.</summary>
+    public bool HasSelectedProfile => SelectedProfile is not null;
+    /// <summary>Whether workspace validation currently has no diagnostics.</summary>
+    public bool HasNoDiagnostics => Diagnostics.Count == 0;
+    /// <summary>Workspace display name read from the portable workspace JSON.</summary>
+    public string WorkspaceDisplayName => ReadJsonString(WorkspaceJson, "name") ?? (Document is null ? "No workspace" : Path.GetFileNameWithoutExtension(Document.FullPath));
+    /// <summary>Selected profile's portable device name.</summary>
+    public string SelectedProfileName => ReadJsonString(ProfileJson, "name") ?? ReadJsonString(ProfileJson, "id") ?? SelectedProfile?.Reference ?? "No profile selected";
+    /// <summary>Selected profile schema version.</summary>
+    public string SelectedProfileSchemaVersion => ReadJsonString(ProfileJson, "schemaVersion") ?? "—";
+    /// <summary>Selected profile transport category shown in the profile inventory.</summary>
+    public string SelectedProfileType
+    {
+        get
+        {
+            try
+            {
+                using JsonDocument profile = JsonDocument.Parse(ProfileJson);
+                string? plugin = profile.RootElement.TryGetProperty("transport", out JsonElement transport) &&
+                    transport.TryGetProperty("plugin", out JsonElement pluginElement) ? pluginElement.GetString() : null;
+                return plugin switch { "transport.serial" => "Serial", "transport.http" => "HTTP", null => "Unknown", _ => "Other" };
+            }
+            catch (JsonException) { return "Invalid JSON"; }
+        }
+    }
+    /// <summary>Selected profile enabled state, when declared in its canonical JSON.</summary>
+    public string SelectedProfileEnabledLabel
+    {
+        get
+        {
+            try
+            {
+                using JsonDocument profile = JsonDocument.Parse(ProfileJson);
+                return profile.RootElement.TryGetProperty("enabled", out JsonElement enabled) &&
+                    enabled.ValueKind is JsonValueKind.True or JsonValueKind.False ? (enabled.GetBoolean() ? "Enabled" : "Disabled") : "Not specified";
+            }
+            catch (JsonException) { return "Unavailable"; }
+        }
+    }
+    /// <summary>Whether no runtime session is active.</summary>
+    public bool IsNotRunning => Session is null;
+    /// <summary>Whether the selected runtime device declares any faults.</summary>
+    public bool HasRuntimeFaults => SelectedDevice is { Faults.IsDefaultOrEmpty: false };
+    /// <summary>Whether the selected runtime device has no faults to list.</summary>
+    public bool HasNoRuntimeFaults => !HasRuntimeFaults;
+    /// <summary>Whether the selected runtime device declares events that can be triggered.</summary>
+    public IReadOnlyList<string> AvailableLiveEventIds => DeviceEvents.Select(item => item.Id).ToArray();
+    /// <summary>Friendly lifecycle label for the active session summary.</summary>
+    public string RuntimeLifecycleLabel => Session is null ? "Stopped" : "Running";
+    /// <summary>Whether the selected runtime device has configured events available for manual triggering.</summary>
+    public bool HasSelectedDeviceEvents => SelectedDevice is not null && DeviceEvents.Count > 0;
+    /// <summary>Whether the selected runtime device has no events.</summary>
+    public bool HasNoSelectedDeviceEvents => !HasSelectedDeviceEvents;
+    /// <summary>Most recent payload-free activity records for the selected runtime device.</summary>
+    public IReadOnlyList<StudioTraceSnapshot> LiveRecentEvents => SelectedDevice is null || Session is null
+        ? [] : Session.Trace.Where(record => StringComparer.Ordinal.Equals(record.DeviceId, SelectedDevice.Id)).TakeLast(8).Reverse().ToArray();
+    /// <summary>Whether the selected device has runtime activity rows to display.</summary>
+    public bool HasLiveRecentEvents => LiveRecentEvents.Count > 0;
+    /// <summary>Whether the selected device has no runtime activity rows.</summary>
+    public bool HasNoLiveRecentEvents => !HasLiveRecentEvents;
     private IReadOnlyList<StudioTraceSnapshot> _pausedTraffic = [];
 
     /// <summary>Exports the currently visible, payload-free trace rows.</summary>
@@ -426,8 +769,17 @@ public partial class WorkspaceViewModel : ObservableObject
         IReadOnlyList<StudioTraceSnapshot> rows = VisibleTraffic;
         if (rows.Count == 0) { Status = "There are no visible trace records to export."; return; }
         string format = TrafficExportFormat switch { "CSV" => "csv", "Plain text" => "text", _ => "json" };
-        string? path = _dialogs.SaveTraceExport(Document?.Root, format);
+        string? path = _dialogs is null ? null : await _dialogs.SaveTraceExportAsync(Document?.Root, format, cancellationToken).ConfigureAwait(true);
         if (path is null) return;
+        await ExportTrafficFileAsync(path, format, cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>Exports the current filtered payload-free records to a selected destination.</summary>
+    public async Task ExportTrafficFileAsync(string path, string? requestedFormat = null, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<StudioTraceSnapshot> rows = VisibleTraffic;
+        if (rows.Count == 0) { Status = "There are no visible trace records to export."; return; }
+        string format = requestedFormat ?? (TrafficExportFormat switch { "CSV" => "csv", "Plain text" => "text", _ => "json" });
         try
         {
             string content = format switch
@@ -441,7 +793,7 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or OperationCanceledException)
         {
-            if (exception is not OperationCanceledException) Status = $"Trace export failed: {exception.Message}";
+            Status = exception is OperationCanceledException ? "Trace export canceled." : $"Trace export failed: {exception.Message}";
         }
     }
 
@@ -463,10 +815,14 @@ public partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>Clears retained trace history in the active simulator after explicit confirmation.</summary>
     [RelayCommand]
-    private void ClearSimulatorTraceHistory()
+    private async Task ClearSimulatorTraceHistory(CancellationToken cancellationToken)
     {
         if (Session is null) { Status = "Start a simulation before clearing simulator trace history."; return; }
-        if (!_dialogs.ConfirmClearSimulatorTraceHistory()) return;
+        if (_dialogs is null) return;
+        bool confirmed;
+        try { confirmed = await _dialogs.ConfirmClearSimulatorTraceHistoryAsync(cancellationToken).ConfigureAwait(true); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { Status = "Trace history clearing was canceled."; return; }
+        if (!confirmed) return;
         try
         {
             if (!_simulation.ClearTraceHistory()) { Status = "The active simulator session is no longer available."; return; }
@@ -487,11 +843,17 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Traffic));
         OnPropertyChanged(nameof(VisibleTraffic));
+        OnPropertyChanged(nameof(DashboardTrafficRows));
         OnPropertyChanged(nameof(VisibleTrafficCount));
+        OnPropertyChanged(nameof(HasVisibleTraffic));
         OnPropertyChanged(nameof(TrafficDroppedRecords));
         OnPropertyChanged(nameof(TrafficDirectionSummary));
         OnPropertyChanged(nameof(TraceSessionLabel));
         OnPropertyChanged(nameof(TrafficPauseLabel));
+    }
+
+    private void NotifyTrafficFilterOptionsChanged()
+    {
         OnPropertyChanged(nameof(TrafficSessionOptions));
         OnPropertyChanged(nameof(TrafficDeviceOptions));
         OnPropertyChanged(nameof(TrafficMessageTypeOptions));
@@ -501,7 +863,7 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenAsync(CancellationToken cancellationToken)
     {
-        string? path = _dialogs.OpenWorkspace(Document?.Root);
+        string? path = await _dialogs.OpenWorkspaceAsync(Document?.Root, cancellationToken).ConfigureAwait(true);
         if (path is not null) await LoadAsync(path, cancellationToken).ConfigureAwait(true);
     }
 
@@ -516,7 +878,7 @@ public partial class WorkspaceViewModel : ObservableObject
             return;
         }
         StudioProtocolFieldViewModel field = new($"field{ProtocolFields.Count + 1}",
-            ProtocolFields.Count == 0 ? 0 : ProtocolFields.Max(item => item.OffsetValue + item.EncodedLength), "uint8", 1, "bigEndian");
+            ProtocolPacketLength, "uint8", 1, "bigEndian");
         field.Changed += ProtocolField_Changed;
         ProtocolFields.Add(field);
         SelectedProtocolField = field;
@@ -528,6 +890,11 @@ public partial class WorkspaceViewModel : ObservableObject
     private void DeleteProtocolField()
     {
         if (SelectedProtocolField is null) return;
+        if (ProtocolFields.Count <= 1)
+        {
+            ProtocolDesignerStatus = "A configurable packet layout must retain at least one field.";
+            return;
+        }
         StudioProtocolFieldViewModel removed = SelectedProtocolField;
         removed.Changed -= ProtocolField_Changed;
         ProtocolFields.Remove(removed);
@@ -592,7 +959,311 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    private void ProtocolField_Changed(object? sender, EventArgs e) => CommitProtocolFields();
+    /// <summary>Applies validated checksum settings to the canonical packet protocol configuration.</summary>
+    [RelayCommand]
+    private void ApplyProtocolChecksum()
+    {
+        if (SelectedProfile is null || !StringComparer.Ordinal.Equals(ProtocolAdapterId, "protocol.packet"))
+        {
+            ProtocolDesignerStatus = "Select a profile using the configurable packet codec before editing checksum settings.";
+            return;
+        }
+
+        try
+        {
+            if (!ProtocolChecksumAlgorithms.Contains(ProtocolChecksumAlgorithm, StringComparer.Ordinal))
+                throw new InvalidDataException("Select a checksum algorithm from the registered packet settings schema.");
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject protocol = root["protocol"] as JsonObject ?? throw new InvalidDataException("The profile has no protocol object.");
+            JsonObject settings = protocol["settings"] as JsonObject ?? new JsonObject();
+            if (ProtocolChecksumAlgorithm == "None")
+            {
+                ValidateProtocolLayout("None", 0, ProtocolChecksumWidth);
+                settings.Remove("checksum");
+                if (settings.ContainsKey("packetLength")) settings["packetLength"] = ProtocolPacketLength;
+            }
+            else
+            {
+                if (ProtocolChecksumOffset is < 0 or > 1048575)
+                    throw new InvalidDataException("Checksum offset must be between 0 and 1,048,575.");
+                if (!ProtocolByteOrders.Contains(ProtocolChecksumByteOrder, StringComparer.Ordinal))
+                    throw new InvalidDataException("Checksum byte order must be bigEndian or littleEndian.");
+                JsonObject checksum = new()
+                {
+                    ["algorithm"] = ProtocolChecksumAlgorithm,
+                    ["offset"] = ProtocolChecksumOffset,
+                    ["byteOrder"] = ProtocolChecksumByteOrder
+                };
+                if (ProtocolChecksumAlgorithm == "crc")
+                {
+                    if (ProtocolChecksumWidth is not (8 or 16 or 32))
+                        throw new InvalidDataException("Custom CRC width must be 8, 16, or 32 bits.");
+                    uint mask = ProtocolChecksumWidth == 32 ? uint.MaxValue : (1u << ProtocolChecksumWidth) - 1;
+                    if (ProtocolChecksumPolynomial == 0 || (ProtocolChecksumPolynomial & ~mask) != 0 ||
+                        (ProtocolChecksumInitialValue & ~mask) != 0 || (ProtocolChecksumXorOut & ~mask) != 0)
+                        throw new InvalidDataException("Custom CRC polynomial must be nonzero and all CRC values must fit the selected width.");
+                    checksum["width"] = ProtocolChecksumWidth;
+                    checksum["polynomial"] = ProtocolChecksumPolynomial;
+                    checksum["initialValue"] = ProtocolChecksumInitialValue;
+                    checksum["reflectInput"] = ProtocolChecksumReflectInput;
+                    checksum["reflectOutput"] = ProtocolChecksumReflectOutput;
+                    checksum["xorOut"] = ProtocolChecksumXorOut;
+                }
+                if (ProtocolChecksumCoverageStart is < 0 or > 1048575)
+                    throw new InvalidDataException("Checksum coverage start must be between 0 and 1,048,575.");
+                checksum["coverageStart"] = ProtocolChecksumCoverageStart;
+                if (!ProtocolChecksumCoverageToEnd)
+                {
+                    if (ProtocolChecksumCoverageLength is < 1 or > 1048576)
+                        throw new InvalidDataException("Checksum coverage length must be between 1 and 1,048,576 bytes.");
+                    checksum["coverageLength"] = ProtocolChecksumCoverageLength;
+                }
+                ValidateProtocolLayout(ProtocolChecksumAlgorithm, ProtocolChecksumOffset, ProtocolChecksumWidth);
+                int packetLength = ProtocolPacketLength;
+                if (ProtocolChecksumCoverageStart >= packetLength ||
+                    (!ProtocolChecksumCoverageToEnd && (long)ProtocolChecksumCoverageStart + ProtocolChecksumCoverageLength > packetLength))
+                    throw new InvalidDataException("Checksum coverage must stay within the encoded packet layout.");
+                settings["checksum"] = checksum;
+            }
+
+            protocol["settings"] = settings;
+            _syncingProtocolFields = true;
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updatedProfile = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updatedProfile;
+            SelectedProfile = updatedProfile;
+            ProtocolDesignerStatus = ProtocolChecksumAlgorithm == "None"
+                ? "Checksum removed from the canonical packet settings."
+                : $"{ProtocolChecksumAlgorithm} checksum settings synchronized to the canonical profile JSON.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            ProtocolDesignerStatus = $"Checksum settings were not applied: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    /// <summary>Applies the delimiter framing settings supported by the selected registered adapter.</summary>
+    [RelayCommand]
+    private void ApplyDelimiterFraming()
+    {
+        if (SelectedProfile is null || !IsDelimiterFramingSelected)
+        {
+            ProtocolDesignerStatus = "Select a profile using the delimiter framing adapter before editing its markers.";
+            return;
+        }
+
+        try
+        {
+            string startBytes = NormalizeMarker(FramingStartBytes, "Start marker");
+            string endBytes = NormalizeMarker(FramingEndBytes, "End marker");
+            if (FramingMaximumFrameSize is < 1 or > 67_108_864)
+                throw new InvalidDataException("Maximum frame size must be between 1 and 67,108,864 bytes.");
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject framing = root["framing"] as JsonObject ?? throw new InvalidDataException("The profile has no framing object.");
+            JsonObject settings = framing["settings"] as JsonObject ?? new JsonObject();
+            settings["startBytes"] = startBytes;
+            settings["endBytes"] = endBytes;
+            settings["maximumFrameSize"] = FramingMaximumFrameSize;
+            framing["settings"] = settings;
+            _syncingProtocolFields = true;
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updatedProfile = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updatedProfile;
+            SelectedProfile = updatedProfile;
+            ProtocolDesignerStatus = "Delimiter markers and maximum frame size synchronized to canonical profile JSON.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException or FormatException)
+        {
+            ProtocolDesignerStatus = $"Delimiter framing settings were not applied: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    /// <summary>Applies the length-prefix settings supported by the registered adapter.</summary>
+    [RelayCommand]
+    private void ApplyLengthPrefixFraming()
+    {
+        if (SelectedProfile is null || !IsLengthPrefixFramingSelected)
+        {
+            ProtocolDesignerStatus = "Select a profile using the length-prefix framing adapter before editing its settings.";
+            return;
+        }
+
+        try
+        {
+            if (FramingLengthFieldOffset is < 0 or > 67_108_863)
+                throw new InvalidDataException("Length field offset must be between 0 and 67,108,863 bytes.");
+            if (!FramingLengthFieldWidths.Contains(FramingLengthFieldWidth))
+                throw new InvalidDataException("Length field width must be 1, 2, or 4 bytes.");
+            if (FramingLengthByteOrder is not ("bigEndian" or "littleEndian"))
+                throw new InvalidDataException("Byte order must be bigEndian or littleEndian.");
+            if (FramingLengthMaximumFrameSize is < 1 or > 67_108_864)
+                throw new InvalidDataException("Maximum frame size must be between 1 and 67,108,864 bytes.");
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject framing = root["framing"] as JsonObject ?? throw new InvalidDataException("The profile has no framing object.");
+            JsonObject settings = framing["settings"] as JsonObject ?? new JsonObject();
+            settings["lengthFieldOffset"] = FramingLengthFieldOffset;
+            settings["lengthFieldWidth"] = FramingLengthFieldWidth;
+            settings["byteOrder"] = FramingLengthByteOrder;
+            settings["lengthIncludesPrefix"] = FramingLengthIncludesPrefix;
+            settings["maximumFrameSize"] = FramingLengthMaximumFrameSize;
+            framing["settings"] = settings;
+            _syncingProtocolFields = true;
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updatedProfile = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updatedProfile;
+            SelectedProfile = updatedProfile;
+            ProtocolDesignerStatus = "Length-prefix settings synchronized to canonical profile JSON.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            ProtocolDesignerStatus = $"Length-prefix settings were not applied: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    /// <summary>Applies the time-gap settings supported by the registered adapter.</summary>
+    [RelayCommand]
+    private void ApplyTimeGapFraming()
+    {
+        if (SelectedProfile is null || !IsTimeGapFramingSelected)
+        {
+            ProtocolDesignerStatus = "Select a profile using the time-gap framing adapter before editing its settings.";
+            return;
+        }
+
+        try
+        {
+            if (FramingGapMilliseconds is < 1 or > 60_000)
+                throw new InvalidDataException("Inter-byte gap must be between 1 and 60,000 milliseconds.");
+            if (FramingTimeGapMaximumFrameSize is < 1 or > 67_108_864)
+                throw new InvalidDataException("Maximum frame size must be between 1 and 67,108,864 bytes.");
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject framing = root["framing"] as JsonObject ?? throw new InvalidDataException("The profile has no framing object.");
+            JsonObject settings = framing["settings"] as JsonObject ?? new JsonObject();
+            settings["gapMilliseconds"] = FramingGapMilliseconds;
+            settings["maximumFrameSize"] = FramingTimeGapMaximumFrameSize;
+            framing["settings"] = settings;
+            _syncingProtocolFields = true;
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updatedProfile = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updatedProfile;
+            SelectedProfile = updatedProfile;
+            ProtocolDesignerStatus = "Time-gap settings synchronized to canonical profile JSON.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            ProtocolDesignerStatus = $"Time-gap settings were not applied: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    /// <summary>Applies the fixed frame length supported by the registered adapter.</summary>
+    [RelayCommand]
+    private void ApplyFixedLengthFraming()
+    {
+        if (SelectedProfile is null || !IsFixedLengthFramingSelected)
+        {
+            ProtocolDesignerStatus = "Select a profile using fixed-length framing before editing its frame length.";
+            return;
+        }
+
+        try
+        {
+            if (FramingFixedLength is < 1 or > 67_108_864)
+                throw new InvalidDataException("Frame length must be between 1 and 67,108,864 bytes.");
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject framing = root["framing"] as JsonObject ?? throw new InvalidDataException("The profile has no framing object.");
+            JsonObject settings = framing["settings"] as JsonObject ?? new JsonObject();
+            settings["frameLength"] = FramingFixedLength;
+            framing["settings"] = settings;
+            _syncingProtocolFields = true;
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updatedProfile = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updatedProfile;
+            SelectedProfile = updatedProfile;
+            ProtocolDesignerStatus = "Fixed frame length synchronized to canonical profile JSON.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            ProtocolDesignerStatus = $"Fixed-length framing settings were not applied: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    /// <summary>Applies settings for the registered escaped-delimiter framing adapter.</summary>
+    [RelayCommand]
+    private void ApplyEscapedDelimiterFraming()
+    {
+        if (SelectedProfile is null || !IsEscapedDelimiterFramingSelected)
+        {
+            ProtocolDesignerStatus = "Select a profile using escaped-delimiter framing before editing its markers.";
+            return;
+        }
+
+        try
+        {
+            string startByte = NormalizeSingleByte(FramingEscapedStartByte, "Start byte");
+            string endByte = NormalizeSingleByte(FramingEscapedEndByte, "End byte");
+            string escapeByte = NormalizeSingleByte(FramingEscapeByte, "Escape byte");
+            if (startByte == endByte || startByte == escapeByte || endByte == escapeByte)
+                throw new InvalidDataException("Start, end, and escape bytes must differ.");
+            if (FramingEscapeXor is < 0 or > 255)
+                throw new InvalidDataException("Escape XOR must be between 0 and 255.");
+            if (FramingEscapedMaximumFrameSize is < 3 or > 67_108_864)
+                throw new InvalidDataException("Maximum frame size must be between 3 and 67,108,864 bytes.");
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject framing = root["framing"] as JsonObject ?? throw new InvalidDataException("The profile has no framing object.");
+            JsonObject settings = framing["settings"] as JsonObject ?? new JsonObject();
+            settings["startByte"] = startByte;
+            settings["endByte"] = endByte;
+            settings["escapeByte"] = escapeByte;
+            settings["escapeXor"] = FramingEscapeXor;
+            settings["maximumFrameSize"] = FramingEscapedMaximumFrameSize;
+            framing["settings"] = settings;
+            _syncingProtocolFields = true;
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updatedProfile = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updatedProfile;
+            SelectedProfile = updatedProfile;
+            ProtocolDesignerStatus = "Escaped-delimiter settings synchronized to canonical profile JSON.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException or FormatException)
+        {
+            ProtocolDesignerStatus = $"Escaped-delimiter settings were not applied: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    private static string NormalizeSingleByte(string value, string displayName)
+    {
+        string normalized = NormalizeMarker(value, displayName);
+        if (normalized.Length != 2)
+            throw new InvalidDataException($"{displayName} must be exactly one hexadecimal byte.");
+        return normalized;
+    }
+
+    private static string NormalizeMarker(string value, string displayName)
+    {
+        string compact = string.Concat(value.Where(static character => !char.IsWhiteSpace(character)));
+        if (compact.Length == 0 || compact.Length % 2 != 0)
+            throw new InvalidDataException($"{displayName} must contain one or more complete hexadecimal bytes.");
+        return Convert.ToHexString(Convert.FromHexString(compact));
+    }
+
+    private void ProtocolField_Changed(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
+        CommitProtocolFields();
+    }
 
     private void ProtocolFields_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -600,6 +1271,8 @@ public partial class WorkspaceViewModel : ObservableObject
             foreach (StudioProtocolFieldViewModel item in e.NewItems) item.Changed += ProtocolField_Changed;
         if (e.OldItems is not null)
             foreach (StudioProtocolFieldViewModel item in e.OldItems) item.Changed -= ProtocolField_Changed;
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
     }
 
     private void LoadProtocolFields()
@@ -612,6 +1285,8 @@ public partial class WorkspaceViewModel : ObservableObject
                 ProtocolFields.Clear();
                 ProtocolAdapterId = string.Empty;
                 FramingAdapterId = string.Empty;
+                LoadDelimiterFraming(null);
+                LoadProtocolChecksum(null);
                 ProtocolDesignerStatus = "This profile has no configurable packet field layout.";
                 return;
             }
@@ -622,16 +1297,31 @@ public partial class WorkspaceViewModel : ObservableObject
             foreach (JsonNode? node in fields ?? [])
             {
                 if (node is not JsonObject field || field["name"] is null || field["offset"] is null || field["type"] is null) continue;
+                JsonNode? configuredConstant = field["constantValue"];
                 var vm = new StudioProtocolFieldViewModel(field["name"]!.GetValue<string>(), field["offset"]!.GetValue<int>(),
                     field["type"]!.GetValue<string>(), field["length"]?.GetValue<int>() ?? 1,
-                    field["byteOrder"]?.GetValue<string>() ?? "bigEndian");
+                    field["byteOrder"]?.GetValue<string>() ?? "bigEndian",
+                    field["source"]?.GetValue<string>() ?? "payload",
+                    configuredConstant is JsonValue constant && constant.TryGetValue<string>(out string? constantText)
+                        ? constantText ?? string.Empty
+                        : configuredConstant?.ToJsonString() ?? "0",
+                    field["lengthOf"]?.GetValue<string>() ?? string.Empty);
                 loaded.Add(vm);
             }
             ProtocolFields.Clear();
             ProtocolAdapterId = protocol?["plugin"]?.GetValue<string>() ?? string.Empty;
+            JsonObject? protocolSettings = protocol?["settings"] as JsonObject;
             FramingAdapterId = (root["framing"] as JsonObject)?["plugin"]?.GetValue<string>() ?? "framing.passthrough";
+            JsonNode? framingSettings = (root["framing"] as JsonObject)?["settings"];
+            LoadDelimiterFraming(framingSettings);
+            LoadLengthPrefixFraming(framingSettings);
+            LoadTimeGapFraming(framingSettings);
+            LoadFixedLengthFraming(framingSettings);
+            LoadEscapedDelimiterFraming(framingSettings);
+            LoadProtocolChecksum(protocolSettings?["checksum"]);
             foreach (StudioProtocolFieldViewModel vm in loaded) ProtocolFields.Add(vm);
             SelectedProtocolField = ProtocolFields.FirstOrDefault();
+            OnPropertyChanged(nameof(ProtocolPacketLength));
             ProtocolDesignerStatus = fields is null ? "This profile has no configurable packet field layout." :
                 ProtocolFields.Count == 0 ? "Configurable packet protocol has no fields." : $"{ProtocolFields.Count} packet field(s) loaded.";
         }
@@ -642,6 +1332,88 @@ public partial class WorkspaceViewModel : ObservableObject
         finally { _syncingProtocolFields = false; }
     }
 
+    private void LoadProtocolChecksum(JsonNode? checksumNode)
+    {
+        JsonObject? checksum = checksumNode as JsonObject;
+        ProtocolChecksumAlgorithm = checksum?["algorithm"]?.GetValue<string>() ?? "None";
+        ProtocolChecksumOffset = checksum?["offset"]?.GetValue<int>() ?? 0;
+        ProtocolChecksumByteOrder = checksum?["byteOrder"]?.GetValue<string>() ?? "littleEndian";
+        ProtocolChecksumWidth = checksum?["width"]?.GetValue<int>() ?? 16;
+        ProtocolChecksumPolynomial = checksum?["polynomial"]?.GetValue<uint>() ?? 0xA001;
+        ProtocolChecksumInitialValue = checksum?["initialValue"]?.GetValue<uint>() ?? 0xFFFF;
+        ProtocolChecksumReflectInput = checksum?["reflectInput"]?.GetValue<bool>() ?? true;
+        ProtocolChecksumReflectOutput = checksum?["reflectOutput"]?.GetValue<bool>() ?? true;
+        ProtocolChecksumXorOut = checksum?["xorOut"]?.GetValue<uint>() ?? 0;
+        ProtocolChecksumCoverageStart = checksum?["coverageStart"]?.GetValue<int>() ?? 0;
+        ProtocolChecksumCoverageToEnd = checksum?["coverageLength"] is null;
+        ProtocolChecksumCoverageLength = checksum?["coverageLength"]?.GetValue<int>() ?? 1;
+        OnPropertyChanged(nameof(HasProtocolChecksum));
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
+    }
+
+    private void RefreshProtocolSegments()
+    {
+        IEnumerable<StudioProtocolSegmentViewModel> fieldSegments = ProtocolFields.Select(field =>
+            new StudioProtocolSegmentViewModel(field.NameValue, field.TypeValue, field.OffsetValue, field.EncodedLength, field.SourceSummary, false));
+        IEnumerable<StudioProtocolSegmentViewModel> checksumSegments = HasProtocolChecksum
+            ? [new StudioProtocolSegmentViewModel("Checksum", ProtocolChecksumAlgorithm, ProtocolChecksumOffset,
+                GetProtocolChecksumWidth(ProtocolChecksumAlgorithm, ProtocolChecksumWidth), $"{ProtocolChecksumAlgorithm} checksum", true)]
+            : [];
+        StudioProtocolSegmentViewModel[] segments = fieldSegments.Concat(checksumSegments)
+            .OrderBy(static segment => segment.OffsetValue)
+            .ThenBy(static segment => segment.IsChecksum ? 1 : 0)
+            .ToArray();
+        ProtocolSegments.Clear();
+        foreach (StudioProtocolSegmentViewModel segment in segments) ProtocolSegments.Add(segment);
+    }
+
+    private void LoadDelimiterFraming(JsonNode? settingsNode)
+    {
+        JsonObject? settings = settingsNode as JsonObject;
+        FramingStartBytes = settings?["startBytes"]?.GetValue<string>() ?? "02";
+        FramingEndBytes = settings?["endBytes"]?.GetValue<string>() ?? "03";
+        FramingMaximumFrameSize = settings?["maximumFrameSize"]?.GetValue<int>() ?? 1024;
+        OnPropertyChanged(nameof(IsDelimiterFramingSelected));
+    }
+
+    private void LoadLengthPrefixFraming(JsonNode? settingsNode)
+    {
+        JsonObject? settings = settingsNode as JsonObject;
+        FramingLengthFieldOffset = settings?["lengthFieldOffset"]?.GetValue<int>() ?? 0;
+        FramingLengthFieldWidth = settings?["lengthFieldWidth"]?.GetValue<int>() ?? 2;
+        FramingLengthByteOrder = settings?["byteOrder"]?.GetValue<string>() ?? "bigEndian";
+        FramingLengthIncludesPrefix = settings?["lengthIncludesPrefix"]?.GetValue<bool>() ?? false;
+        FramingLengthMaximumFrameSize = settings?["maximumFrameSize"]?.GetValue<int>() ?? 1024 * 1024;
+        OnPropertyChanged(nameof(IsLengthPrefixFramingSelected));
+    }
+
+    private void LoadTimeGapFraming(JsonNode? settingsNode)
+    {
+        JsonObject? settings = settingsNode as JsonObject;
+        FramingGapMilliseconds = settings?["gapMilliseconds"]?.GetValue<int>() ?? 20;
+        FramingTimeGapMaximumFrameSize = settings?["maximumFrameSize"]?.GetValue<int>() ?? 1024 * 1024;
+        OnPropertyChanged(nameof(IsTimeGapFramingSelected));
+    }
+
+    private void LoadFixedLengthFraming(JsonNode? settingsNode)
+    {
+        JsonObject? settings = settingsNode as JsonObject;
+        FramingFixedLength = settings?["frameLength"]?.GetValue<int>() ?? 8;
+        OnPropertyChanged(nameof(IsFixedLengthFramingSelected));
+    }
+
+    private void LoadEscapedDelimiterFraming(JsonNode? settingsNode)
+    {
+        JsonObject? settings = settingsNode as JsonObject;
+        FramingEscapedStartByte = settings?["startByte"]?.GetValue<string>() ?? "02";
+        FramingEscapedEndByte = settings?["endByte"]?.GetValue<string>() ?? "03";
+        FramingEscapeByte = settings?["escapeByte"]?.GetValue<string>() ?? "10";
+        FramingEscapeXor = settings?["escapeXor"]?.GetValue<int>() ?? 32;
+        FramingEscapedMaximumFrameSize = settings?["maximumFrameSize"]?.GetValue<int>() ?? 1024;
+        OnPropertyChanged(nameof(IsEscapedDelimiterFramingSelected));
+    }
+
     private void CommitProtocolFields()
     {
         if (_syncingProtocolFields || SelectedProfile is null || !StringComparer.Ordinal.Equals(ProtocolAdapterId, "protocol.packet")) return;
@@ -650,17 +1422,50 @@ public partial class WorkspaceViewModel : ObservableObject
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject protocol = root["protocol"] as JsonObject ?? throw new InvalidDataException("The profile has no protocol object.");
             JsonObject settings = protocol["settings"] as JsonObject ?? new JsonObject();
+            JsonArray? previousFields = settings["fields"] as JsonArray;
+            Dictionary<string, JsonObject> previousByName = previousFields?.OfType<JsonObject>()
+                .Where(static item => item["name"] is JsonValue)
+                .GroupBy(static item => item["name"]!.GetValue<string>(), StringComparer.Ordinal)
+                .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.Ordinal) ?? [];
+            ValidateProtocolLayout(ProtocolChecksumAlgorithm, ProtocolChecksumOffset, ProtocolChecksumWidth);
             JsonArray fields = [];
-            foreach (StudioProtocolFieldViewModel field in ProtocolFields)
+            for (int fieldIndex = 0; fieldIndex < ProtocolFields.Count; fieldIndex++)
             {
-                if (string.IsNullOrWhiteSpace(field.NameValue) || field.OffsetValue < 0 || field.LengthValue < 1)
-                    throw new InvalidDataException("Each packet field needs a name, non-negative offset, and positive length.");
-                JsonObject item = new() { ["name"] = field.NameValue, ["offset"] = field.OffsetValue, ["type"] = field.TypeValue };
+                StudioProtocolFieldViewModel field = ProtocolFields[fieldIndex];
+                JsonObject item = previousByName.TryGetValue(field.NameValue, out JsonObject? matchingField)
+                    ? (JsonObject)matchingField.DeepClone()
+                    : fieldIndex < (previousFields?.Count ?? 0) && previousFields![fieldIndex] is JsonObject priorAtIndex
+                        ? (JsonObject)priorAtIndex.DeepClone()
+                        : new JsonObject();
+                item["name"] = field.NameValue;
+                item["offset"] = field.OffsetValue;
+                item["type"] = field.TypeValue;
                 if (field.TypeValue is "hex" or "bytes" or "ascii") item["length"] = field.LengthValue;
+                else item.Remove("length");
                 if (field.TypeValue is "uint16" or "int16" or "uint32" or "int32") item["byteOrder"] = field.ByteOrderValue;
+                else item.Remove("byteOrder");
+                if (field.SourceValue == "payload")
+                {
+                    item.Remove("source");
+                    item.Remove("constantValue");
+                    item.Remove("lengthOf");
+                }
+                else if (field.SourceValue == "constant")
+                {
+                    item["source"] = "constant";
+                    item["constantValue"] = CreateProtocolConstantValue(field);
+                    item.Remove("lengthOf");
+                }
+                else
+                {
+                    item["source"] = "length";
+                    item["lengthOf"] = field.LengthOfValue;
+                    item.Remove("constantValue");
+                }
                 fields.Add(item);
             }
             settings["fields"] = fields;
+            if (settings.ContainsKey("packetLength")) settings["packetLength"] = ProtocolPacketLength;
             protocol["plugin"] = "protocol.packet";
             protocol["settings"] = settings;
             using JsonDocument updated = JsonDocument.Parse(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -680,11 +1485,105 @@ public partial class WorkspaceViewModel : ObservableObject
         finally { _syncingProtocolFields = false; }
     }
 
+    private void ValidateProtocolLayout(string checksumAlgorithm, int checksumOffset, int customChecksumWidth)
+    {
+        if (ProtocolFields.Count == 0)
+            throw new InvalidDataException("A packet layout must contain at least one field.");
+        HashSet<string> names = new(StringComparer.Ordinal);
+        List<(int Start, int End, string Name)> ranges = [];
+        foreach (StudioProtocolFieldViewModel field in ProtocolFields)
+        {
+            if (string.IsNullOrWhiteSpace(field.NameValue) || !names.Add(field.NameValue))
+                throw new InvalidDataException("Packet field names must be non-empty and unique.");
+            if (!StudioProtocolFieldViewModel.Types.Contains(field.TypeValue, StringComparer.Ordinal) || field.OffsetValue is < 0 or > 1_048_575)
+                throw new InvalidDataException($"Packet field '{field.NameValue}' has an unsupported type or offset.");
+            if (!StudioProtocolFieldViewModel.Sources.Contains(field.SourceValue, StringComparer.Ordinal))
+                throw new InvalidDataException($"Packet field '{field.NameValue}' has an unsupported value source.");
+            long fieldEnd = (long)field.OffsetValue + field.EncodedLength;
+            if (field.EncodedLength < 1 || fieldEnd > 1_048_576)
+                throw new InvalidDataException($"Packet field '{field.NameValue}' must end within the 1 MiB packet limit.");
+            ranges.Add((field.OffsetValue, (int)fieldEnd, field.NameValue));
+            if (field.SourceValue == "constant") _ = CreateProtocolConstantValue(field);
+            if (field.SourceValue == "length")
+            {
+                if (field.TypeValue is not ("uint8" or "uint16" or "uint32") || string.IsNullOrWhiteSpace(field.LengthOfValue))
+                    throw new InvalidDataException($"Length field '{field.NameValue}' requires an unsigned integer type and a target field.");
+                StudioProtocolFieldViewModel target = ProtocolFields.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.NameValue, field.LengthOfValue))
+                    ?? throw new InvalidDataException($"Length field '{field.NameValue}' references an unknown target.");
+                int maximum = field.TypeValue switch { "uint8" => byte.MaxValue, "uint16" => ushort.MaxValue, _ => int.MaxValue };
+                if (ReferenceEquals(target, field) || target.EncodedLength > maximum)
+                    throw new InvalidDataException($"Length field '{field.NameValue}' cannot represent the selected target field.");
+            }
+        }
+
+        if (!StringComparer.Ordinal.Equals(checksumAlgorithm, "None"))
+        {
+            int width = GetProtocolChecksumWidth(checksumAlgorithm, customChecksumWidth);
+            if (width < 1 || checksumOffset is < 0 or > 1_048_575 || (long)checksumOffset + width > 1_048_576)
+                throw new InvalidDataException("Checksum settings have an unsupported algorithm or exceed the 1 MiB packet limit.");
+            ranges.Add((checksumOffset, checksumOffset + width, "checksum"));
+        }
+
+        (int Start, int End, string Name)[] ordered = ranges.OrderBy(static range => range.Start).ToArray();
+        for (int index = 1; index < ordered.Length; index++)
+            if (ordered[index].Start < ordered[index - 1].End)
+                throw new InvalidDataException($"Packet fields '{ordered[index - 1].Name}' and '{ordered[index].Name}' overlap.");
+    }
+
+    private static JsonNode CreateProtocolConstantValue(StudioProtocolFieldViewModel field)
+    {
+        try
+        {
+            if (field.TypeValue is "ascii" or "hex" or "bytes")
+            {
+                int encodedLength = field.TypeValue switch
+                {
+                    "ascii" => Encoding.GetEncoding(20127, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetByteCount(field.ConstantValueText),
+                    "hex" => Convert.FromHexString(field.ConstantValueText).Length,
+                    _ => Convert.FromBase64String(field.ConstantValueText).Length
+                };
+                if (encodedLength != field.EncodedLength)
+                    throw new InvalidDataException($"Constant field '{field.NameValue}' must encode exactly {field.EncodedLength} bytes.");
+                return JsonValue.Create(field.ConstantValueText)!;
+            }
+
+            using JsonDocument constant = JsonDocument.Parse(field.ConstantValueText);
+            if (constant.RootElement.ValueKind != JsonValueKind.Number || !constant.RootElement.TryGetDecimal(out decimal number))
+                throw new InvalidDataException($"Constant field '{field.NameValue}' requires an integer value for type '{field.TypeValue}'.");
+            (decimal Minimum, decimal Maximum) bounds = field.TypeValue switch
+            {
+                "uint8" => (byte.MinValue, byte.MaxValue),
+                "int8" => (sbyte.MinValue, sbyte.MaxValue),
+                "uint16" => (ushort.MinValue, ushort.MaxValue),
+                "int16" => (short.MinValue, short.MaxValue),
+                "uint32" => (uint.MinValue, uint.MaxValue),
+                "int32" => (int.MinValue, int.MaxValue),
+                _ => throw new InvalidDataException($"Constant field '{field.NameValue}' has an unsupported type.")
+            };
+            if (decimal.Truncate(number) != number || number < bounds.Minimum || number > bounds.Maximum)
+                throw new InvalidDataException($"Constant field '{field.NameValue}' is outside the range for '{field.TypeValue}'.");
+            return JsonNode.Parse(decimal.Truncate(number).ToString("0", CultureInfo.InvariantCulture))!;
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException or EncoderFallbackException)
+        {
+            throw new InvalidDataException($"Constant field '{field.NameValue}' has an invalid value for '{field.TypeValue}'.", exception);
+        }
+    }
+
+    private static int GetProtocolChecksumWidth(string algorithm, int customWidth) => algorithm switch
+    {
+        "sum8" or "xor8" => 1,
+        "crc16-modbus" => 2,
+        "crc32-iso" => 4,
+        "crc" when customWidth is 8 or 16 or 32 => customWidth / 8,
+        _ => 0
+    };
+
     /// <summary>Creates a new workspace document at a selected path.</summary>
     [RelayCommand]
-    private void New()
+    private async Task NewAsync(CancellationToken cancellationToken)
     {
-        string? path = _dialogs.SaveWorkspace(Document?.Root);
+        string? path = await _dialogs.SaveWorkspaceAsync(Document?.Root, cancellationToken).ConfigureAwait(true);
         if (path is null) return;
         Document = _store.Create(path);
         WorkspaceJson = Document.Json;
@@ -694,11 +1593,93 @@ public partial class WorkspaceViewModel : ObservableObject
         Status = "New workspace created. Add device profile references in the JSON editor.";
     }
 
+    /// <summary>Adds a graphical starter device profile to the open workspace without writing until Save.</summary>
+    [RelayCommand]
+    private async Task AddDeviceAsync(CancellationToken cancellationToken)
+    {
+        if (Document is null) { Status = "Open or create a workspace before adding a device."; return; }
+        if (Session is not null) { Status = "Stop the active simulation before changing workspace devices."; return; }
+
+        StudioNewDeviceRequest? request = await _dialogs.CreateDeviceProfileAsync(cancellationToken).ConfigureAwait(true);
+        if (request is null) return;
+        string name = request.Name.Trim();
+        string transport = request.Transport;
+        if (name.Length is 0 or > 100 || transport is not ("HTTP" or "Serial"))
+        {
+            Status = "Enter a device name up to 100 characters and select HTTP or Serial.";
+            return;
+        }
+
+        try
+        {
+            JsonObject workspace = JsonNode.Parse(WorkspaceJson) as JsonObject
+                ?? throw new InvalidDataException("Workspace JSON must have an object root.");
+            JsonArray devices = workspace["devices"] as JsonArray
+                ?? throw new InvalidDataException("Workspace JSON must declare a devices array.");
+            string stem = CreateDeviceSlug(name);
+            string id = stem;
+            int suffix = 2;
+            HashSet<string> existingIds = Profiles.Select(GetProfileId).ToHashSet(StringComparer.Ordinal);
+            while (existingIds.Contains(id)) id = $"{stem}-{suffix++}";
+
+            string reference = id + ".json";
+            if (Profiles.Any(profile => StringComparer.OrdinalIgnoreCase.Equals(profile.Reference, reference)))
+                throw new InvalidDataException($"A profile reference named '{reference}' already exists.");
+
+            JsonObject profileJson = CreateDeviceProfile(id, name, transport);
+            JsonObject deviceReference = new() { ["profile"] = reference, ["enabled"] = true };
+            devices.Add(deviceReference);
+            WorkspaceProfileDocument profile = new(reference, Path.Combine(Document.Root, reference), profileJson.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            Profiles.Add(profile);
+            WorkspaceJson = workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            SelectedProfile = profile;
+            ProfileJson = profile.Json;
+            Status = $"Added {transport} device '{name}'. Save the workspace to write its profile.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException)
+        {
+            Status = exception.Message;
+        }
+    }
+
+    private static JsonObject CreateDeviceProfile(string id, string name, string transport) => new()
+    {
+        ["$schema"] = "../schemas/device.schema.json",
+        ["schemaVersion"] = "1.0",
+        ["enabled"] = true,
+        ["id"] = id,
+        ["name"] = name,
+        ["transport"] = transport == "HTTP"
+            ? new JsonObject { ["plugin"] = "transport.http", ["settings"] = new JsonObject { ["host"] = "127.0.0.1", ["port"] = 0 } }
+            : new JsonObject
+            {
+                ["plugin"] = "transport.serial",
+                ["settings"] = new JsonObject { ["portMode"] = "virtual", ["baudRate"] = 9600, ["dataBits"] = 8, ["parity"] = "None", ["stopBits"] = "One", ["handshake"] = "None" },
+                ["virtualPort"] = new JsonObject { ["plugin"] = "auto", ["requiredCapabilities"] = new JsonObject { ["dynamicAllocation"] = true }, ["settings"] = new JsonObject { ["clientPort"] = "auto", ["simulatorPort"] = "auto", ["deleteOnDispose"] = true } }
+            },
+        ["protocol"] = new JsonObject { ["plugin"] = transport == "HTTP" ? "protocol.http" : "protocol.binary" },
+        ["behavior"] = new JsonObject { ["plugin"] = "behavior.generic", ["initialState"] = "Ready", ["states"] = new JsonArray("Ready"), ["variables"] = new JsonObject() },
+        ["rules"] = new JsonArray()
+    };
+
+    private static string CreateDeviceSlug(string name)
+    {
+        StringBuilder slug = new();
+        foreach (char character in name.ToLowerInvariant())
+        {
+            if (char.IsAsciiLetterOrDigit(character)) slug.Append(character);
+            else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
+        }
+        string value = slug.ToString().Trim('-');
+        return value.Length == 0 ? "device" : value;
+    }
+
     /// <summary>Saves workspace and all edited profile documents atomically per file.</summary>
     [RelayCommand]
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
         _lastSaveSucceeded = false;
+        OnPropertyChanged(nameof(LastSaveSucceeded));
         if (Document is null) { Status = "Open or create a workspace before saving."; return; }
         try
         {
@@ -715,12 +1696,76 @@ public partial class WorkspaceViewModel : ObservableObject
             Document = Document with { Profiles = [.. Profiles] };
             await _store.SaveAsync(Document, cancellationToken).ConfigureAwait(true);
             _lastSaveSucceeded = true;
+            OnPropertyChanged(nameof(LastSaveSucceeded));
             Status = $"Saved {Path.GetFileName(Document.FullPath)}.";
         }
         catch (Exception exception) when (exception is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Status = exception.Message;
         }
+    }
+
+    /// <summary>Validates the portable structure and serial settings of an isolated Serial editor draft.</summary>
+    public IReadOnlyList<string> ValidateSerialEditorDraft(JsonElement draft)
+    {
+        List<string> diagnostics = [];
+        if (draft.ValueKind != JsonValueKind.Object)
+            return ["A device profile must have a JSON object root."];
+
+        if (!draft.TryGetProperty("transport", out JsonElement transport) || transport.ValueKind != JsonValueKind.Object)
+            return ["The profile must declare a transport object."];
+        if (!transport.TryGetProperty("plugin", out JsonElement plugin) || plugin.ValueKind != JsonValueKind.String ||
+            !StringComparer.Ordinal.Equals(plugin.GetString(), "transport.serial"))
+            return ["The selected profile must use transport.serial."];
+        if (!transport.TryGetProperty("settings", out JsonElement settings) || settings.ValueKind != JsonValueKind.Object)
+            return ["Serial transport settings must be a JSON object."];
+
+        if (!settings.TryGetProperty("portMode", out JsonElement modeValue) || modeValue.ValueKind != JsonValueKind.String ||
+            !SerialPortModes.Contains(modeValue.GetString(), StringComparer.Ordinal))
+            diagnostics.Add("Port mode must be physical or virtual.");
+        else if (StringComparer.Ordinal.Equals(modeValue.GetString(), "physical") &&
+                 (!settings.TryGetProperty("portName", out JsonElement portName) || portName.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(portName.GetString())))
+            diagnostics.Add("Physical mode requires a non-empty port name.");
+
+        if (!settings.TryGetProperty("baudRate", out JsonElement baud) || !baud.TryGetInt32(out int baudRate) || baudRate is < 1 or > 12000000)
+            diagnostics.Add("Baud rate must be between 1 and 12,000,000.");
+        if (!settings.TryGetProperty("dataBits", out JsonElement bits) || !bits.TryGetInt32(out int dataBits) || dataBits is < 5 or > 8)
+            diagnostics.Add("Data bits must be between 5 and 8.");
+        ValidateSerialOption(settings, "parity", SerialParities, diagnostics);
+        ValidateSerialOption(settings, "stopBits", SerialStopBits, diagnostics);
+        ValidateSerialOption(settings, "handshake", SerialHandshakes, diagnostics);
+        ValidateOptionalSerialInt(settings, "readTimeoutMs", 0, 600000, diagnostics);
+        ValidateOptionalSerialInt(settings, "writeTimeoutMs", 0, 600000, diagnostics);
+        ValidateOptionalSerialInt(settings, "readBufferSize", 1, 65536, diagnostics);
+        ValidateOptionalSerialInt(settings, "maximumWriteBytes", 1, 67108864, diagnostics);
+        ValidateOptionalSerialInt(settings, "queueCapacity", 1, 8192, diagnostics);
+        ValidateOptionalSerialBoolean(settings, "dtrEnable", diagnostics);
+        ValidateOptionalSerialBoolean(settings, "rtsEnable", diagnostics);
+        if (settings.TryGetProperty("rtsEnable", out JsonElement rts) && rts.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+            settings.TryGetProperty("handshake", out JsonElement handshake) && handshake.ValueKind == JsonValueKind.String &&
+            handshake.GetString() is "RequestToSend" or "RequestToSendXOnXOff")
+            diagnostics.Add("rtsEnable cannot be set when handshake controls RTS.");
+        return diagnostics;
+    }
+
+    private static void ValidateSerialOption(JsonElement settings, string name, IReadOnlyList<string> supported, ICollection<string> diagnostics)
+    {
+        if (!settings.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String ||
+            !supported.Contains(value.GetString(), StringComparer.Ordinal))
+            diagnostics.Add($"Serial {name} must be one of: {string.Join(", ", supported)}.");
+    }
+
+    private static void ValidateOptionalSerialInt(JsonElement settings, string name, int minimum, int maximum, ICollection<string> diagnostics)
+    {
+        if (settings.TryGetProperty(name, out JsonElement value) &&
+            (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int result) || result < minimum || result > maximum))
+            diagnostics.Add($"Serial {name} must be an integer between {minimum} and {maximum}.");
+    }
+
+    private static void ValidateOptionalSerialBoolean(JsonElement settings, string name, ICollection<string> diagnostics)
+    {
+        if (settings.TryGetProperty(name, out JsonElement value) && value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            diagnostics.Add($"Serial {name} must be a boolean.");
     }
 
     /// <summary>Runs schema and semantic validation before any runtime endpoint is allocated.</summary>
@@ -803,9 +1848,14 @@ public partial class WorkspaceViewModel : ObservableObject
         if (eventId is null) return;
         try
         {
-            await _simulation.TriggerEventAsync(SelectedDevice.Id, eventId, EventParametersJson, cancellationToken).ConfigureAwait(true);
-            Status = $"Triggered event '{eventId}' on '{SelectedDevice.Id}'.";
+            string deviceId = SelectedDevice.Id;
+            if (!TryComposeLiveEventParameters(out string parameters, out string? error))
+            { Status = error!; return; }
+            EventParametersJson = parameters;
+            await _simulation.TriggerEventAsync(deviceId, eventId, EventParametersJson, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
+            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
+            Status = $"Triggered event '{eventId}' on '{deviceId}'.";
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
@@ -820,9 +1870,10 @@ public partial class WorkspaceViewModel : ObservableObject
         if (SelectedDevice is null) return;
         try
         {
-            await _simulation.SetVariableAsync(SelectedDevice.Id, VariableName, VariableValueJson, cancellationToken).ConfigureAwait(true);
+            string deviceId = SelectedDevice.Id;
+            await _simulation.SetVariableAsync(deviceId, VariableName, VariableValueJson, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == SelectedDevice.Id);
+            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
             Status = $"Updated variable '{VariableName}'.";
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException)
@@ -873,7 +1924,21 @@ public partial class WorkspaceViewModel : ObservableObject
         await SetRuntimeFaultAsync(fault.Id, false, cancellationToken).ConfigureAwait(true);
     }
 
-    private async Task SetRuntimeFaultAsync(string faultId, bool enabled, CancellationToken cancellationToken)
+    /// <summary>Clears every active runtime fault on the selected device without altering profile definitions.</summary>
+    [RelayCommand]
+    private async Task ClearSelectedDeviceFaultsAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedDevice is null) return;
+        string[] activeFaultIds = SelectedDevice.Faults.Where(fault => fault.Enabled).Select(fault => fault.Id).ToArray();
+        foreach (string faultId in activeFaultIds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!await SetRuntimeFaultAsync(faultId, false, cancellationToken).ConfigureAwait(true)) return;
+        }
+        if (activeFaultIds.Length == 0) Status = "No active runtime faults on the selected device.";
+    }
+
+    private async Task<bool> SetRuntimeFaultAsync(string faultId, bool enabled, CancellationToken cancellationToken)
     {
         try
         {
@@ -884,12 +1949,14 @@ public partial class WorkspaceViewModel : ObservableObject
             Status = enabled
                 ? $"Runtime fault '{faultId}' was activated. The saved profile definition was not changed."
                 : $"Runtime fault '{faultId}' was cleared. Its saved profile definition was retained.";
+            return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        { Status = $"Runtime fault change for '{faultId}' was canceled."; }
+        { Status = $"Runtime fault change for '{faultId}' was canceled."; return false; }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
             Status = exception.Message;
+            return false;
         }
     }
 
@@ -942,8 +2009,14 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task ImportTestReportAsync(CancellationToken cancellationToken)
     {
-        string? path = _dialogs?.OpenTestReport(Document?.Root);
+        string? path = _dialogs is null ? null : await _dialogs.OpenTestReportAsync(Document?.Root, cancellationToken).ConfigureAwait(true);
         if (path is null) return;
+        await ImportTestReportFileAsync(path, cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>Imports a selected bounded report file as inert report data.</summary>
+    public async Task ImportTestReportFileAsync(string path, CancellationToken cancellationToken = default)
+    {
         try
         {
             StudioTestReport report = await _reportService.ImportFileAsync(path, cancellationToken).ConfigureAwait(true);
@@ -953,7 +2026,7 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or System.Xml.XmlException or OperationCanceledException)
         {
-            if (exception is not OperationCanceledException) Status = $"Report import failed: {exception.Message}";
+            Status = exception is OperationCanceledException ? "Report import canceled." : $"Report import failed: {exception.Message}";
         }
     }
 
@@ -961,16 +2034,18 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportTestReportAsync(CancellationToken cancellationToken)
     {
-        StudioTestReport? report = SelectedTestReport;
-        if (report is null)
-        {
-            report = CreateCurrentRuntimeReport();
-            if (report is null) { Status = "Select an imported report or start a local session before exporting."; return; }
-        }
-
         string format = ReportExportFormat switch { "HTML" => "html", "JUnit XML" => "junit", _ => "json" };
-        string? path = _dialogs?.SaveTestReport(Document?.Root, format);
+        string? path = _dialogs is null ? null : await _dialogs.SaveTestReportAsync(Document?.Root, format, cancellationToken).ConfigureAwait(true);
         if (path is null) return;
+        await ExportTestReportFileAsync(path, format, cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>Exports the selected or current sanitized report to a caller-selected path.</summary>
+    public async Task ExportTestReportFileAsync(string path, string? requestedFormat = null, CancellationToken cancellationToken = default)
+    {
+        StudioTestReport? report = SelectedTestReport ?? CreateCurrentRuntimeReport();
+        if (report is null) { Status = "Select an imported report or start a local session before exporting."; return; }
+        string format = requestedFormat ?? (ReportExportFormat switch { "HTML" => "html", "JUnit XML" => "junit", _ => "json" });
         try
         {
             string content = format switch
@@ -984,7 +2059,7 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or OperationCanceledException)
         {
-            if (exception is not OperationCanceledException) Status = $"Report export failed: {exception.Message}";
+            Status = exception is OperationCanceledException ? "Report export canceled." : $"Report export failed: {exception.Message}";
         }
     }
 
@@ -1077,7 +2152,10 @@ public partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>Writes the graphical serial settings to the selected profile JSON.</summary>
     [RelayCommand]
-    private void ApplySerialSettings() => CommitSerialSettings();
+    private void ApplySerialSettings() => TryApplySerialSettingsToDraft();
+
+    /// <summary>Applies graphical serial fields to the current profile draft, returning whether they were valid.</summary>
+    public bool TryApplySerialSettingsToDraft() => CommitSerialSettings();
 
     /// <summary>Temporarily opens and releases the configured physical endpoint after explicit confirmation.</summary>
     [RelayCommand(IncludeCancelCommand = true)]
@@ -1100,7 +2178,7 @@ public partial class WorkspaceViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(portName) && settings.TryGetProperty("portName", out JsonElement configuredPort)) portName = configuredPort.GetString();
             if (string.IsNullOrWhiteSpace(portName))
             { SerialDiagnosticsStatus = "Choose or enter a physical port name before testing."; return; }
-            if (!_dialogs.ConfirmSerialEndpointAccess(portName))
+            if (!await _dialogs.ConfirmSerialEndpointAccessAsync(portName, cancellationToken).ConfigureAwait(true))
             { SerialDiagnosticsStatus = "Endpoint test canceled; no port was opened."; return; }
             SerialDiagnosticsStatus = $"Attempting to open {portName}…";
             SerialOpenDiagnostic diagnostic = await _serialDiagnostics.TestOpenAsync(portName, settings, cancellationToken).ConfigureAwait(true);
@@ -1161,6 +2239,73 @@ public partial class WorkspaceViewModel : ObservableObject
         { HttpRequestStatus = $"HTTP request failed: {exception.Message}"; }
     }
 
+    /// <summary>Evaluates the current HTTP request against registered rules without contacting a transport.</summary>
+    [RelayCommand]
+    private async Task PreviewHttpRequestAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedProfile is null || !IsHttpProfile)
+        {
+            RulePreviewStatus = "Select an HTTP profile before evaluating a route preview.";
+            return;
+        }
+        try
+        {
+            if (!HttpRequestPath.StartsWith("/", StringComparison.Ordinal) || HttpRequestPath.StartsWith("//", StringComparison.Ordinal) ||
+                HttpRequestPath.Any(char.IsControl))
+                throw new InvalidDataException("Request preview path must be a relative HTTP path beginning with one slash.");
+            if (!Uri.TryCreate("http://127.0.0.1" + HttpRequestPath, UriKind.Absolute, out Uri? requestUri) ||
+                !StringComparer.OrdinalIgnoreCase.Equals(requestUri.Authority, "127.0.0.1"))
+                throw new InvalidDataException("Request preview path is invalid.");
+
+            using JsonDocument headers = JsonDocument.Parse(HttpRequestHeadersJson);
+            if (headers.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Request headers must be a JSON object.");
+            string contentType = "application/json";
+            foreach (JsonProperty header in headers.RootElement.EnumerateObject())
+            {
+                if (!StringComparer.OrdinalIgnoreCase.Equals(header.Name, "content-type")) continue;
+                contentType = header.Value.ValueKind == JsonValueKind.String ? header.Value.GetString() ?? string.Empty
+                    : header.Value.ValueKind == JsonValueKind.Array ? header.Value.EnumerateArray().FirstOrDefault(value => value.ValueKind == JsonValueKind.String).GetString() ?? string.Empty
+                    : throw new InvalidDataException("Content-Type preview header must be a string or string array.");
+                break;
+            }
+
+            Dictionary<string, List<string>> query = new(StringComparer.Ordinal);
+            string queryText = requestUri.Query.TrimStart('?');
+            if (queryText.Length > 0)
+            {
+                foreach (string pair in queryText.Split('&', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] parts = pair.Split('=', 2);
+                    string name = Uri.UnescapeDataString(parts[0].Replace('+', ' '));
+                    string value = parts.Length == 1 ? string.Empty : Uri.UnescapeDataString(parts[1].Replace('+', ' '));
+                    if (string.IsNullOrWhiteSpace(name)) throw new InvalidDataException("Query parameter names cannot be empty.");
+                    if (!query.TryGetValue(name, out List<string>? values)) query[name] = values = [];
+                    values.Add(value);
+                }
+            }
+
+            using (JsonDocument payload = JsonDocument.Parse(string.IsNullOrWhiteSpace(HttpRequestBody) ? "{}" : HttpRequestBody))
+                RulePreviewPayloadJson = payload.RootElement.GetRawText();
+            RulePreviewMethod = HttpRequestMethod;
+            RulePreviewPath = requestUri.AbsolutePath;
+            RulePreviewHeadersJson = HttpRequestHeadersJson;
+            RulePreviewQueryJson = JsonSerializer.Serialize(query);
+            RulePreviewContentType = contentType;
+            RulePreviewRawFrameHex = string.Empty;
+            RulePreviewState = string.Empty;
+            await RunRulePreviewAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            RulePreviewStatus = "HTTP route preview canceled. No transport traffic was sent.";
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException or InvalidOperationException or ArgumentException or UriFormatException)
+        {
+            RulePreviewStatus = $"HTTP route preview failed: {exception.Message} No transport traffic was sent.";
+        }
+    }
+
     /// <summary>Adds a valid generic HTTP request rule.</summary>
     [RelayCommand]
     private void AddRule()
@@ -1172,6 +2317,23 @@ public partial class WorkspaceViewModel : ObservableObject
         CommitRules();
     }
 
+    /// <summary>Adds a request header condition to the selected HTTP route.</summary>
+    [RelayCommand] private void AddHttpRequestHeader() { if (SelectedRule is not null) SelectedRule.RequestHeaders.Add(new("", "")); }
+    /// <summary>Removes one request header condition.</summary>
+    [RelayCommand] private void RemoveHttpRequestHeader(StudioHttpMatchValueViewModel? item) { if (item is not null) SelectedRule?.RequestHeaders.Remove(item); }
+    /// <summary>Adds a query parameter condition to the selected HTTP route.</summary>
+    [RelayCommand] private void AddHttpRequestQuery() { if (SelectedRule is not null) SelectedRule.RequestQuery.Add(new("", "")); }
+    /// <summary>Removes one query parameter condition.</summary>
+    [RelayCommand] private void RemoveHttpRequestQuery(StudioHttpMatchValueViewModel? item) { if (item is not null) SelectedRule?.RequestQuery.Remove(item); }
+    /// <summary>Adds a JSONPath body condition to the selected HTTP route.</summary>
+    [RelayCommand] private void AddHttpBodyCondition() { if (SelectedRule is not null) SelectedRule.BodyConditions.Add(new("$.", "equals", "null")); }
+    /// <summary>Removes one JSONPath body condition.</summary>
+    [RelayCommand] private void RemoveHttpBodyCondition(StudioHttpBodyConditionViewModel? item) { if (item is not null) SelectedRule?.BodyConditions.Remove(item); }
+    /// <summary>Adds a response header to the selected HTTP route.</summary>
+    [RelayCommand] private void AddHttpResponseHeader() { if (SelectedRule is not null) SelectedRule.ResponseHeaders.Add(new("", "")); }
+    /// <summary>Removes one response header.</summary>
+    [RelayCommand] private void RemoveHttpResponseHeader(StudioHttpResponseHeaderViewModel? item) { if (item is not null) SelectedRule?.ResponseHeaders.Remove(item); }
+
     /// <summary>Duplicates the selected rule with a unique identifier.</summary>
     [RelayCommand]
     private void DuplicateRule()
@@ -1181,6 +2343,7 @@ public partial class WorkspaceViewModel : ObservableObject
         int suffix = 2;
         while (Rules.Any(rule => StringComparer.Ordinal.Equals(rule.Id, id))) id = $"{SelectedRule.Id}-copy-{suffix++}";
         StudioRuleViewModel clone = new(id, SelectedRule.Priority, SelectedRule.MatcherType, SelectedRule.MatcherValue, SelectedRule.ResponseJson, SelectedRule.Id, SelectedRule.Original, SelectedRule.TransitionTo);
+        SelectedRule.CopyHttpFieldsTo(clone);
         foreach (StudioRuleConditionViewModel condition in SelectedRule.Conditions)
             clone.Conditions.Add(new(condition.Kind, condition.Name, condition.Operation, condition.ValueJson, condition.Original));
         foreach (StudioRuleActionViewModel action in SelectedRule.Actions)
@@ -1217,11 +2380,45 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Adds a variable equality condition to the selected rule.</summary>
     [RelayCommand] private void AddRuleCondition() { if (SelectedRule is null) return; SelectedRule.Conditions.Add(new("variable", string.Empty, "equals", "null")); CommitRules(); }
     /// <summary>Removes the selected rule's last condition.</summary>
-    [RelayCommand] private void RemoveRuleCondition() { if (SelectedRule is { Conditions.Count: > 0 } rule) { rule.Conditions.RemoveAt(rule.Conditions.Count - 1); CommitRules(); } }
+    [RelayCommand] private void RemoveRuleCondition(StudioRuleConditionViewModel? condition) { if (SelectedRule is { } rule) { if (condition is not null) rule.Conditions.Remove(condition); else if (rule.Conditions.Count > 0) rule.Conditions.RemoveAt(rule.Conditions.Count - 1); CommitRules(); } }
     /// <summary>Adds a setVariable action to the selected rule.</summary>
     [RelayCommand] private void AddRuleAction() { if (SelectedRule is null) return; SelectedRule.Actions.Add(new("setVariable", string.Empty, "null", string.Empty, string.Empty)); CommitRules(); }
     /// <summary>Removes the selected rule's last action.</summary>
-    [RelayCommand] private void RemoveRuleAction() { if (SelectedRule is { Actions.Count: > 0 } rule) { rule.Actions.RemoveAt(rule.Actions.Count - 1); CommitRules(); } }
+    [RelayCommand] private void RemoveRuleAction(StudioRuleActionViewModel? action) { if (SelectedRule is { } rule) { if (action is not null) rule.Actions.Remove(action); else if (rule.Actions.Count > 0) rule.Actions.RemoveAt(rule.Actions.Count - 1); CommitRules(); } }
+
+    /// <summary>Evaluates the current profile's rules in an isolated registered behavior adapter.</summary>
+    [RelayCommand]
+    private async Task RunRulePreviewAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedProfile is null)
+        {
+            RulePreviewStatus = "Open a workspace and select a profile before running a preview.";
+            return;
+        }
+        if (_rulePreview is null)
+        {
+            RulePreviewStatus = "The registered behavior preview service is unavailable.";
+            return;
+        }
+        try
+        {
+            StudioRulePreview result = await _rulePreview.EvaluateAsync(ProfileJson, RulePreviewMethod, RulePreviewPath,
+                RulePreviewPayloadJson, RulePreviewRawFrameHex, RulePreviewState, RulePreviewHeadersJson, RulePreviewQueryJson,
+                RulePreviewContentType, cancellationToken).ConfigureAwait(true);
+            RulePreviewStatus = result.Status +
+                (result.TransitionTo is null ? string.Empty : $" Next state: {result.TransitionTo}.") +
+                (result.ResponseHex.Length == 0 ? string.Empty : $" Response HEX: {result.ResponseHex}.") +
+                (result.ResponseText.Length == 0 ? string.Empty : $" ASCII: {result.ResponseText}.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            RulePreviewStatus = "Rule preview canceled.";
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
+        {
+            RulePreviewStatus = $"Rule preview failed: {exception.Message}";
+        }
+    }
 
     /// <summary>Adds a persistent profile fault using a registered strategy.</summary>
     [RelayCommand(CanExecute = nameof(CanAddFaultDefinition))]
@@ -1251,10 +2448,17 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         if (e.OldItems is not null) foreach (StudioFaultDefinitionViewModel item in e.OldItems) item.PropertyChanged -= FaultDefinition_PropertyChanged;
         if (e.NewItems is not null) foreach (StudioFaultDefinitionViewModel item in e.NewItems) item.PropertyChanged += FaultDefinition_PropertyChanged;
+        if (SelectedDashboardFaultDefinition is null || !FaultDefinitions.Contains(SelectedDashboardFaultDefinition))
+            SelectedDashboardFaultDefinition = FaultDefinitions.FirstOrDefault();
         if (e.Action != NotifyCollectionChangedAction.Move) CommitFaultDefinitions();
     }
 
-    private void FaultDefinition_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitFaultDefinitions();
+    private void FaultDefinition_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
+        OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
+        CommitFaultDefinitions();
+    }
 
     private void LoadFaultDefinitions()
     {
@@ -1262,6 +2466,12 @@ public partial class WorkspaceViewModel : ObservableObject
         _syncingFaults = true;
         try
         {
+            if (string.IsNullOrWhiteSpace(ProfileJson))
+            {
+                foreach (StudioFaultDefinitionViewModel item in FaultDefinitions) item.PropertyChanged -= FaultDefinition_PropertyChanged;
+                FaultDefinitions.Clear();
+                return;
+            }
             using JsonDocument document = JsonDocument.Parse(ProfileJson);
             List<StudioFaultDefinitionViewModel> loaded = [];
             if (document.RootElement.TryGetProperty("faults", out JsonElement faults) && faults.ValueKind == JsonValueKind.Array)
@@ -1357,12 +2567,14 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedRuleChanged(StudioRuleViewModel? oldValue, StudioRuleViewModel? newValue)
     {
+        OnPropertyChanged(nameof(HasSelectedRule));
         if (oldValue is not null)
         {
             oldValue.Conditions.CollectionChanged -= RuleParts_CollectionChanged;
             oldValue.Actions.CollectionChanged -= RuleParts_CollectionChanged;
             foreach (StudioRuleConditionViewModel part in oldValue.Conditions) part.PropertyChanged -= RulePart_PropertyChanged;
             foreach (StudioRuleActionViewModel part in oldValue.Actions) part.PropertyChanged -= RulePart_PropertyChanged;
+            DetachHttpRuleParts(oldValue);
         }
         if (newValue is not null)
         {
@@ -1370,8 +2582,42 @@ public partial class WorkspaceViewModel : ObservableObject
             newValue.Actions.CollectionChanged += RuleParts_CollectionChanged;
             foreach (StudioRuleConditionViewModel part in newValue.Conditions) part.PropertyChanged += RulePart_PropertyChanged;
             foreach (StudioRuleActionViewModel part in newValue.Actions) part.PropertyChanged += RulePart_PropertyChanged;
+            AttachHttpRuleParts(newValue);
         }
     }
+
+    private void AttachHttpRuleParts(StudioRuleViewModel rule)
+    {
+        rule.RequestHeaders.CollectionChanged += HttpRuleParts_CollectionChanged;
+        rule.RequestQuery.CollectionChanged += HttpRuleParts_CollectionChanged;
+        rule.BodyConditions.CollectionChanged += HttpRuleParts_CollectionChanged;
+        rule.ResponseHeaders.CollectionChanged += HttpRuleParts_CollectionChanged;
+        foreach (System.ComponentModel.INotifyPropertyChanged item in HttpRuleItems(rule)) item.PropertyChanged += HttpRulePart_PropertyChanged;
+    }
+
+    private void DetachHttpRuleParts(StudioRuleViewModel rule)
+    {
+        rule.RequestHeaders.CollectionChanged -= HttpRuleParts_CollectionChanged;
+        rule.RequestQuery.CollectionChanged -= HttpRuleParts_CollectionChanged;
+        rule.BodyConditions.CollectionChanged -= HttpRuleParts_CollectionChanged;
+        rule.ResponseHeaders.CollectionChanged -= HttpRuleParts_CollectionChanged;
+        foreach (System.ComponentModel.INotifyPropertyChanged item in HttpRuleItems(rule)) item.PropertyChanged -= HttpRulePart_PropertyChanged;
+    }
+
+    private static IEnumerable<System.ComponentModel.INotifyPropertyChanged> HttpRuleItems(StudioRuleViewModel rule) =>
+        rule.RequestHeaders.Cast<System.ComponentModel.INotifyPropertyChanged>()
+            .Concat(rule.RequestQuery)
+            .Concat(rule.BodyConditions)
+            .Concat(rule.ResponseHeaders);
+
+    private void HttpRuleParts_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null) foreach (System.ComponentModel.INotifyPropertyChanged item in e.OldItems) item.PropertyChanged -= HttpRulePart_PropertyChanged;
+        if (e.NewItems is not null) foreach (System.ComponentModel.INotifyPropertyChanged item in e.NewItems) item.PropertyChanged += HttpRulePart_PropertyChanged;
+        CommitRules();
+    }
+
+    private void HttpRulePart_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitRules();
 
     private void RuleParts_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -1394,7 +2640,8 @@ public partial class WorkspaceViewModel : ObservableObject
         string name = $"State{BehaviorStates.Count + 1}";
         int suffix = 2;
         while (BehaviorStates.Any(state => StringComparer.Ordinal.Equals(state.Name, name))) name = $"State{BehaviorStates.Count + suffix++}";
-        StudioBehaviorStateViewModel state = new(name, 42 + (BehaviorStates.Count % 3) * 190, 38 + (BehaviorStates.Count / 3) * 96, BehaviorStates.Count == 0);
+        (double x, double y) = GetBehaviorStatePosition(BehaviorStates.Count);
+        StudioBehaviorStateViewModel state = new(name, x, y, BehaviorStates.Count == 0);
         state.PropertyChanged += BehaviorState_PropertyChanged;
         BehaviorStates.Add(state); SelectedBehaviorState = state;
         if (state.IsInitial) InitialBehaviorState = name;
@@ -1439,13 +2686,16 @@ public partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>Deletes the selected variable when no rule or event references it.</summary>
     [RelayCommand]
-    private void DeleteBehaviorVariable()
+    private void DeleteBehaviorVariable(StudioBehaviorVariableViewModel? variable = null)
     {
-        if (SelectedBehaviorVariable is not { } variable) return;
+        variable ??= SelectedBehaviorVariable;
+        if (variable is null || !BehaviorVariables.Contains(variable)) return;
         if (Rules.Any(rule => rule.Conditions.Any(condition => condition.Kind == "variable" && condition.Name == variable.Name) || rule.Actions.Any(action => action.Variable == variable.Name)) ||
             DeviceEvents.Any(ev => ev.Actions.Any(action => action.Variable == variable.Name)))
         { BehaviorDesignerStatus = "Remove this variable's rule and event references before deleting it."; return; }
-        variable.PropertyChanged -= BehaviorPart_PropertyChanged; BehaviorVariables.Remove(variable); SelectedBehaviorVariable = null; CommitBehaviorDesigner();
+        variable.PropertyChanged -= BehaviorPart_PropertyChanged; BehaviorVariables.Remove(variable);
+        if (ReferenceEquals(SelectedBehaviorVariable, variable)) SelectedBehaviorVariable = null;
+        CommitBehaviorDesigner();
     }
 
     /// <summary>Adds a new manually triggerable behavior event.</summary>
@@ -1466,6 +2716,16 @@ public partial class WorkspaceViewModel : ObservableObject
         DetachDeviceEvent(ev); DeviceEvents.Remove(ev); SelectedDeviceEvent = DeviceEvents.FirstOrDefault(); CommitBehaviorDesigner();
     }
 
+    /// <summary>Clears the selected event's required-state constraint so it can run in any state.</summary>
+    [RelayCommand(CanExecute = nameof(CanClearDeviceEventRequiredState))]
+    private void ClearDeviceEventRequiredState()
+    {
+        if (SelectedDeviceEvent is { } ev) ev.RequiredState = string.Empty;
+    }
+
+    private bool CanClearDeviceEventRequiredState() =>
+        SelectedDeviceEvent is { } ev && !string.IsNullOrWhiteSpace(ev.RequiredState);
+
     /// <summary>Adds a variable assignment action to the selected event.</summary>
     [RelayCommand]
     private void AddDeviceEventAction()
@@ -1474,11 +2734,56 @@ public partial class WorkspaceViewModel : ObservableObject
         SelectedDeviceEvent.Actions.Add(new StudioRuleActionViewModel("setVariable", string.Empty, "null", string.Empty, string.Empty, new JsonObject()));
     }
 
-    /// <summary>Removes the last action from the selected event.</summary>
+    /// <summary>Adds a graphical event parameter definition.</summary>
     [RelayCommand]
-    private void RemoveDeviceEventAction()
+    private void AddDeviceEventParameter()
     {
-        if (SelectedDeviceEvent is { Actions.Count: > 0 } ev) ev.Actions.RemoveAt(ev.Actions.Count - 1);
+        if (SelectedDeviceEvent is not { } ev) return;
+        string name = $"parameter{ev.Parameters.Count + 1}";
+        int suffix = 2;
+        while (ev.Parameters.Any(parameter => StringComparer.Ordinal.Equals(parameter.Name, name))) name = $"parameter{ev.Parameters.Count + suffix++}";
+        ev.Parameters.Add(new StudioEventParameterViewModel(name, "string", "[]", new JsonObject()));
+    }
+
+    /// <summary>Removes a selected graphical event parameter.</summary>
+    [RelayCommand]
+    private void RemoveDeviceEventParameter(StudioEventParameterViewModel? parameter)
+    {
+        if (SelectedDeviceEvent is not { } ev) return;
+        if (parameter is not null) ev.Parameters.Remove(parameter);
+        else if (ev.Parameters.Count > 0) ev.Parameters.RemoveAt(ev.Parameters.Count - 1);
+    }
+
+    /// <summary>Removes a selected event action, or the final action for legacy callers without a parameter.</summary>
+    [RelayCommand]
+    private void RemoveDeviceEventAction(StudioRuleActionViewModel? action)
+    {
+        if (SelectedDeviceEvent is not { } ev) return;
+        if (action is not null) ev.Actions.Remove(action);
+        else if (ev.Actions.Count > 0) ev.Actions.RemoveAt(ev.Actions.Count - 1);
+    }
+
+    /// <summary>Moves a selected event action one position earlier in execution order.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveDeviceEventActionUp))]
+    private void MoveDeviceEventActionUp(StudioRuleActionViewModel? action) => MoveDeviceEventAction(action, -1);
+
+    /// <summary>Moves a selected event action one position later in execution order.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveDeviceEventActionDown))]
+    private void MoveDeviceEventActionDown(StudioRuleActionViewModel? action) => MoveDeviceEventAction(action, 1);
+
+    private bool CanMoveDeviceEventActionUp(StudioRuleActionViewModel? action) =>
+        action is not null && SelectedDeviceEvent is { } ev && ev.Actions.IndexOf(action) > 0;
+
+    private bool CanMoveDeviceEventActionDown(StudioRuleActionViewModel? action) =>
+        action is not null && SelectedDeviceEvent is { } ev && ev.Actions.IndexOf(action) is int index && index >= 0 && index < ev.Actions.Count - 1;
+
+    private void MoveDeviceEventAction(StudioRuleActionViewModel? action, int delta)
+    {
+        if (SelectedDeviceEvent is not { } ev || action is null) return;
+        int index = ev.Actions.IndexOf(action);
+        int target = index + delta;
+        if (index < 0 || target < 0 || target >= ev.Actions.Count) return;
+        ev.Actions.Move(index, target);
     }
 
     /// <summary>Creates a manual event transition from the selected state to another declared state.</summary>
@@ -1494,6 +2799,26 @@ public partial class WorkspaceViewModel : ObservableObject
         StudioDeviceEventViewModel ev = new(candidate, candidate, source.Name, "{}", new JsonObject());
         ev.Actions.Add(new StudioRuleActionViewModel("setState", string.Empty, JsonSerializer.Serialize(target.Name), string.Empty, string.Empty, action));
         AttachDeviceEvent(ev); DeviceEvents.Add(ev); SelectedDeviceEvent = ev; RebuildStateTransitions(); CommitBehaviorDesigner();
+    }
+
+    /// <summary>Removes the source state change represented by an edge while retaining its rule or event.</summary>
+    [RelayCommand]
+    private void DeleteStateTransition(StudioBehaviorTransitionViewModel? transition)
+    {
+        if (transition is null || !StateTransitions.Contains(transition)) return;
+        if (transition.Rule is { } rule && Rules.Contains(rule) && rule.TransitionTo == transition.Target.Name)
+        {
+            rule.TransitionTo = string.Empty;
+            BehaviorDesignerStatus = $"Removed the state transition from rule '{rule.Id}'; the rule remains configured.";
+            return;
+        }
+        if (transition.DeviceEvent is { } deviceEvent && transition.Action is { } action && DeviceEvents.Contains(deviceEvent) && deviceEvent.Actions.Contains(action))
+        {
+            deviceEvent.Actions.Remove(action);
+            BehaviorDesignerStatus = $"Removed the state transition action from event '{deviceEvent.Id}'; the event remains configured.";
+            return;
+        }
+        BehaviorDesignerStatus = "This transition is no longer present in its source configuration.";
     }
 
     /// <summary>Checks state membership, initial-state choice, event references, and event JSON fields.</summary>
@@ -1527,10 +2852,11 @@ public partial class WorkspaceViewModel : ObservableObject
             BehaviorStates.Clear();
             for (int index = 0; index < stateNames.Length; index++)
             {
-                StudioBehaviorStateViewModel state = new(stateNames[index], 42 + (index % 3) * 190, 38 + (index / 3) * 96, stateNames[index] == initial);
+                (double x, double y) = GetBehaviorStatePosition(index);
+                StudioBehaviorStateViewModel state = new(stateNames[index], x, y, stateNames[index] == initial);
                 state.PropertyChanged += BehaviorState_PropertyChanged; BehaviorStates.Add(state);
             }
-            InitialBehaviorState = initial; SelectedBehaviorState = BehaviorStates.FirstOrDefault();
+            InitialBehaviorState = initial; RulePreviewState = initial; SelectedBehaviorState = BehaviorStates.FirstOrDefault();
 
             foreach (StudioBehaviorVariableViewModel variable in BehaviorVariables) variable.PropertyChanged -= BehaviorPart_PropertyChanged;
             BehaviorVariables.Clear();
@@ -1550,7 +2876,7 @@ public partial class WorkspaceViewModel : ObservableObject
                     item["requiredState"]?.GetValue<string>() ?? string.Empty, item["parameters"]?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "{}", item);
                 foreach (JsonObject action in (item["actions"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
                     ev.Actions.Add(new(action["type"]?.GetValue<string>() ?? "setVariable", action["variable"]?.GetValue<string>() ?? string.Empty,
-                        action["value"]?.ToJsonString() ?? "null", action["target"]?.GetValue<string>() ?? string.Empty,
+                        (action["type"]?.GetValue<string>() == "callback" ? action["body"] : action["type"]?.GetValue<string>() == "scheduleEvent" ? action["parameters"] : action["value"])?.ToJsonString() ?? "null", (action["type"]?.GetValue<string>() == "scheduleEvent" ? action["event"] : action["target"])?.GetValue<string>() ?? string.Empty,
                         action["expression"]?.GetValue<string>() ?? string.Empty, action));
                 AttachDeviceEvent(ev); DeviceEvents.Add(ev);
             }
@@ -1559,7 +2885,11 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException)
         { BehaviorDesignerStatus = $"Model was not refreshed; the last valid editor state is retained. {exception.Message}"; }
-        finally { _syncingBehaviorDesigner = false; }
+        finally
+        {
+            _syncingBehaviorDesigner = false;
+            RefreshBehaviorNameOptions();
+        }
     }
 
     private void CommitBehaviorDesigner()
@@ -1597,10 +2927,11 @@ public partial class WorkspaceViewModel : ObservableObject
             JsonArray events = new();
             foreach (StudioDeviceEventViewModel ev in DeviceEvents)
             {
+                ev.CommitParametersFromGraphical();
                 if (string.IsNullOrWhiteSpace(ev.Id) || events.OfType<JsonObject>().Any(item => item["id"]?.GetValue<string>() == ev.Id)) throw new InvalidDataException("Event identifiers must be non-empty and unique.");
                 JsonObject item = (JsonObject)ev.Original.DeepClone(); item["id"] = ev.Id;
-                if (ev.DisplayName.Length > 0) item["displayName"] = ev.DisplayName; else item.Remove("displayName");
-                if (ev.RequiredState.Length > 0)
+                if (!string.IsNullOrWhiteSpace(ev.DisplayName)) item["displayName"] = ev.DisplayName; else item.Remove("displayName");
+                if (!string.IsNullOrWhiteSpace(ev.RequiredState))
                 {
                     string state = renamedStates.GetValueOrDefault(ev.RequiredState, ev.RequiredState);
                     if (!BehaviorStates.Any(candidate => candidate.Name == state)) throw new InvalidDataException($"Event '{ev.Id}' requires undeclared state '{state}'.");
@@ -1612,9 +2943,15 @@ public partial class WorkspaceViewModel : ObservableObject
                 foreach (StudioRuleActionViewModel action in ev.Actions)
                 {
                     JsonObject actionNode = (JsonObject)action.Original.DeepClone(); actionNode["type"] = action.Type;
-                    if (action.Variable.Length > 0) actionNode["variable"] = action.Variable; else actionNode.Remove("variable");
-                    if (action.Expression.Length > 0) actionNode["expression"] = action.Expression; else actionNode.Remove("expression");
-                    if (action.Type is "setVariable" or "setState" or "increment") actionNode["value"] = JsonNode.Parse(action.ValueJson);
+                    if (!string.IsNullOrEmpty(action.Variable)) actionNode["variable"] = action.Variable; else actionNode.Remove("variable");
+                    if (!string.IsNullOrEmpty(action.Target)) actionNode["target"] = action.Target; else actionNode.Remove("target");
+                    if (!string.IsNullOrEmpty(action.Expression)) actionNode["expression"] = action.Expression; else actionNode.Remove("expression");
+                    if (action.Type is "setVariable" or "setState" or "increment" or "send") actionNode["value"] = JsonNode.Parse(action.ValueJson);
+                    if (action.Type == "callback") actionNode["body"] = JsonNode.Parse(action.ValueJson);
+                    if (action.Type == "scheduleEvent") { actionNode["event"] = action.Target; actionNode["parameters"] = JsonNode.Parse(action.ValueJson); actionNode["delayMs"] = action.DelayMs; actionNode.Remove("target"); }
+                    else if (action.Original["type"]?.GetValue<string>() == "scheduleEvent") { actionNode.Remove("event"); actionNode.Remove("parameters"); actionNode.Remove("delayMs"); }
+                    if (action.Type == "send") actionNode["encoding"] = action.Encoding;
+                    else if (action.Original["type"]?.GetValue<string>() == "send") actionNode.Remove("encoding");
                     actions.Add(actionNode);
                 }
                 item["actions"] = actions; events.Add(item);
@@ -1626,7 +2963,7 @@ public partial class WorkspaceViewModel : ObservableObject
             foreach (StudioBehaviorStateViewModel state in BehaviorStates) state.AcceptCurrentName();
             foreach (StudioDeviceEventViewModel ev in DeviceEvents)
             {
-                ev.RequiredState = renamedStates.GetValueOrDefault(ev.RequiredState, ev.RequiredState);
+                if (!string.IsNullOrWhiteSpace(ev.RequiredState)) ev.RequiredState = renamedStates.GetValueOrDefault(ev.RequiredState, ev.RequiredState);
                 foreach (StudioRuleActionViewModel action in ev.Actions.Where(action => action.Type == "setState"))
                 {
                     string? currentTarget = JsonNode.Parse(action.ValueJson)?.GetValue<string>();
@@ -1646,6 +2983,11 @@ public partial class WorkspaceViewModel : ObservableObject
     private void BehaviorDesigner_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         OnPropertyChanged(nameof(BehaviorStates)); OnPropertyChanged(nameof(BehaviorVariables)); OnPropertyChanged(nameof(DeviceEvents));
+        if (!_syncingBehaviorDesigner && (ReferenceEquals(sender, BehaviorStates) || ReferenceEquals(sender, BehaviorVariables))) RefreshBehaviorNameOptions();
+        OnPropertyChanged(nameof(AvailableLiveEventIds));
+        OnPropertyChanged(nameof(HasSelectedDeviceEvents)); OnPropertyChanged(nameof(HasNoSelectedDeviceEvents));
+        if (ReferenceEquals(sender, DeviceEvents) && SelectedDevice is not null && SelectedEventId is null && DeviceEvents.Count > 0)
+            SelectedEventId = DeviceEvents[0].Id;
         CommitBehaviorDesigner();
     }
 
@@ -1657,44 +2999,115 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private void BehaviorState_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(StudioBehaviorStateViewModel.Name)) RefreshBehaviorNameOptions();
         if (sender is StudioBehaviorStateViewModel state && e.PropertyName == nameof(state.Name) && state.OriginalName == InitialBehaviorState) InitialBehaviorState = state.Name;
         if (sender is StudioBehaviorStateViewModel changed && e.PropertyName == nameof(changed.IsInitial) && changed.IsInitial && !_syncingBehaviorDesigner) InitialBehaviorState = changed.Name;
         RebuildStateTransitions();
         if (!_syncingBehaviorDesigner && e.PropertyName is nameof(StudioBehaviorStateViewModel.Name) or nameof(StudioBehaviorStateViewModel.IsInitial)) CommitBehaviorDesigner();
     }
 
-    private void BehaviorPart_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitBehaviorDesigner();
-    private void DeviceEvent_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitBehaviorDesigner();
+    private void BehaviorPart_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is StudioBehaviorVariableViewModel && e.PropertyName == nameof(StudioBehaviorVariableViewModel.Name)) RefreshBehaviorNameOptions();
+        CommitBehaviorDesigner();
+    }
+
+    private void RefreshBehaviorNameOptions()
+    {
+        string[] stateNames = BehaviorStates.Select(state => state.Name).ToArray();
+        if (!_behaviorStateNames.SequenceEqual(stateNames, StringComparer.Ordinal))
+        {
+            _behaviorStateNames = stateNames;
+            OnPropertyChanged(nameof(BehaviorStateNames));
+            string[] transitionOptions = [string.Empty, .. stateNames];
+            if (!_ruleTransitionStateOptions.SequenceEqual(transitionOptions, StringComparer.Ordinal))
+            {
+                _ruleTransitionStateOptions = transitionOptions;
+                OnPropertyChanged(nameof(RuleTransitionStateOptions));
+            }
+        }
+        string[] variableNames = BehaviorVariables.Select(variable => variable.Name).ToArray();
+        if (!_behaviorVariableNames.SequenceEqual(variableNames, StringComparer.Ordinal))
+        {
+            _behaviorVariableNames = variableNames;
+            OnPropertyChanged(nameof(BehaviorVariableNames));
+        }
+    }
+    private void DeviceEvent_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is StudioDeviceEventViewModel { IsSynchronizingParameters: true }) return;
+        if (e.PropertyName == nameof(StudioDeviceEventViewModel.RequiredState)) ClearDeviceEventRequiredStateCommand.NotifyCanExecuteChanged();
+        CommitBehaviorDesigner();
+    }
     private void DeviceEventActions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.OldItems is not null) foreach (StudioRuleActionViewModel item in e.OldItems) item.PropertyChanged -= DeviceEvent_PropertyChanged;
         if (e.NewItems is not null) foreach (StudioRuleActionViewModel item in e.NewItems) item.PropertyChanged += DeviceEvent_PropertyChanged;
+        MoveDeviceEventActionUpCommand.NotifyCanExecuteChanged();
+        MoveDeviceEventActionDownCommand.NotifyCanExecuteChanged();
         CommitBehaviorDesigner();
+    }
+
+    partial void OnSelectedDeviceEventChanged(StudioDeviceEventViewModel? oldValue, StudioDeviceEventViewModel? newValue)
+    {
+        ClearDeviceEventRequiredStateCommand.NotifyCanExecuteChanged();
+        MoveDeviceEventActionUpCommand.NotifyCanExecuteChanged();
+        MoveDeviceEventActionDownCommand.NotifyCanExecuteChanged();
     }
 
     private void AttachDeviceEvent(StudioDeviceEventViewModel ev)
     {
         ev.PropertyChanged += DeviceEvent_PropertyChanged; ev.Actions.CollectionChanged += DeviceEventActions_CollectionChanged;
+        ev.Parameters.CollectionChanged += DeviceEventParameters_CollectionChanged;
         foreach (StudioRuleActionViewModel action in ev.Actions) action.PropertyChanged += DeviceEvent_PropertyChanged;
+        foreach (StudioEventParameterViewModel parameter in ev.Parameters) parameter.PropertyChanged += DeviceEventParameter_PropertyChanged;
     }
     private void DetachDeviceEvent(StudioDeviceEventViewModel ev)
     {
         ev.PropertyChanged -= DeviceEvent_PropertyChanged; ev.Actions.CollectionChanged -= DeviceEventActions_CollectionChanged;
+        ev.Parameters.CollectionChanged -= DeviceEventParameters_CollectionChanged;
         foreach (StudioRuleActionViewModel action in ev.Actions) action.PropertyChanged -= DeviceEvent_PropertyChanged;
+        foreach (StudioEventParameterViewModel parameter in ev.Parameters) parameter.PropertyChanged -= DeviceEventParameter_PropertyChanged;
     }
+
+    private void DeviceEventParameters_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (sender is not ObservableCollection<StudioEventParameterViewModel> parameters) return;
+        StudioDeviceEventViewModel? owner = DeviceEvents.FirstOrDefault(ev => ReferenceEquals(ev.Parameters, parameters));
+        if (owner is null) return;
+        if (e.OldItems is not null) foreach (StudioEventParameterViewModel item in e.OldItems) item.PropertyChanged -= DeviceEventParameter_PropertyChanged;
+        if (e.NewItems is not null) foreach (StudioEventParameterViewModel item in e.NewItems) item.PropertyChanged += DeviceEventParameter_PropertyChanged;
+        if (owner.IsSynchronizingParameters) return;
+        CommitBehaviorDesigner();
+    }
+
+    private void DeviceEventParameter_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitBehaviorDesigner();
 
     private void RebuildStateTransitions()
     {
         StateTransitions.Clear();
         Dictionary<string, StudioBehaviorStateViewModel> states = BehaviorStates.ToDictionary(state => state.Name, StringComparer.Ordinal);
+        Dictionary<(StudioBehaviorStateViewModel Source, StudioBehaviorStateViewModel Target), int> lanes = [];
+        HashSet<(string Trigger, StudioBehaviorStateViewModel Target)> labeledTransitions = [];
+        Dictionary<StudioBehaviorStateViewModel, int> labelLanes = [];
+        void AddTransition(string trigger, StudioBehaviorStateViewModel source, StudioBehaviorStateViewModel target, StudioRuleViewModel? rule = null, StudioDeviceEventViewModel? deviceEvent = null, StudioRuleActionViewModel? action = null)
+        {
+            (StudioBehaviorStateViewModel Source, StudioBehaviorStateViewModel Target) key = (source, target);
+            int lane = lanes.GetValueOrDefault(key);
+            lanes[key] = lane + 1;
+            bool showLabel = labeledTransitions.Add((trigger, target));
+            int labelLane = labelLanes.GetValueOrDefault(target);
+            labelLanes[target] = labelLane + 1;
+            StateTransitions.Add(new(trigger, source, target, lane, showLabel, labelLane, rule, deviceEvent, action));
+        }
         foreach (StudioRuleViewModel rule in Rules)
         {
             string? from = rule.Conditions.FirstOrDefault(condition => condition.Kind == "state")?.Name;
             if (from is not null && states.TryGetValue(from, out StudioBehaviorStateViewModel? source) && states.TryGetValue(rule.TransitionTo, out StudioBehaviorStateViewModel? target))
-                StateTransitions.Add(new(rule.Id, source, target));
+                AddTransition(rule.Id, source, target, rule: rule);
             else if (from is null && states.TryGetValue(rule.TransitionTo, out StudioBehaviorStateViewModel? unguardedTarget))
                 foreach (StudioBehaviorStateViewModel anyState in BehaviorStates)
-                    StateTransitions.Add(new($"{rule.Id} · any state", anyState, unguardedTarget));
+                    AddTransition($"{rule.Id} · any state", anyState, unguardedTarget, rule: rule);
         }
         foreach (StudioDeviceEventViewModel ev in DeviceEvents)
         {
@@ -1702,11 +3115,23 @@ public partial class WorkspaceViewModel : ObservableObject
             {
                 string targetName = JsonNode.Parse(action.ValueJson)?.GetValue<string>() ?? string.Empty;
                 if (!states.TryGetValue(targetName, out StudioBehaviorStateViewModel? target)) continue;
-                if (states.TryGetValue(ev.RequiredState, out StudioBehaviorStateViewModel? source)) StateTransitions.Add(new(ev.Id, source, target));
-                else foreach (StudioBehaviorStateViewModel anyState in BehaviorStates) StateTransitions.Add(new($"{ev.Id} · any state", anyState, target));
+                if (states.TryGetValue(ev.RequiredState, out StudioBehaviorStateViewModel? source)) AddTransition(ev.Id, source, target, deviceEvent: ev, action: action);
+                else foreach (StudioBehaviorStateViewModel anyState in BehaviorStates) AddTransition($"{ev.Id} · any state", anyState, target, deviceEvent: ev, action: action);
             }
         }
     }
+
+    private static (double X, double Y) GetBehaviorStatePosition(int index) => index switch
+    {
+        0 => (42, 86),
+        1 => (272, 30),
+        2 => (272, 138),
+        3 => (502, 30),
+        4 => (502, 138),
+        5 => (42, 30),
+        6 => (42, 138),
+        _ => (42 + ((index - 7) % 3) * 230, 30 + (((index - 7) / 3) % 2) * 108)
+    };
 
     private static string GetJsonValueType(string json)
     {
@@ -1725,6 +3150,82 @@ public partial class WorkspaceViewModel : ObservableObject
         CommitRules();
     }
 
+    partial void OnHasDefaultResponseChanged(bool value) => CommitRules();
+    partial void OnDefaultResponseFormatChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsDefaultResponseJson));
+        OnPropertyChanged(nameof(IsDefaultResponseBinary));
+        CommitRules();
+    }
+    partial void OnDefaultResponseStatusCodeChanged(int value) => CommitRules();
+    partial void OnDefaultResponseContentTypeChanged(string value) => CommitRules();
+    partial void OnDefaultResponseBodyChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsDefaultResponseBodyValid));
+        OnPropertyChanged(nameof(HasInvalidDefaultResponseBody));
+        CommitRules();
+    }
+    partial void OnDefaultResponseBodyIsJsonChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsDefaultResponseBodyValid));
+        OnPropertyChanged(nameof(HasInvalidDefaultResponseBody));
+        CommitRules();
+    }
+    partial void OnDefaultResponseEncodingChanged(string value) => CommitRules();
+    partial void OnDefaultResponseValueChanged(string value) => CommitRules();
+    partial void OnDefaultResponseDelayMsChanged(int value) => CommitRules();
+    partial void OnDefaultResponseApplyFramingChanged(bool value) => CommitRules();
+
+    private static bool IsJsonValue(string value)
+    {
+        try { using JsonDocument _ = JsonDocument.Parse(value); return true; }
+        catch (JsonException) { return false; }
+    }
+
+    private void LoadDefaultResponse(JsonObject? response)
+    {
+        HasDefaultResponse = response is not null;
+        if (response is null)
+        {
+            DefaultResponseFormat = "json";
+            DefaultResponseStatusCode = 200;
+            DefaultResponseContentType = "application/json";
+            DefaultResponseBody = "{}";
+            DefaultResponseBodyIsJson = true;
+            DefaultResponseEncoding = "ascii";
+            DefaultResponseValue = string.Empty;
+            DefaultResponseDelayMs = 0;
+            DefaultResponseApplyFraming = true;
+            return;
+        }
+
+        if (response["encoding"] is JsonValue encoding)
+        {
+            DefaultResponseFormat = "binary";
+            DefaultResponseEncoding = encoding.GetValue<string>();
+            DefaultResponseValue = response["value"]?.GetValue<string>() ?? string.Empty;
+            DefaultResponseApplyFraming = response["applyFraming"]?.GetValue<bool>() ?? true;
+        }
+        else
+        {
+            DefaultResponseFormat = "json";
+            DefaultResponseStatusCode = response["statusCode"]?.GetValue<int>() ?? 200;
+            DefaultResponseContentType = response["contentType"]?.GetValue<string>() ?? "application/json";
+            JsonNode? body = response["body"];
+            if (body is JsonValue bodyValue && bodyValue.TryGetValue(out string? bodyText))
+            {
+                DefaultResponseBodyIsJson = false;
+                DefaultResponseBody = bodyText ?? string.Empty;
+            }
+            else
+            {
+                DefaultResponseBodyIsJson = true;
+                DefaultResponseBody = body?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "{}";
+            }
+        }
+        DefaultResponseDelayMs = response["delayMs"]?.GetValue<int>() ?? 0;
+    }
+
     private void LoadRules()
     {
         if (_syncingRules) return;
@@ -1732,6 +3233,7 @@ public partial class WorkspaceViewModel : ObservableObject
         try
         {
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            LoadDefaultResponse(root["defaultResponse"] as JsonObject);
             List<StudioRuleViewModel> loaded = [];
             foreach (JsonObject node in (root["rules"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
             {
@@ -1746,7 +3248,8 @@ public partial class WorkspaceViewModel : ObservableObject
                 string id = node["id"]?.GetValue<string>() ?? "rule";
                 StudioRuleViewModel model = new(id, node["priority"]?.GetValue<int>() ?? 0, type, value,
                     node["response"]?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "{}", id, node,
-                    node["transitionTo"]?.GetValue<string>() ?? string.Empty);
+                    node["transitionTo"]?.GetValue<string>() ?? string.Empty,
+                    node["enabled"]?.GetValue<bool>() ?? true);
                 foreach (JsonObject condition in (node["conditions"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
                 {
                     string kind = condition["state"] is null ? "variable" : "state";
@@ -1755,7 +3258,7 @@ public partial class WorkspaceViewModel : ObservableObject
                 }
                 foreach (JsonObject action in (node["actions"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
                     model.Actions.Add(new(action["type"]?.GetValue<string>() ?? "setVariable", action["variable"]?.GetValue<string>() ?? string.Empty,
-                        action["value"]?.ToJsonString() ?? "null", action["target"]?.GetValue<string>() ?? string.Empty,
+                        (action["type"]?.GetValue<string>() == "callback" ? action["body"] : action["type"]?.GetValue<string>() == "scheduleEvent" ? action["parameters"] : action["value"])?.ToJsonString() ?? "null", (action["type"]?.GetValue<string>() == "scheduleEvent" ? action["event"] : action["target"])?.GetValue<string>() ?? string.Empty,
                         action["expression"]?.GetValue<string>() ?? string.Empty, action));
                 loaded.Add(model);
             }
@@ -1778,6 +3281,32 @@ public partial class WorkspaceViewModel : ObservableObject
         try
         {
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            if (HasDefaultResponse)
+            {
+                JsonObject response = root["defaultResponse"] as JsonObject is { } existingDefaultResponse
+                    ? (JsonObject)existingDefaultResponse.DeepClone() : new JsonObject();
+                if (DefaultResponseFormat == "binary")
+                {
+                    response.Remove("statusCode"); response.Remove("contentType"); response.Remove("body"); response.Remove("headers");
+                    response["encoding"] = DefaultResponseEncoding;
+                    response["value"] = DefaultResponseValue;
+                    response["delayMs"] = DefaultResponseDelayMs;
+                    response["applyFraming"] = DefaultResponseApplyFraming;
+                }
+                else if (DefaultResponseFormat == "json")
+                {
+                    if (DefaultResponseStatusCode is < 100 or > 599) throw new InvalidDataException("Default response status code must be between 100 and 599.");
+                    if (!IsDefaultResponseBodyValid) throw new InvalidDataException("Default response body must be valid JSON when JSON body mode is enabled.");
+                    response.Remove("encoding"); response.Remove("value"); response.Remove("applyFraming");
+                    response["statusCode"] = DefaultResponseStatusCode;
+                    response["contentType"] = DefaultResponseContentType;
+                    response["body"] = DefaultResponseBodyIsJson ? JsonNode.Parse(DefaultResponseBody) : JsonValue.Create(DefaultResponseBody);
+                    response["delayMs"] = DefaultResponseDelayMs;
+                }
+                else throw new InvalidDataException("Select JSON or binary for the default response format.");
+                root["defaultResponse"] = response;
+            }
+            else root.Remove("defaultResponse");
             JsonArray existing = root["rules"] as JsonArray ?? new JsonArray();
             Dictionary<string, JsonObject> preserved = existing.OfType<JsonObject>().Where(node => node["id"] is not null)
                 .GroupBy(node => node["id"]!.GetValue<string>(), StringComparer.Ordinal).ToDictionary(group => group.Key, group => (JsonObject)group.First().DeepClone(), StringComparer.Ordinal);
@@ -1788,7 +3317,7 @@ public partial class WorkspaceViewModel : ObservableObject
                     throw new InvalidDataException("Rule identifiers must use letters, digits, dot, underscore, or hyphen.");
                 JsonObject node = preserved.TryGetValue(rule.SourceId, out JsonObject? old) || preserved.TryGetValue(rule.Id, out old)
                     ? (JsonObject)old.DeepClone() : (JsonObject)rule.Original.DeepClone();
-                node["id"] = rule.Id; node["priority"] = rule.Priority;
+                node["id"] = rule.Id; node["priority"] = rule.Priority; node["enabled"] = rule.IsEnabled;
                 JsonObject match = node["match"] as JsonObject ?? new JsonObject();
                 switch (rule.MatcherType)
                 {
@@ -1800,9 +3329,14 @@ public partial class WorkspaceViewModel : ObservableObject
                     case "ascii": match["type"] = "ascii"; match["value"] = rule.MatcherValue; match.Remove("method"); match.Remove("path"); break;
                     default: throw new InvalidDataException("Select a supported generic matcher (HTTP, HEX, or ASCII).");
                 }
+                if (rule.MatcherType == "http") rule.ApplyHttpMatch(match);
                 node["match"] = match;
+                if (rule.ResponseFormat == "json" && !rule.IsResponseBodyValid)
+                    throw new InvalidDataException($"Route '{rule.Id}' response body must be valid JSON when JSON body mode is enabled.");
                 JsonNode? response = JsonNode.Parse(rule.ResponseJson);
-                node["response"] = response as JsonObject ?? throw new InvalidDataException("Response configuration must be a JSON object.");
+                JsonObject responseObject = response as JsonObject ?? throw new InvalidDataException("Response configuration must be a JSON object.");
+                if (rule.MatcherType == "http" && rule.ResponseFormat == "json") rule.ApplyHttpResponseHeaders(responseObject);
+                node["response"] = responseObject;
                 if (rule.TransitionTo.Length > 0) node["transitionTo"] = rule.TransitionTo; else node.Remove("transitionTo");
                 JsonArray conditions = new();
                 foreach (StudioRuleConditionViewModel condition in rule.Conditions)
@@ -1824,10 +3358,15 @@ public partial class WorkspaceViewModel : ObservableObject
                 {
                     JsonObject item = (JsonObject)action.Original.DeepClone();
                     item["type"] = action.Type;
-                    if (action.Variable.Length > 0) item["variable"] = action.Variable; else item.Remove("variable");
-                    if (action.Target.Length > 0) item["target"] = action.Target; else item.Remove("target");
-                    if (action.Expression.Length > 0) item["expression"] = action.Expression; else item.Remove("expression");
-                    if (action.Type is "setVariable" or "send") item["value"] = JsonNode.Parse(action.ValueJson);
+                    if (!string.IsNullOrEmpty(action.Variable)) item["variable"] = action.Variable; else item.Remove("variable");
+                    if (!string.IsNullOrEmpty(action.Target)) item["target"] = action.Target; else item.Remove("target");
+                    if (!string.IsNullOrEmpty(action.Expression)) item["expression"] = action.Expression; else item.Remove("expression");
+                    if (action.Type is "setVariable" or "increment" or "setState" or "send") item["value"] = JsonNode.Parse(action.ValueJson);
+                    if (action.Type == "send") item["encoding"] = action.Encoding;
+                    else if (action.Original["type"]?.GetValue<string>() == "send") item.Remove("encoding");
+                    if (action.Type == "callback") item["body"] = JsonNode.Parse(action.ValueJson);
+                    if (action.Type == "scheduleEvent") { item["event"] = action.Target; item["parameters"] = JsonNode.Parse(action.ValueJson); item["delayMs"] = action.DelayMs; item.Remove("target"); }
+                    else if (action.Original["type"]?.GetValue<string>() == "scheduleEvent") { item.Remove("event"); item.Remove("parameters"); item.Remove("delayMs"); }
                     actions.Add(item);
                 }
                 node["conditions"] = conditions; node["actions"] = actions;
@@ -1877,8 +3416,13 @@ public partial class WorkspaceViewModel : ObservableObject
                 {
                     _dispatcher.Post(() =>
                     {
+                        // The snapshot captured above may have been superseded by a command before
+                        // this dispatcher callback runs. Read again on the UI thread so a queued
+                        // poll cannot roll back a newer command result (for example fault state).
+                        StudioSessionSnapshot? latestSnapshot = _simulation.GetSnapshot();
+                        if (latestSnapshot is null) return;
                         if (TrafficPaused && Session is not null) _pausedTraffic = VisibleTraffic;
-                        Session = snapshot;
+                        Session = latestSnapshot;
                         NotifyTrafficChanged();
                         OnPropertyChanged(nameof(ReportJson));
                         OnPropertyChanged(nameof(DisplayedReport));
@@ -1893,6 +3437,11 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedProfileChanged(WorkspaceProfileDocument? value)
     {
+        OnPropertyChanged(nameof(HasSelectedProfile));
+        OnPropertyChanged(nameof(SelectedProfileName));
+        OnPropertyChanged(nameof(SelectedProfileSchemaVersion));
+        OnPropertyChanged(nameof(SelectedProfileType));
+        OnPropertyChanged(nameof(SelectedProfileEnabledLabel));
         AddFaultDefinitionCommand.NotifyCanExecuteChanged();
         ProfileJson = value?.Json ?? string.Empty;
         if (value is null) return;
@@ -1900,8 +3449,23 @@ public partial class WorkspaceViewModel : ObservableObject
         SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, profileId));
     }
 
+    partial void OnDocumentChanged(WorkspaceDocument? value) => OnPropertyChanged(nameof(HasWorkspace));
+
+    partial void OnWorkspaceJsonChanged(string value) => OnPropertyChanged(nameof(WorkspaceDisplayName));
+
+    private void Diagnostics_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        OnPropertyChanged(nameof(HasNoDiagnostics));
+
     partial void OnProfileJsonChanged(string value)
     {
+        OnPropertyChanged(nameof(SelectedProfileName));
+        OnPropertyChanged(nameof(SelectedProfileSchemaVersion));
+        OnPropertyChanged(nameof(SelectedProfileType));
+        OnPropertyChanged(nameof(SelectedProfileEnabledLabel));
+        OnPropertyChanged(nameof(IsSerialProfile));
+        OnPropertyChanged(nameof(IsNotSerialProfile));
+        OnPropertyChanged(nameof(IsHttpProfile));
+        OnPropertyChanged(nameof(IsNotHttpProfile));
         if (!_syncingProtocolFields) LoadProtocolFields();
         if (!_syncingRules) LoadRules();
         if (!_syncingBehaviorDesigner) LoadBehaviorDesigner();
@@ -1923,6 +3487,13 @@ public partial class WorkspaceViewModel : ObservableObject
             SerialParity = "None";
             SerialStopBit = "One";
             SerialHandshake = "None";
+            SerialReadTimeoutMilliseconds = 0;
+            SerialWriteTimeoutMilliseconds = 0;
+            SerialDtrEnabled = false;
+            SerialRtsMode = "Auto";
+            SerialReadBufferSize = 4096;
+            SerialMaximumWriteBytes = 1024 * 1024;
+            SerialQueueCapacity = 64;
             using JsonDocument profile = JsonDocument.Parse(ProfileJson);
             if (!profile.RootElement.TryGetProperty("transport", out JsonElement transport) ||
                 !transport.TryGetProperty("settings", out JsonElement settings)) return;
@@ -1933,6 +3504,15 @@ public partial class WorkspaceViewModel : ObservableObject
             SerialParity = GetSettingString(settings, "parity", "None");
             SerialStopBit = GetSettingString(settings, "stopBits", "One");
             SerialHandshake = GetSettingString(settings, "handshake", "None");
+            SerialReadTimeoutMilliseconds = GetSettingInt(settings, "readTimeoutMs", 0);
+            SerialWriteTimeoutMilliseconds = GetSettingInt(settings, "writeTimeoutMs", 0);
+            SerialDtrEnabled = GetSettingBoolean(settings, "dtrEnable", false);
+            SerialRtsMode = settings.TryGetProperty("rtsEnable", out JsonElement rtsValue) && rtsValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? rtsValue.GetBoolean() ? "Enabled" : "Disabled"
+                : "Auto";
+            SerialReadBufferSize = GetSettingInt(settings, "readBufferSize", 4096);
+            SerialMaximumWriteBytes = GetSettingInt(settings, "maximumWriteBytes", 1024 * 1024);
+            SerialQueueCapacity = GetSettingInt(settings, "queueCapacity", 64);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         { SerialDiagnosticsStatus = "Port selection was not refreshed because profile JSON is invalid."; }
@@ -1992,20 +3572,28 @@ public partial class WorkspaceViewModel : ObservableObject
         finally { _syncingHttpSettings = false; }
     }
 
-    private void CommitSerialSettings()
+    private bool CommitSerialSettings()
     {
-        if (SelectedProfile is null || string.IsNullOrWhiteSpace(ProfileJson)) return;
+        if (SelectedProfile is null || string.IsNullOrWhiteSpace(ProfileJson)) return false;
         try
         {
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject transport = root["transport"] as JsonObject ?? throw new InvalidDataException("The profile has no transport object.");
-            if (!StringComparer.Ordinal.Equals(transport["plugin"]?.GetValue<string>(), "transport.serial")) return;
+            if (!StringComparer.Ordinal.Equals(transport["plugin"]?.GetValue<string>(), "transport.serial")) return false;
             JsonObject settings = transport["settings"] as JsonObject ?? new JsonObject();
             if (SerialBaudRate is < 1 or > 12000000) throw new InvalidDataException("Baud rate must be between 1 and 12,000,000.");
             if (SerialDataBits is < 5 or > 8) throw new InvalidDataException("Data bits must be between 5 and 8.");
+            if (SerialReadTimeoutMilliseconds is < 0 or > 600000) throw new InvalidDataException("Serial read timeout must be between 0 and 600,000 milliseconds.");
+            if (SerialWriteTimeoutMilliseconds is < 0 or > 600000) throw new InvalidDataException("Serial write timeout must be between 0 and 600,000 milliseconds.");
+            if (SerialReadBufferSize is < 1 or > 65536) throw new InvalidDataException("Serial read buffer must be between 1 and 65,536 bytes.");
+            if (SerialMaximumWriteBytes is < 1 or > 67108864) throw new InvalidDataException("Maximum serial write must be between 1 and 67,108,864 bytes.");
+            if (SerialQueueCapacity is < 1 or > 8192) throw new InvalidDataException("Serial queue capacity must be between 1 and 8,192.");
             if (!SerialPortModes.Contains(SerialPortMode, StringComparer.Ordinal) || !SerialParities.Contains(SerialParity, StringComparer.Ordinal) ||
-                !SerialStopBits.Contains(SerialStopBit, StringComparer.Ordinal) || !SerialHandshakes.Contains(SerialHandshake, StringComparer.Ordinal))
+                !SerialStopBits.Contains(SerialStopBit, StringComparer.Ordinal) || !SerialHandshakes.Contains(SerialHandshake, StringComparer.Ordinal) ||
+                !SerialRtsModes.Contains(SerialRtsMode, StringComparer.Ordinal))
                 throw new InvalidDataException("One or more serial selections are unsupported.");
+            if (SerialRtsMode != "Auto" && SerialHandshake is "RequestToSend" or "RequestToSendXOnXOff")
+                throw new InvalidDataException("RTS cannot be explicitly set when the selected handshake controls RTS.");
             settings["portMode"] = SerialPortMode;
             if (SerialPortMode == "physical")
             {
@@ -2018,6 +3606,14 @@ public partial class WorkspaceViewModel : ObservableObject
             settings["parity"] = SerialParity;
             settings["stopBits"] = SerialStopBit;
             settings["handshake"] = SerialHandshake;
+            settings["readTimeoutMs"] = SerialReadTimeoutMilliseconds;
+            settings["writeTimeoutMs"] = SerialWriteTimeoutMilliseconds;
+            settings["dtrEnable"] = SerialDtrEnabled;
+            if (SerialRtsMode == "Auto") settings.Remove("rtsEnable");
+            else settings["rtsEnable"] = SerialRtsMode == "Enabled";
+            settings["readBufferSize"] = SerialReadBufferSize;
+            settings["maximumWriteBytes"] = SerialMaximumWriteBytes;
+            settings["queueCapacity"] = SerialQueueCapacity;
             transport["settings"] = settings;
             _syncingSerialSelection = true;
             ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
@@ -2026,9 +3622,13 @@ public partial class WorkspaceViewModel : ObservableObject
             if (index >= 0) Profiles[index] = updated;
             SelectedProfile = updated;
             SerialDiagnosticsStatus = "Graphical serial settings were applied to the profile. Save the profile to persist them.";
+            return true;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException)
-        { SerialDiagnosticsStatus = $"Port selection was not written to profile JSON: {exception.Message}"; }
+        {
+            SerialDiagnosticsStatus = $"Port selection was not written to profile JSON: {exception.Message}";
+            return false;
+        }
         finally { _syncingSerialSelection = false; }
     }
 
@@ -2037,6 +3637,11 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private static int GetSettingInt(JsonElement settings, string name, int fallback) =>
         settings.TryGetProperty(name, out JsonElement value) && value.TryGetInt32(out int result) ? result : fallback;
+
+    private static bool GetSettingBoolean(JsonElement settings, string name, bool fallback) =>
+        settings.TryGetProperty(name, out JsonElement value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean()
+            : fallback;
 
     partial void OnInitialBehaviorStateChanged(string value)
     {
@@ -2049,6 +3654,7 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnProtocolAdapterIdChanged(string value)
     {
+        OnPropertyChanged(nameof(IsPacketProtocolSelected));
         if (_syncingProtocolFields || SelectedProfile is null || string.IsNullOrWhiteSpace(value)) return;
         try
         {
@@ -2071,14 +3677,46 @@ public partial class WorkspaceViewModel : ObservableObject
         finally { _syncingProtocolFields = false; }
     }
 
+    partial void OnProtocolChecksumAlgorithmChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasProtocolChecksum));
+        OnPropertyChanged(nameof(IsCustomProtocolChecksum));
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
+    }
+
+    partial void OnProtocolChecksumOffsetChanged(int value)
+    {
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
+    }
+    partial void OnProtocolChecksumWidthChanged(int value)
+    {
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
+    }
+
     partial void OnFramingAdapterIdChanged(string value)
     {
+        OnPropertyChanged(nameof(IsDelimiterFramingSelected));
+        OnPropertyChanged(nameof(IsLengthPrefixFramingSelected));
+        OnPropertyChanged(nameof(IsTimeGapFramingSelected));
+        OnPropertyChanged(nameof(IsFixedLengthFramingSelected));
+        OnPropertyChanged(nameof(IsEscapedDelimiterFramingSelected));
         if (_syncingProtocolFields || SelectedProfile is null || string.IsNullOrWhiteSpace(value)) return;
         try
         {
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject framing = root["framing"] as JsonObject ?? new JsonObject();
             framing["plugin"] = value;
+            if (StringComparer.Ordinal.Equals(value, "framing.length-prefix"))
+                framing["settings"] = new JsonObject { ["lengthFieldWidth"] = 2 };
+            else if (StringComparer.Ordinal.Equals(value, "framing.time-gap"))
+                framing["settings"] = new JsonObject { ["gapMilliseconds"] = 20 };
+            else if (StringComparer.Ordinal.Equals(value, "framing.fixed"))
+                framing["settings"] = new JsonObject { ["frameLength"] = 8 };
+            else if (StringComparer.Ordinal.Equals(value, "framing.escaped-delimiter"))
+                framing["settings"] = new JsonObject { ["startByte"] = "02", ["endByte"] = "03", ["escapeByte"] = "10" };
             root["framing"] = framing;
             _syncingProtocolFields = true;
             ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
@@ -2096,17 +3734,179 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedDashboardDeviceChanged(StudioDashboardDeviceViewModel? value)
     {
+        OnPropertyChanged(nameof(HasSelectedDashboardDevice));
+        OnPropertyChanged(nameof(HasSelectedRuntimeDevice));
+        OnPropertyChanged(nameof(SelectedRuntimeVariables));
+        OnPropertyChanged(nameof(SelectedRuntimeLastActivity));
+        OnPropertyChanged(nameof(DashboardDeviceStateLabel));
+        OnPropertyChanged(nameof(DashboardStateActivityLabel));
         if (value is null) return;
         SelectedProfile = Profiles.FirstOrDefault(profile => StringComparer.Ordinal.Equals(GetProfileId(profile), value.Id));
         SelectedDevice = Session?.Devices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, value.Id));
     }
 
+    partial void OnSelectedDashboardFaultDefinitionChanged(StudioFaultDefinitionViewModel? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedDashboardFaultDefinition));
+        OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
+        OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
+    }
+
     partial void OnSelectedDeviceChanged(StudioDeviceSnapshot? value)
     {
+        if (value is null && Session is { Devices.IsDefaultOrEmpty: false } activeSession)
+        {
+            string? retainedId = activeSession.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, SelectedLiveDeviceId))
+                ? SelectedLiveDeviceId : activeSession.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
+                    ? _lastLiveDeviceId : activeSession.Devices[0].Id;
+            SelectedDevice = activeSession.Devices.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
+            return;
+        }
+        OnPropertyChanged(nameof(HasRuntimeFaults));
+        OnPropertyChanged(nameof(HasNoRuntimeFaults));
+        OnPropertyChanged(nameof(ActiveRuntimeFaultCount));
+        OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
+        OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
+        OnPropertyChanged(nameof(HasSelectedDeviceEvents));
+        OnPropertyChanged(nameof(HasNoSelectedDeviceEvents));
+        OnPropertyChanged(nameof(LiveRecentEvents));
+        OnPropertyChanged(nameof(HasLiveRecentEvents));
+        OnPropertyChanged(nameof(HasNoLiveRecentEvents));
+        OnPropertyChanged(nameof(HasSelectedRuntimeDevice));
+        OnPropertyChanged(nameof(SelectedRuntimeVariables));
+        OnPropertyChanged(nameof(SelectedRuntimeLastActivity));
+        OnPropertyChanged(nameof(DashboardDeviceStateLabel));
+        OnPropertyChanged(nameof(DashboardStateActivityLabel));
         if (value is null) return;
+        _lastLiveDeviceId = value.Id;
+        if (!StringComparer.Ordinal.Equals(SelectedLiveDeviceId, value.Id)) SelectedLiveDeviceId = value.Id;
+        StudioRuntimeDeviceOption? option = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value.Id));
+        if (option is not null && !Equals(SelectedLiveDeviceOption, option)) SelectedLiveDeviceOption = option;
         if (!StringComparer.Ordinal.Equals(FaultDeviceId, value.Id)) FaultDeviceId = value.Id;
         SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, value.Id));
+        SelectedEventId = value.Events.FirstOrDefault() ?? DeviceEvents.FirstOrDefault()?.Id;
     }
+
+    partial void OnSelectedLiveDeviceIdChanged(string? value)
+    {
+        if (value is null && Session is { Devices.IsDefaultOrEmpty: false } session)
+        {
+            string? retainedId = session.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
+                ? _lastLiveDeviceId : session.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, SelectedDevice?.Id))
+                    ? SelectedDevice?.Id : session.Devices[0].Id;
+            _lastLiveDeviceId = retainedId;
+            SelectedLiveDeviceId = retainedId;
+            return;
+        }
+        if (value is null || Session is null) return;
+        _lastLiveDeviceId = value;
+        StudioDeviceSnapshot? device = Session.Devices.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value));
+        if (device is not null && !ReferenceEquals(SelectedDevice, device)) SelectedDevice = device;
+    }
+
+    partial void OnSelectedLiveDeviceOptionChanged(StudioRuntimeDeviceOption? value)
+    {
+        if (value is null && Session is { Devices.IsDefaultOrEmpty: false })
+        {
+            string? retainedId = SelectedLiveDeviceId ?? _lastLiveDeviceId ?? Session.Devices[0].Id;
+            SelectedLiveDeviceOption = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
+            return;
+        }
+        if (value is null) return;
+        SelectedLiveDeviceId = value.Id;
+    }
+
+    partial void OnSelectedEventIdChanged(string? value)
+    {
+        if (value is null && SelectedDevice is not null && DeviceEvents.Count > 0)
+        {
+            SelectedEventId = DeviceEvents[0].Id;
+            return;
+        }
+        RefreshLiveEventParameters();
+    }
+
+    private void RefreshLiveEventParameters()
+    {
+        Dictionary<string, string> retainedValues = StringComparer.Ordinal.Equals(_liveEventProjectionId, SelectedEventId)
+            ? LiveEventParameters.ToDictionary(item => item.Name, item => item.Value, StringComparer.Ordinal)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (StudioLiveEventParameterViewModel item in LiveEventParameters) item.PropertyChanged -= LiveEventParameterChanged;
+        ObservableCollection<StudioLiveEventParameterViewModel> editors = [];
+        _liveEventProjectionId = SelectedEventId;
+        if (SelectedDevice is null || SelectedEventId is null)
+        { LiveEventParameters = editors; EventParametersJson = "{}"; return; }
+        StudioDeviceEventViewModel? selected = DeviceEvents.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, SelectedEventId));
+        if (selected is null) { LiveEventParameters = editors; EventParametersJson = "{}"; return; }
+        foreach (StudioEventParameterViewModel parameter in selected.Parameters)
+        {
+            string[] allowed = [];
+            if (parameter.HasAllowedValues)
+            {
+                try
+                {
+                    using JsonDocument document = JsonDocument.Parse(parameter.AllowedValuesJson);
+                    allowed = document.RootElement.ValueKind == JsonValueKind.Array
+                        ? document.RootElement.EnumerateArray().Select(FormatEventScalar).ToArray() : [];
+                }
+                catch (JsonException) { }
+            }
+            string key = $"{SelectedEventId}\0{parameter.Name}";
+            string initial = _liveEventParameterValues.TryGetValue(key, out string? remembered)
+                ? remembered : retainedValues.TryGetValue(parameter.Name, out string? retained)
+                    ? retained : allowed.FirstOrDefault() ?? (parameter.DataType switch { "string" => string.Empty, "boolean" => "false", _ => "0" });
+            if (allowed.Length > 0 && !allowed.Contains(initial, StringComparer.Ordinal)) initial = allowed[0];
+            StudioLiveEventParameterViewModel editor = new(parameter.Name, parameter.DataType, initial, allowed);
+            editor.PropertyChanged += LiveEventParameterChanged;
+            editors.Add(editor);
+        }
+        LiveEventParameters = editors;
+        ComposeLiveEventParameters();
+    }
+
+    private void LiveEventParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (SelectedEventId is { } eventId)
+            foreach (StudioLiveEventParameterViewModel item in LiveEventParameters)
+                _liveEventParameterValues[$"{eventId}\0{item.Name}"] = item.Value;
+        ComposeLiveEventParameters();
+    }
+
+    private void ComposeLiveEventParameters()
+    {
+        if (TryComposeLiveEventParameters(out string json, out _)) EventParametersJson = json;
+    }
+
+    private bool TryComposeLiveEventParameters(out string json, out string? error)
+    {
+        JsonObject values = new();
+        try
+        {
+            foreach (StudioLiveEventParameterViewModel parameter in LiveEventParameters)
+            {
+                JsonNode? value = parameter.DataType switch
+                {
+                    "string" => JsonValue.Create(parameter.Value),
+                    "boolean" when bool.TryParse(parameter.Value, out bool boolean) => JsonValue.Create(boolean),
+                    "integer" when long.TryParse(parameter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long integer) => JsonValue.Create(integer),
+                    "number" when double.TryParse(parameter.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) => JsonValue.Create(number),
+                    _ => throw new InvalidDataException($"Enter a valid {parameter.DataType} value for '{parameter.Name}'.")
+                };
+                if (parameter.AllowedValues.Count > 0 && !parameter.AllowedValues.Contains(parameter.Value, StringComparer.Ordinal))
+                    throw new InvalidDataException($"Select an allowed value for '{parameter.Name}'.");
+                values[parameter.Name] = value;
+            }
+            json = values.ToJsonString(new JsonSerializerOptions { WriteIndented = true }); error = null; return true;
+        }
+        catch (InvalidDataException exception) { json = string.Empty; error = exception.Message; return false; }
+    }
+
+    private static string FormatEventScalar(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString() ?? string.Empty,
+        JsonValueKind.True => "true", JsonValueKind.False => "false", JsonValueKind.Null => "null",
+        _ => element.GetRawText()
+    };
 
     partial void OnSessionChanged(StudioSessionSnapshot? value)
     {
@@ -2118,11 +3918,25 @@ public partial class WorkspaceViewModel : ObservableObject
             SelectedTrafficRecord = null;
         }
         OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(IsNotRunning));
+        OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
+        OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
+        OnPropertyChanged(nameof(RuntimeLifecycleLabel));
+        OnPropertyChanged(nameof(DashboardDeviceStateLabel));
+        OnPropertyChanged(nameof(DashboardStateActivityLabel));
+        OnPropertyChanged(nameof(LiveRecentEvents));
+        OnPropertyChanged(nameof(HasLiveRecentEvents));
+        OnPropertyChanged(nameof(HasNoLiveRecentEvents));
         if (value is null)
         {
             FaultDeviceId = null;
+            _lastLiveDeviceId = null;
+            SelectedLiveDeviceId = null;
+            SelectedLiveDeviceOption = null;
+            RuntimeDeviceOptions.Clear();
             HttpTestDeviceId = null;
             HttpEndpoint = string.Empty;
+            SelectedEventId = null;
         }
         else if (!value.Devices.Any(device => device.Id == HttpTestDeviceId && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
         {
@@ -2132,18 +3946,34 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         if (value is not null)
         {
-            string? selectedFaultDevice = value.Devices.Any(device => device.Id == FaultDeviceId)
-                ? FaultDeviceId : value.Devices.FirstOrDefault()?.Id;
+            StudioRuntimeDeviceOption[] options = value.Devices.Select(device => new StudioRuntimeDeviceOption(device.Id, device.Name)).ToArray();
+            if (!RuntimeDeviceOptions.SequenceEqual(options))
+            {
+                RuntimeDeviceOptions.Clear();
+                foreach (StudioRuntimeDeviceOption option in options) RuntimeDeviceOptions.Add(option);
+            }
+            string? selectedFaultDevice = value.Devices.Any(device => device.Id == SelectedLiveDeviceId)
+                ? SelectedLiveDeviceId : value.Devices.Any(device => device.Id == _lastLiveDeviceId)
+                    ? _lastLiveDeviceId : value.Devices.Any(device => device.Id == FaultDeviceId)
+                    ? FaultDeviceId : value.Devices.FirstOrDefault()?.Id;
             FaultDeviceId = selectedFaultDevice;
+            _lastLiveDeviceId = selectedFaultDevice;
+            SelectedLiveDeviceId = selectedFaultDevice;
+            SelectedLiveDeviceOption = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, selectedFaultDevice));
             SelectedDevice = value.Devices.FirstOrDefault(device => device.Id == selectedFaultDevice);
         }
         RefreshDashboardDevices();
         OnPropertyChanged(nameof(DashboardRunningDeviceCount));
         OnPropertyChanged(nameof(DashboardDeviceCount));
+        OnPropertyChanged(nameof(DashboardSerialDeviceCount));
+        OnPropertyChanged(nameof(DashboardHttpDeviceCount));
+        OnPropertyChanged(nameof(DeviceManagerSessionLabel));
         OnPropertyChanged(nameof(DashboardRuntimeEventCount));
         OnPropertyChanged(nameof(DashboardMessageCount));
         NotifyTrafficChanged();
+        NotifyTrafficFilterOptionsChanged();
         OnPropertyChanged(nameof(RuntimeFaultHistory));
+        OnPropertyChanged(nameof(HasRuntimeFaultHistory));
         OnPropertyChanged(nameof(ReportJson));
         OnPropertyChanged(nameof(DisplayedReport));
         NotifyReportMetricsChanged();
@@ -2161,7 +3991,19 @@ public partial class WorkspaceViewModel : ObservableObject
         HttpEndpoint = Session?.Devices.FirstOrDefault(device => device.Id == value && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))?.Endpoint ?? string.Empty;
     }
 
+    partial void OnHttpBindHostChanged(string value) => OnPropertyChanged(nameof(HttpEffectiveEndpointPreview));
+    partial void OnHttpBindPortChanged(int value) => OnPropertyChanged(nameof(HttpEffectiveEndpointPreview));
+    partial void OnHttpEndpointChanged(string value) => OnPropertyChanged(nameof(HttpEffectiveEndpointPreview));
+
     partial void OnTrafficFilterChanged(string value) => NotifyTrafficChanged();
+
+    partial void OnTrafficHistoryLimitChanged(int value)
+    {
+        OnPropertyChanged(nameof(VisibleTraffic));
+        OnPropertyChanged(nameof(VisibleTrafficCount));
+        OnPropertyChanged(nameof(HasVisibleTraffic));
+        OnPropertyChanged(nameof(TrafficDirectionSummary));
+    }
 
     partial void OnSelectedTrafficSessionChanged(string value) => NotifyTrafficChanged();
     partial void OnSelectedTrafficDeviceChanged(string value) => NotifyTrafficChanged();
@@ -2186,9 +4028,15 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         StudioDashboardDeviceViewModel[] rows = BuildDashboardDevices().ToArray();
         if (DashboardDevices.SequenceEqual(rows)) return;
+        string? selectedId = SelectedDashboardDevice?.Id;
         DashboardDevices.Clear();
         foreach (StudioDashboardDeviceViewModel row in rows) DashboardDevices.Add(row);
+        if (selectedId is not null)
+            SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selectedId));
         OnPropertyChanged(nameof(DashboardDeviceCount));
+        OnPropertyChanged(nameof(DashboardSerialDeviceCount));
+        OnPropertyChanged(nameof(DashboardHttpDeviceCount));
+        OnPropertyChanged(nameof(DashboardRunningDeviceCount));
     }
 
     private void NotifyReportMetricsChanged()
@@ -2261,5 +4109,17 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         catch (JsonException) { }
         return profile.Reference;
+    }
+
+    private static string? ReadJsonString(string json, string propertyName)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty(propertyName, out JsonElement value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() : null;
+        }
+        catch (JsonException) { return null; }
     }
 }

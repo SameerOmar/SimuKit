@@ -1,0 +1,63 @@
+{
+  "gateway": "stripe",
+  "publicBaseUrl": "http://127.0.0.1:18101",
+  "upstreamBaseUrl": "http://127.0.0.1:19101",
+  "referenceBaseUrl": "https://api.stripe.com",
+  "examplePath": "/v1/payment_intents",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/stripe",
+  "signingScheme": "stripe-timestamp-sha256",
+  "secret": "whsec_simukit_local_test",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "create-intent": {
+      "event": "payment_intent.created",
+      "state": "created"
+    },
+    "confirm-approve": {
+      "event": "payment_intent.amount_capturable_updated",
+      "state": "authorized"
+    },
+    "confirm-decline": {
+      "event": "payment_intent.payment_failed",
+      "state": "failed"
+    },
+    "confirm-pending": {
+      "event": "payment_intent.requires_action",
+      "state": "pending"
+    },
+    "capture-authorized": {
+      "event": "payment_intent.succeeded",
+      "state": "captured"
+    },
+    "cancel-created": {
+      "event": "payment_intent.canceled",
+      "state": "canceled"
+    },
+    "cancel-authorized": {
+      "event": "payment_intent.canceled",
+      "state": "canceled"
+    },
+    "cancel-pending": {
+      "event": "payment_intent.canceled",
+      "state": "canceled"
+    },
+    "refund-captured": {
+      "event": "refund.created",
+      "state": "refunded"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": 1000,
+    "currency": "usd"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

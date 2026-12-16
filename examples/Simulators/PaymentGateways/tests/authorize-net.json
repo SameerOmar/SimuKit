@@ -1,0 +1,74 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "authorize",
+      "method": "POST",
+      "path": "/xml/v1/request.api",
+      "body": {
+        "createTransactionRequest": {
+          "merchantAuthentication": {
+            "name": "local-only",
+            "transactionKey": "local-only"
+          },
+          "transactionRequest": {
+            "transactionType": "authOnlyTransaction",
+            "amount": "10.00",
+            "refTransId": "900000001",
+            "payment": {
+              "opaqueData": {
+                "dataDescriptor": "COMMON.ACCEPT.INAPP.PAYMENT",
+                "dataValue": "LOCAL_TEST_ONLY"
+              }
+            }
+          }
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "authorize-approve"
+    },
+    {
+      "name": "capture",
+      "method": "POST",
+      "path": "/xml/v1/request.api",
+      "body": {
+        "createTransactionRequest": {
+          "merchantAuthentication": {
+            "name": "local-only",
+            "transactionKey": "local-only"
+          },
+          "transactionRequest": {
+            "transactionType": "priorAuthCaptureTransaction",
+            "amount": "10.00",
+            "refTransId": "900000001"
+          }
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "capture-authorized"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/xml/v1/request.api",
+      "body": {
+        "createTransactionRequest": {
+          "merchantAuthentication": {
+            "name": "local-only",
+            "transactionKey": "local-only"
+          },
+          "transactionRequest": {
+            "transactionType": "refundTransaction",
+            "amount": "10.00",
+            "refTransId": "900000001"
+          }
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

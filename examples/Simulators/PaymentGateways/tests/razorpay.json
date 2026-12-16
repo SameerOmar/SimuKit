@@ -1,0 +1,59 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "order",
+      "method": "POST",
+      "path": "/v1/orders",
+      "body": {
+        "amount": 1000,
+        "currency": "INR"
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "created",
+      "matchedRuleId": "order"
+    },
+    {
+      "triggerEvent": "AuthorizeFixture"
+    },
+    {
+      "name": "get-authorized",
+      "method": "GET",
+      "path": "/v1/payments/pay_simukit001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "get-authorized-authorized"
+    },
+    {
+      "name": "capture",
+      "method": "POST",
+      "path": "/v1/payments/pay_simukit001/capture",
+      "body": {
+        "amount": 1000,
+        "currency": "INR"
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "capture-authorized"
+    },
+    {
+      "name": "get-captured",
+      "method": "GET",
+      "path": "/v1/payments/pay_simukit001",
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "get-captured-captured"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/v1/payments/pay_simukit001/refund",
+      "body": {
+        "amount": 1000
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

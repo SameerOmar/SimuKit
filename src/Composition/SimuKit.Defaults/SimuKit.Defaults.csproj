@@ -10,5 +10,6 @@
     <ProjectReference Include="../../Plugins/SimuKit.Transport.Network/SimuKit.Transport.Network.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.Protocol.Http/SimuKit.Protocol.Http.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.Reference/SimuKit.Reference.csproj" />
+    <ProjectReference Include="../../Plugins/SimuKit.Webhooks/SimuKit.Webhooks.csproj" />
   </ItemGroup>
 </Project>

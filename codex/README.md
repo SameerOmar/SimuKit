@@ -2,7 +2,7 @@
 
 **Virtual devices. Real integration tests.**
 
-Status: implementation guide and phase history. The repository has completed P00–P20 and contains a compiled .NET 10 implementation; its current state and evidence are recorded in `docs/implementation-status.md`. Architecture prose and signature sketches remain design context; implemented source contracts, schemas, tests, and ADRs are authoritative where they differ. P21 release artifacts remain prerelease and unpublished until its review gates are met.
+Status: implementation guide and phase history. P00–P20 are historical implementation phases; P19.23 is the active staged migration from WPF to Avalonia. Avalonia is the target Studio UI, while the WPF app is preserved until migration acceptance. Current phase state and evidence are recorded in `docs/implementation-status.md`. Architecture prose and signature sketches remain design context; implemented source contracts, schemas, tests, and ADRs are authoritative where they differ. P21 release artifacts remain prerelease and unpublished until their review gates are met.
 
 ## Start with Codex
 1. Create an empty Git repository and copy the contents of this package into its root.

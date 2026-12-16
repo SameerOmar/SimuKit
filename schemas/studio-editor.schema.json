@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simukit.dev/schemas/studio-editor.schema.json",
+  "title": "SimuKit Studio Avalonia editor companion manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "editorId",
+    "assembly",
+    "contributionType",
+    "presenterType"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "editorId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9._-]+$"
+    },
+    "assembly": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![/\\\\])"
+    },
+    "contributionType": { "type": "string", "minLength": 1 },
+    "presenterType": { "type": "string", "minLength": 1 }
+  }
+}

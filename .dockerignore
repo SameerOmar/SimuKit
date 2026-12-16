@@ -1,6 +1,11 @@
 .git
 .vs
-**/bin
-**/obj
-TestResults
-artifacts
+**/bin/**
+**/obj/**
+**/TestResults/**
+/artifacts/**
+/design/**
+/docs/**
+/tests/**
+/samples/**
+/benchmarks/**

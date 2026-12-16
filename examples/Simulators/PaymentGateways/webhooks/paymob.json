@@ -1,0 +1,43 @@
+{
+  "gateway": "paymob",
+  "publicBaseUrl": "http://127.0.0.1:18110",
+  "upstreamBaseUrl": "http://127.0.0.1:19110",
+  "referenceBaseUrl": "https://accept.paymob.com",
+  "examplePath": "/v1/intention/",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/paymob",
+  "signingScheme": "paymob-ordered-sha512",
+  "secret": "simukit_local_paymob",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "local-checkout-approve": {
+      "event": "TRANSACTION",
+      "state": "captured"
+    },
+    "local-checkout-decline": {
+      "event": "TRANSACTION",
+      "state": "failed"
+    },
+    "local-checkout-pending": {
+      "event": "TRANSACTION",
+      "state": "pending"
+    },
+    "refund-captured": {
+      "event": "TRANSACTION",
+      "state": "refunded"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": 1000,
+    "currency": "EGP"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

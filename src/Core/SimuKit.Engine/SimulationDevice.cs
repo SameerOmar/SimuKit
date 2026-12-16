@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Text.Json;
+using System.Collections.Immutable;
 using SimuKit.Abstractions.Models;
 using SimuKit.Abstractions.Plugins;
 using SimuKit.Engine.Internal;
@@ -32,6 +33,21 @@ public sealed class SimulationDevice
 
     /// <summary>Current immutable behavior snapshot.</summary>
     public DeviceSnapshot Snapshot => _runtime.Snapshot;
+
+    /// <summary>Gets bounded history from a registered committed action executor, if that executor exposes history.</summary>
+    public ImmutableArray<PluginActionHistoryEntry> GetPluginActionHistory(string pluginId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        return _runtime.GetActionHistory(pluginId);
+    }
+
+    /// <summary>Waits for a committed action executor's bounded history to advance.</summary>
+    public ValueTask<ImmutableArray<PluginActionHistoryEntry>> WaitForPluginActionHistoryChangeAsync(string pluginId, long afterSequence, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        if (afterSequence < 0) throw new ArgumentOutOfRangeException(nameof(afterSequence));
+        return _runtime.WaitForActionHistoryChangeAsync(pluginId, afterSequence, cancellationToken);
+    }
 
     /// <summary>Serially processes an external named event and completes when the behavior plan is committed.</summary>
     public ValueTask TriggerEventAsync(DeviceEvent deviceEvent, CancellationToken cancellationToken = default)

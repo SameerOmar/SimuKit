@@ -17,12 +17,18 @@ public partial class ProviderManagerViewModel(StudioVirtualPortManagerService ma
 {
     /// <summary>Provider statuses from the latest availability check.</summary>
     public ObservableCollection<ProviderStatusViewModel> Providers { get; } = [];
+    /// <summary>Whether provider information has been populated.</summary>
+    public bool HasProviders => Providers.Count > 0;
     /// <summary>Currently OS-visible physical endpoints.</summary>
     public ObservableCollection<string> PhysicalPorts { get; } = [];
     /// <summary>Active leases acquired or reserved by this Studio process.</summary>
     public ObservableCollection<StudioVirtualPortLeaseInfo> ActiveLeases { get; } = [];
+    /// <summary>Whether this Studio process currently holds any provider leases or reservations.</summary>
+    public bool HasActiveLeases => ActiveLeases.Count > 0;
     /// <summary>Pairs enumerated by providers that implement the optional management contract.</summary>
     public ObservableCollection<ManagedVirtualSerialPair> ProviderReportedPairs { get; } = [];
+    /// <summary>Whether a provider reported manageable port pairs.</summary>
+    public bool HasProviderReportedPairs => ProviderReportedPairs.Count > 0;
     /// <summary>Provider settings passed to provider factories as JSON.</summary>
     [ObservableProperty] private string _providerSettingsJson = "{}";
     /// <summary>Provider selected for create or reserve operations.</summary>
@@ -31,6 +37,18 @@ public partial class ProviderManagerViewModel(StudioVirtualPortManagerService ma
     public string SelectedProviderManagement => Providers.FirstOrDefault(provider => provider.Id == SelectedProviderId) is { } provider
         ? $"{provider.ManagementCapabilities}; {provider.Status}"
         : "Select a provider to inspect its management capabilities.";
+    /// <summary>Capabilities of the currently selected provider, when available.</summary>
+    public ProviderStatusViewModel? SelectedProvider
+    {
+        get => Providers.FirstOrDefault(provider => provider.Id == SelectedProviderId);
+        set => SelectedProviderId = value?.Id;
+    }
+    /// <summary>Whether the selected provider is available and supports pair creation.</summary>
+    public bool CanCreateSelectedPair => SelectedProvider is { IsAvailable: true, CanCreatePairs: true };
+    /// <summary>Whether the selected provider is available and supports existing-pair reservation.</summary>
+    public bool CanReserveSelectedPair => SelectedProvider is { IsAvailable: true, CanReserveExistingPairs: true };
+    /// <summary>Whether a lease is currently selected for release.</summary>
+    public bool HasSelectedLease => SelectedLease is not null;
     /// <summary>Client endpoint requested for allocation; supported providers accept `auto`.</summary>
     [ObservableProperty] private string _clientPortName = "auto";
     /// <summary>Simulator endpoint requested for allocation; supported providers accept `auto`.</summary>
@@ -66,12 +84,18 @@ public partial class ProviderManagerViewModel(StudioVirtualPortManagerService ma
                     : provider.Status.Contains("requires", StringComparison.OrdinalIgnoreCase) ? "Needs settings"
                     : "Unavailable";
                 string details = $"Transport: {provider.Capabilities}. {management}. Status: {provider.Status}";
-                Providers.Add(new(provider.Id, provider.Name, capabilitySummary, provider.IsAvailable, shortStatus, details));
+                Providers.Add(new(provider.Id, provider.Name, capabilitySummary, provider.IsAvailable, shortStatus, details,
+                    caps.CanCreatePairs, caps.CanReserveExistingPairs, caps.CanEnumerateProviderPairs, caps.CanDeleteOwnedPairs, caps.CanDetectOrphans));
             }
             PhysicalPorts.Clear();
             foreach (string port in ports) PhysicalPorts.Add(port);
             ProviderReportedPairs.Clear();
             foreach (ManagedVirtualSerialPair pair in reportedPairs) ProviderReportedPairs.Add(pair);
+            OnPropertyChanged(nameof(HasProviders));
+            OnPropertyChanged(nameof(HasProviderReportedPairs));
+            OnPropertyChanged(nameof(SelectedProvider));
+            OnPropertyChanged(nameof(CanCreateSelectedPair));
+            OnPropertyChanged(nameof(CanReserveSelectedPair));
             if (!providers.Any(item => item.Id == SelectedProviderId))
                 SelectedProviderId = providers.FirstOrDefault(item => item.IsAvailable && item.Management.CanCreatePairs)?.Id
                     ?? providers.FirstOrDefault(item => item.IsAvailable && item.Management.CanReserveExistingPairs)?.Id;
@@ -133,8 +157,13 @@ public partial class ProviderManagerViewModel(StudioVirtualPortManagerService ma
     {
         StudioVirtualPortLeaseInfo? pair = SelectedLease;
         if (pair is null) { Status = "Select an active lease first."; return; }
-        if (pair.IsOwned && !dialogs.ConfirmDeleteOwnedVirtualPair(pair.ClientPort, pair.SimulatorPort))
-        { Status = "Owned pair cleanup canceled; lease remains active."; return; }
+        if (pair.IsOwned)
+        {
+            bool approved = dialogs is IStudioVirtualPortDialogs asyncDialogs
+                ? await asyncDialogs.ConfirmDeleteOwnedVirtualPairAsync(pair.ClientPort, pair.SimulatorPort, cancellationToken).ConfigureAwait(true)
+                : dialogs.ConfirmDeleteOwnedVirtualPair(pair.ClientPort, pair.SimulatorPort);
+            if (!approved) { Status = "Owned pair cleanup canceled; lease remains active."; return; }
+        }
         try
         {
             await manager.ReleaseAsync(pair.Id, cancellationToken).ConfigureAwait(true);
@@ -156,9 +185,18 @@ public partial class ProviderManagerViewModel(StudioVirtualPortManagerService ma
         ActiveLeases.Clear();
         foreach (StudioVirtualPortLeaseInfo lease in manager.GetActiveLeases()) ActiveLeases.Add(lease);
         SelectedLease = ActiveLeases.FirstOrDefault(item => item.Id == selectedId);
+        OnPropertyChanged(nameof(HasActiveLeases));
     }
 
     private static string YesNo(bool value) => value ? "yes" : "no";
 
-    partial void OnSelectedProviderIdChanged(string? value) => OnPropertyChanged(nameof(SelectedProviderManagement));
+    partial void OnSelectedProviderIdChanged(string? value)
+    {
+        OnPropertyChanged(nameof(SelectedProviderManagement));
+        OnPropertyChanged(nameof(SelectedProvider));
+        OnPropertyChanged(nameof(CanCreateSelectedPair));
+        OnPropertyChanged(nameof(CanReserveSelectedPair));
+    }
+
+    partial void OnSelectedLeaseChanged(StudioVirtualPortLeaseInfo? value) => OnPropertyChanged(nameof(HasSelectedLease));
 }

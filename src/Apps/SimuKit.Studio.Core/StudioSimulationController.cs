@@ -103,8 +103,18 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
     public async Task SetFaultAsync(string deviceId, string faultId, bool enabled, CancellationToken cancellationToken = default)
     {
         await GetDevice(deviceId).SetFaultEnabledAsync(faultId, enabled, cancellationToken).ConfigureAwait(false);
-        if (_faultsByDevice.TryGetValue(deviceId, out ImmutableArray<StudioFaultSnapshot> faults))
-            _faultsByDevice = _faultsByDevice.SetItem(deviceId, faults.Select(fault => fault.Id == faultId ? fault with { Enabled = enabled } : fault).ToImmutableArray());
+        if (!_faultsByDevice.TryGetValue(deviceId, out ImmutableArray<StudioFaultSnapshot> faults))
+            throw new InvalidOperationException($"Runtime fault snapshot for device '{deviceId}' is unavailable.");
+        int index = -1;
+        for (int candidate = 0; candidate < faults.Length; candidate++)
+            if (StringComparer.Ordinal.Equals(faults[candidate].Id, faultId)) { index = candidate; break; }
+        if (index < 0) throw new InvalidOperationException($"Runtime fault '{faultId}' is not declared for device '{deviceId}'.");
+        ImmutableArray<StudioFaultSnapshot> updatedFaults = faults.SetItem(index, faults[index] with { Enabled = enabled });
+        _faultsByDevice = _faultsByDevice.SetItem(deviceId, updatedFaults);
+        StudioSessionSnapshot snapshot = CreateSnapshot(_host!);
+        bool projectedState = snapshot.Devices.First(device => StringComparer.Ordinal.Equals(device.Id, deviceId))
+            .Faults.Any(fault => StringComparer.Ordinal.Equals(fault.Id, faultId) && fault.Enabled == enabled);
+        if (!projectedState) throw new InvalidOperationException($"Runtime fault '{faultId}' state did not update in the session snapshot.");
     }
 
     /// <inheritdoc />

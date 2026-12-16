@@ -1,0 +1,47 @@
+{
+  "gateway": "square",
+  "publicBaseUrl": "http://127.0.0.1:18104",
+  "upstreamBaseUrl": "http://127.0.0.1:19104",
+  "referenceBaseUrl": "https://connect.squareupsandbox.com",
+  "examplePath": "/v2/payments",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/square",
+  "signingScheme": "square-url-hmac",
+  "secret": "simukit_local_square",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "payment-approve": {
+      "event": "payment.created",
+      "state": "authorized"
+    },
+    "payment-pending": {
+      "event": "payment.created",
+      "state": "pending"
+    },
+    "complete-authorized": {
+      "event": "payment.updated",
+      "state": "captured"
+    },
+    "cancel-authorized": {
+      "event": "payment.updated",
+      "state": "canceled"
+    },
+    "refund-captured": {
+      "event": "refund.created",
+      "state": "refunded"
+    }
+  },
+  "runtimeEvents": {},
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": 1000,
+    "currency": "USD"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

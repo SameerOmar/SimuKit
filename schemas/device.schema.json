@@ -157,6 +157,10 @@
           "priority": {
             "type": "integer"
           },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
           "match": {
             "type": "object"
           },
@@ -171,7 +175,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "type": { "enum": ["increment", "setVariable", "setState", "send", "callback", "script"] },
+                "type": { "enum": ["increment", "setVariable", "setState", "send", "callback", "script", "plugin", "scheduleEvent"] },
                 "expression": { "type": "string", "minLength": 1, "maxLength": 4096 },
                 "variable": { "type": "string", "minLength": 1 },
                 "target": { "type": "string", "minLength": 1 },
@@ -181,7 +185,11 @@
                 "value": {},
                 "encoding": { "enum": ["hex", "ascii", "utf8", "base64"] },
                 "applyFraming": { "type": "boolean" },
-                "delayMs": { "type": "integer", "minimum": 0 }
+                "delayMs": { "type": "integer", "minimum": 0, "maximum": 86400000 }
+                ,"plugin": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" }
+                ,"settings": { "type": "object" }
+                ,"event": { "type": "string", "minLength": 1 }
+                ,"parameters": { "type": "object" }
               },
               "required": ["type"],
               "additionalProperties": true
@@ -227,13 +235,17 @@
             "items": {
               "type": "object",
               "properties": {
-                "type": { "enum": ["increment", "setVariable", "setState", "send", "script"] },
+                "type": { "enum": ["increment", "setVariable", "setState", "send", "script", "plugin", "scheduleEvent"] },
                 "variable": { "type": "string", "minLength": 1 },
                 "expression": { "type": "string", "minLength": 1, "maxLength": 4096 },
                 "value": {},
                 "encoding": { "enum": ["hex", "ascii", "utf8", "base64"] },
                 "applyFraming": { "type": "boolean" },
-                "delayMs": { "type": "integer", "minimum": 0 }
+                "delayMs": { "type": "integer", "minimum": 0, "maximum": 86400000 }
+                ,"plugin": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" }
+                ,"settings": { "type": "object" }
+                ,"event": { "type": "string", "minLength": 1 }
+                ,"parameters": { "type": "object" }
               },
               "required": ["type"],
               "additionalProperties": true
@@ -300,6 +312,33 @@
     },
     "defaultResponse": {
       "type": "object"
+    },
+    "webhooks": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "callbackUrl": { "type": "string", "format": "uri" },
+        "formatter": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "signer": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "secret": { "type": "string", "minLength": 1, "description": "Synthetic fixture secret only; production secrets should use secretEnvironmentVariable." },
+        "secretEnvironmentVariable": { "type": "string", "minLength": 1 },
+        "privateKeyPem": { "type": "string", "minLength": 1, "description": "Synthetic test key only." },
+        "publicKey": { "type": "string" },
+        "webhookId": { "type": "string" },
+        "subscriptions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true },
+        "fixture": { "type": "object" },
+        "fixturePaymentId": { "type": "string" },
+        "queueCapacity": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "historyCapacity": { "type": "integer", "minimum": 1, "maximum": 512 },
+        "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "retryDelaysMs": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 600000 }, "maxItems": 9 },
+        "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 600000 },
+        "deliveryDelayMs": { "type": "integer", "minimum": 0, "maximum": 600000 },
+        "faultMode": { "enum": ["normal", "duplicate", "delayed", "dropped", "malformed", "invalid-signature"] },
+        "requestDestinationPath": { "type": "string", "minLength": 1 },
+        "allowedAddresses": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      },
+      "additionalProperties": false
     }
   },
   "required": [

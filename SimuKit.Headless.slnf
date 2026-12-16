@@ -55,7 +55,13 @@
       "tests\\Integration\\SimuKit.Scenarios.IntegrationTests\\SimuKit.Scenarios.IntegrationTests.csproj",
       "src\\Features\\SimuKit.Recording\\SimuKit.Recording.csproj",
       "tests\\Unit\\SimuKit.Recording.Tests\\SimuKit.Recording.Tests.csproj",
-      "tests\\Integration\\SimuKit.Recording.IntegrationTests\\SimuKit.Recording.IntegrationTests.csproj"
+      "tests\\Integration\\SimuKit.Recording.IntegrationTests\\SimuKit.Recording.IntegrationTests.csproj",
+      "src\\Apps\\SimuKit.Studio.Hosting\\SimuKit.Studio.Hosting.csproj",
+      "src\\Apps\\SimuKit.Studio.Extensions\\SimuKit.Studio.Extensions.csproj",
+      "src\\UI\\SimuKit.UI.Avalonia.Controls\\SimuKit.UI.Avalonia.Controls.csproj",
+      "src\\UI\\SimuKit.Studio.Avalonia.Contracts\\SimuKit.Studio.Avalonia.Contracts.csproj",
+      "src\\Apps\\SimuKit.Studio.Avalonia\\SimuKit.Studio.Avalonia.csproj",
+      "tests\\Unit\\SimuKit.Studio.Avalonia.Tests\\SimuKit.Studio.Avalonia.Tests.csproj"
     ]
   }
 }

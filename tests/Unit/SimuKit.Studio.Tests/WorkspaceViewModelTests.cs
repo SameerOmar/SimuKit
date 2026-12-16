@@ -30,6 +30,26 @@ public sealed class WorkspaceViewModelTests
         Assert.True(profile.RootElement.GetProperty("custom").GetProperty("flag").GetBoolean());
     }
 
+    /// <summary>Validates serial draft semantics while allowing unknown plugin settings to survive.</summary>
+    [Fact]
+    public void SerialEditorDraftValidationAcceptsSupportedSettingsAndRejectsInvalidValues()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        using JsonDocument valid = JsonDocument.Parse("""{"id":"cash","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","baudRate":9600,"dataBits":8,"parity":"None","stopBits":"One","handshake":"None","dtrEnable":false,"readTimeoutMs":0,"writeTimeoutMs":1000,"readBufferSize":4096,"maximumWriteBytes":1048576,"queueCapacity":64,"futureOption":{"enabled":true}}}}""");
+        using JsonDocument invalid = JsonDocument.Parse("""{"id":"cash","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","baudRate":99999999,"dataBits":4,"parity":"Oddish","stopBits":"One","handshake":"RequestToSend","rtsEnable":true,"readTimeoutMs":600001,"readBufferSize":0,"queueCapacity":8193}}}""");
+
+        Assert.Empty(viewModel.ValidateSerialEditorDraft(valid.RootElement));
+        IReadOnlyList<string> diagnostics = viewModel.ValidateSerialEditorDraft(invalid.RootElement);
+        Assert.Contains(diagnostics, item => item.Contains("port name", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(diagnostics, item => item.Contains("Baud rate", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, item => item.Contains("Data bits", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, item => item.Contains("parity", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, item => item.Contains("readTimeoutMs", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, item => item.Contains("readBufferSize", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, item => item.Contains("queueCapacity", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, item => item.Contains("handshake controls RTS", StringComparison.Ordinal));
+    }
+
     /// <summary>Updates one profile property without dropping other fields.</summary>
     [Fact]
     public void SetProfilePropertyRetainsOtherFields()
@@ -66,6 +86,72 @@ public sealed class WorkspaceViewModelTests
         Assert.Same(profile, viewModel.SelectedProfile);
     }
 
+    /// <summary>Adds a named graphical device draft to the workspace and keeps both JSON documents synchronized.</summary>
+    [Theory]
+    [InlineData("HTTP", "transport.http", "protocol.http")]
+    [InlineData("Serial", "transport.serial", "protocol.binary")]
+    public async Task AddDeviceCreatesProfileAndWorkspaceReference(string transport, string expectedTransport, string expectedProtocol)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "simukit-add-device-tests", Guid.NewGuid().ToString("N"));
+        WorkspaceStore store = new();
+        WorkspaceDocument document = store.Create(Path.Combine(root, "workspace.json"), "Test") with
+        {
+            Json = """{"schemaVersion":"1.0","name":"Test","devices":[],"extension":{"kept":true}}"""
+        };
+        WorkspaceViewModel viewModel = new(store, null!, null!, new DeviceDialogsStub(new StudioNewDeviceRequest("Counter Terminal", transport)), null!);
+        viewModel.Document = document;
+        viewModel.WorkspaceJson = viewModel.Document.Json;
+
+        try
+        {
+            await viewModel.AddDeviceCommand.ExecuteAsync(null);
+
+            WorkspaceProfileDocument profile = Assert.Single(viewModel.Profiles);
+            using JsonDocument workspace = JsonDocument.Parse(viewModel.WorkspaceJson);
+            using JsonDocument profileJson = JsonDocument.Parse(profile.Json);
+            Assert.Equal("counter-terminal.json", profile.Reference);
+            Assert.Equal(profile.Reference, workspace.RootElement.GetProperty("devices")[0].GetProperty("profile").GetString());
+            Assert.True(workspace.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+            Assert.Equal(expectedTransport, profileJson.RootElement.GetProperty("transport").GetProperty("plugin").GetString());
+            Assert.Equal(expectedProtocol, profileJson.RootElement.GetProperty("protocol").GetProperty("plugin").GetString());
+            Assert.Same(profile, viewModel.SelectedProfile);
+            Assert.Contains("Save the workspace", viewModel.Status, StringComparison.Ordinal);
+            Assert.Equal("Counter Terminal", viewModel.DashboardDevices[0].Name);
+
+            await viewModel.SaveCommand.ExecuteAsync(null);
+            Assert.True(viewModel.LastSaveSucceeded);
+            WorkspaceDocument reloaded = await store.LoadAsync(document.FullPath);
+            WorkspaceProfileDocument savedProfile = Assert.Single(reloaded.Profiles);
+            Assert.Equal(profile.Reference, savedProfile.Reference);
+            using JsonDocument savedProfileJson = JsonDocument.Parse(savedProfile.Json);
+            Assert.Equal(expectedTransport, savedProfileJson.RootElement.GetProperty("transport").GetProperty("plugin").GetString());
+            using JsonDocument savedWorkspaceJson = JsonDocument.Parse(reloaded.Json);
+            Assert.Equal(profile.Reference, savedWorkspaceJson.RootElement.GetProperty("devices")[0].GetProperty("profile").GetString());
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class DeviceDialogsStub(StudioNewDeviceRequest? request) : IStudioDialogs
+    {
+        public ValueTask<StudioNewDeviceRequest?> CreateDeviceProfileAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(request);
+        }
+        public string? OpenWorkspace(string? initialDirectory) => null;
+        public string? SaveWorkspace(string? initialDirectory) => null;
+        public string? SelectDirectory(string? initialDirectory) => null;
+        public string? OpenSchema(string workspaceRoot) => null;
+        public string? SelectPluginDirectory(string? initialDirectory) => null;
+        public bool ConfirmPluginTrust(string directory, IReadOnlyList<string> pluginIds) => false;
+        public bool ConfirmSerialEndpointAccess(string portName) => false;
+        public bool ConfirmDeleteOwnedVirtualPair(string clientPort, string simulatorPort) => false;
+        public string? OpenScenario(string workspaceRoot) => null;
+    }
+
     /// <summary>Uses the current bounded runtime trace for the Dashboard event and message metrics.</summary>
     [Fact]
     public void DashboardMetricsComeFromActiveRuntimeSnapshot()
@@ -90,6 +176,9 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal(1, viewModel.DashboardRunningDeviceCount);
         Assert.Equal(1, viewModel.DashboardRuntimeEventCount);
         Assert.Equal(1, viewModel.DashboardMessageCount);
+        Assert.Equal("Event", viewModel.DashboardTrafficRows[0].DirectionLabel);
+        Assert.Equal("RX", viewModel.DashboardTrafficRows[1].DirectionLabel);
+        Assert.Equal("TransportReceived · 3 bytes", viewModel.DashboardTrafficRows[1].MetadataSummary);
         Assert.Equal(2, viewModel.ReportTimeline.Count);
         Assert.Equal("1", viewModel.ReportMessageSummary);
         Assert.False(viewModel.ReportHasFailures);
@@ -168,6 +257,291 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal(2, root.GetProperty("protocol").GetProperty("settings").GetProperty("fields").GetArrayLength());
         Assert.Equal("payload", root.GetProperty("protocol").GetProperty("settings").GetProperty("fields")[0].GetProperty("name").GetString());
         Assert.Contains("synchronized", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Checksum configuration is applied to packet settings while unrelated codec settings survive.</summary>
+    [Fact]
+    public void ProtocolDesignerAppliesAndRemovesChecksumSettings()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("packet.json", "packet.json", """
+            {"protocol":{"plugin":"protocol.packet","settings":{"vendorOption":"kept","fields":[{"name":"data","offset":0,"type":"uint8"}]}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        viewModel.ProtocolChecksumAlgorithm = "crc16-modbus";
+        viewModel.ProtocolChecksumOffset = 1;
+        viewModel.ProtocolChecksumCoverageStart = 0;
+        viewModel.ApplyProtocolChecksumCommand.Execute(null);
+        Assert.Collection(viewModel.ProtocolSegments.OrderBy(segment => segment.OffsetValue),
+            segment => { Assert.Equal("data", segment.NameValue); Assert.Equal(0, segment.OffsetValue); Assert.False(segment.IsChecksum); },
+            segment => { Assert.Equal("Checksum", segment.NameValue); Assert.Equal(1, segment.OffsetValue); Assert.Equal(2, segment.EncodedLength); Assert.True(segment.IsChecksum); });
+
+        using (JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement settings = document.RootElement.GetProperty("protocol").GetProperty("settings");
+            Assert.Equal("kept", settings.GetProperty("vendorOption").GetString());
+            Assert.Equal("crc16-modbus", settings.GetProperty("checksum").GetProperty("algorithm").GetString());
+            Assert.Equal(1, settings.GetProperty("checksum").GetProperty("offset").GetInt32());
+        }
+
+        viewModel.ProtocolChecksumAlgorithm = "None";
+        viewModel.ApplyProtocolChecksumCommand.Execute(null);
+        using JsonDocument removed = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement finalSettings = removed.RootElement.GetProperty("protocol").GetProperty("settings");
+        Assert.False(finalSettings.TryGetProperty("checksum", out _));
+        Assert.Equal("kept", finalSettings.GetProperty("vendorOption").GetString());
+    }
+
+    /// <summary>Packet size includes checksum bytes, new fields append after them, and invalid overlaps are not committed.</summary>
+    [Fact]
+    public void ProtocolDesignerTracksPacketLengthAndRejectsOverlappingFieldEdits()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("packet.json", "packet.json", """
+            {"protocol":{"plugin":"protocol.packet","settings":{"packetLength":2,"fields":[{"name":"data","offset":0,"type":"uint8"}],"checksum":{"algorithm":"sum8","offset":1}}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+
+        Assert.Equal(2, viewModel.ProtocolPacketLength);
+        viewModel.AddProtocolFieldCommand.Execute(null);
+        Assert.Equal(2, viewModel.ProtocolFields[1].OffsetValue);
+        Assert.Equal(3, viewModel.ProtocolPacketLength);
+        using (JsonDocument updated = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement settings = updated.RootElement.GetProperty("protocol").GetProperty("settings");
+            Assert.Equal(3, settings.GetProperty("packetLength").GetInt32());
+            Assert.Equal(2, settings.GetProperty("fields")[1].GetProperty("offset").GetInt32());
+        }
+
+        string validJson = viewModel.ProfileJson;
+        viewModel.ProtocolFields[1].OffsetValue = 1;
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("overlap", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Graphical constant and calculated-length field edits synchronize while preserving unknown field properties.</summary>
+    [Fact]
+    public void ProtocolDesignerSynchronizesConstantAndLengthFieldSources()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("packet.json", "packet.json", """
+            {"protocol":{"plugin":"protocol.packet","settings":{"fields":[
+              {"name":"start","offset":0,"type":"uint8","source":"constant","constantValue":2,"vendorField":"retain"},
+              {"name":"length","offset":1,"type":"uint8","source":"length","lengthOf":"payload"},
+              {"name":"payload","offset":2,"type":"bytes","length":3}
+            ]}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+
+        Assert.Equal("constant", viewModel.ProtocolFields[0].SourceValue);
+        Assert.Equal("length", viewModel.ProtocolFields[1].SourceValue);
+        viewModel.ProtocolFields[0].ConstantValueText = "126";
+        viewModel.ProtocolFields[1].LengthOfValue = "payload";
+
+        using JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement fields = document.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields");
+        Assert.Equal(126, fields[0].GetProperty("constantValue").GetInt32());
+        Assert.Equal("retain", fields[0].GetProperty("vendorField").GetString());
+        Assert.Equal("length", fields[1].GetProperty("source").GetString());
+        Assert.Equal("payload", fields[1].GetProperty("lengthOf").GetString());
+        string validJson = viewModel.ProfileJson;
+        viewModel.ProtocolFields[0].ConstantValueText = "999";
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not saved", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Invalid custom CRC settings do not overwrite the valid profile JSON.</summary>
+    [Fact]
+    public void ProtocolDesignerRejectsInvalidCustomChecksumWithoutChangingJson()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!)
+        {
+            ProfileJson = """{"protocol":{"plugin":"protocol.packet","settings":{"fields":[{"name":"data","offset":0,"type":"uint8"}]}}}"""
+        };
+        WorkspaceProfileDocument profile = new("packet.json", "packet.json", viewModel.ProfileJson);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        string validJson = viewModel.ProfileJson;
+        viewModel.ProtocolChecksumAlgorithm = "crc";
+        viewModel.ProtocolChecksumWidth = 8;
+        viewModel.ProtocolChecksumPolynomial = 0x101;
+
+        viewModel.ApplyProtocolChecksumCommand.Execute(null);
+
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not applied", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Delimiter framing markers round-trip through their registered schema while invalid HEX is rejected.</summary>
+    [Fact]
+    public void ProtocolDesignerAppliesDelimiterFramingSettingsAndRejectsInvalidMarkers()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("framed.json", "framed.json", """
+            {"framing":{"plugin":"framing.delimiter","settings":{"startBytes":"02","endBytes":"03","maximumFrameSize":1024,"futureSetting":"preserve"}},"vendor":{"keep":true}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        viewModel.FramingStartBytes = "aa 55";
+        viewModel.FramingEndBytes = "7e";
+        viewModel.FramingMaximumFrameSize = 2048;
+        viewModel.ApplyDelimiterFramingCommand.Execute(null);
+
+        using (JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement root = document.RootElement;
+            JsonElement settings = root.GetProperty("framing").GetProperty("settings");
+            Assert.Equal("AA55", settings.GetProperty("startBytes").GetString());
+            Assert.Equal("7E", settings.GetProperty("endBytes").GetString());
+            Assert.Equal(2048, settings.GetProperty("maximumFrameSize").GetInt32());
+            Assert.Equal("preserve", settings.GetProperty("futureSetting").GetString());
+            Assert.True(root.GetProperty("vendor").GetProperty("keep").GetBoolean());
+        }
+
+        string validJson = viewModel.ProfileJson;
+        viewModel.FramingStartBytes = "G1";
+        viewModel.ApplyDelimiterFramingCommand.Execute(null);
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not applied", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Length-prefix framing settings round-trip and reject schema-invalid widths without changing JSON.</summary>
+    [Fact]
+    public void ProtocolDesignerAppliesLengthPrefixFramingSettingsAndRejectsInvalidWidth()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("framed.json", "framed.json", """
+            {"framing":{"plugin":"framing.length-prefix","settings":{"lengthFieldOffset":1,"lengthFieldWidth":4,"byteOrder":"littleEndian","lengthIncludesPrefix":true,"maximumFrameSize":4096,"futureSetting":"preserve"}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        Assert.Equal(4, viewModel.FramingLengthFieldWidth);
+        Assert.Equal("littleEndian", viewModel.FramingLengthByteOrder);
+        Assert.True(viewModel.FramingLengthIncludesPrefix);
+
+        viewModel.FramingLengthFieldOffset = 2;
+        viewModel.FramingLengthFieldWidth = 2;
+        viewModel.FramingLengthByteOrder = "bigEndian";
+        viewModel.FramingLengthIncludesPrefix = false;
+        viewModel.FramingLengthMaximumFrameSize = 8192;
+        viewModel.ApplyLengthPrefixFramingCommand.Execute(null);
+
+        using (JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement settings = document.RootElement.GetProperty("framing").GetProperty("settings");
+            Assert.Equal(2, settings.GetProperty("lengthFieldOffset").GetInt32());
+            Assert.Equal(2, settings.GetProperty("lengthFieldWidth").GetInt32());
+            Assert.Equal("bigEndian", settings.GetProperty("byteOrder").GetString());
+            Assert.False(settings.GetProperty("lengthIncludesPrefix").GetBoolean());
+            Assert.Equal(8192, settings.GetProperty("maximumFrameSize").GetInt32());
+            Assert.Equal("preserve", settings.GetProperty("futureSetting").GetString());
+        }
+
+        string validJson = viewModel.ProfileJson;
+        viewModel.FramingLengthFieldWidth = 3;
+        viewModel.ApplyLengthPrefixFramingCommand.Execute(null);
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not applied", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Time-gap framing settings round-trip and enforce the registered schema's bounds.</summary>
+    [Fact]
+    public void ProtocolDesignerAppliesTimeGapFramingSettingsAndRejectsInvalidGap()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("framed.json", "framed.json", """
+            {"framing":{"plugin":"framing.time-gap","settings":{"gapMilliseconds":10,"maximumFrameSize":2048,"futureSetting":"preserve"}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        Assert.Equal(10, viewModel.FramingGapMilliseconds);
+        Assert.Equal(2048, viewModel.FramingTimeGapMaximumFrameSize);
+
+        viewModel.FramingGapMilliseconds = 25;
+        viewModel.FramingTimeGapMaximumFrameSize = 4096;
+        viewModel.ApplyTimeGapFramingCommand.Execute(null);
+        using (JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement settings = document.RootElement.GetProperty("framing").GetProperty("settings");
+            Assert.Equal(25, settings.GetProperty("gapMilliseconds").GetInt32());
+            Assert.Equal(4096, settings.GetProperty("maximumFrameSize").GetInt32());
+            Assert.Equal("preserve", settings.GetProperty("futureSetting").GetString());
+        }
+
+        string validJson = viewModel.ProfileJson;
+        viewModel.FramingGapMilliseconds = 0;
+        viewModel.ApplyTimeGapFramingCommand.Execute(null);
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not applied", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Fixed-length framing round-trips its exact size and rejects invalid frame lengths.</summary>
+    [Fact]
+    public void ProtocolDesignerAppliesFixedLengthFramingSettingsAndRejectsInvalidLength()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("framed.json", "framed.json", """
+            {"framing":{"plugin":"framing.fixed","settings":{"frameLength":64,"futureSetting":"preserve"}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        Assert.Equal(64, viewModel.FramingFixedLength);
+
+        viewModel.FramingFixedLength = 512;
+        viewModel.ApplyFixedLengthFramingCommand.Execute(null);
+        using (JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement settings = document.RootElement.GetProperty("framing").GetProperty("settings");
+            Assert.Equal(512, settings.GetProperty("frameLength").GetInt32());
+            Assert.Equal("preserve", settings.GetProperty("futureSetting").GetString());
+        }
+
+        string validJson = viewModel.ProfileJson;
+        viewModel.FramingFixedLength = 0;
+        viewModel.ApplyFixedLengthFramingCommand.Execute(null);
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not applied", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Escaped-delimiter marker settings round-trip and reject malformed or duplicate bytes.</summary>
+    [Fact]
+    public void ProtocolDesignerAppliesEscapedDelimiterSettingsAndRejectsInvalidMarkers()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("framed.json", "framed.json", """
+            {"framing":{"plugin":"framing.escaped-delimiter","settings":{"startByte":"02","endByte":"03","escapeByte":"10","escapeXor":32,"maximumFrameSize":1024,"futureSetting":"preserve"}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        Assert.Equal("02", viewModel.FramingEscapedStartByte);
+        Assert.Equal("03", viewModel.FramingEscapedEndByte);
+        Assert.Equal("10", viewModel.FramingEscapeByte);
+
+        viewModel.FramingEscapedStartByte = "aa";
+        viewModel.FramingEscapedEndByte = "bb";
+        viewModel.FramingEscapeByte = "7e";
+        viewModel.FramingEscapeXor = 85;
+        viewModel.FramingEscapedMaximumFrameSize = 4096;
+        viewModel.ApplyEscapedDelimiterFramingCommand.Execute(null);
+        using (JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson))
+        {
+            JsonElement settings = document.RootElement.GetProperty("framing").GetProperty("settings");
+            Assert.Equal("AA", settings.GetProperty("startByte").GetString());
+            Assert.Equal("BB", settings.GetProperty("endByte").GetString());
+            Assert.Equal("7E", settings.GetProperty("escapeByte").GetString());
+            Assert.Equal(85, settings.GetProperty("escapeXor").GetInt32());
+            Assert.Equal(4096, settings.GetProperty("maximumFrameSize").GetInt32());
+            Assert.Equal("preserve", settings.GetProperty("futureSetting").GetString());
+        }
+
+        string validJson = viewModel.ProfileJson;
+        viewModel.FramingEscapeByte = "AA";
+        viewModel.ApplyEscapedDelimiterFramingCommand.Execute(null);
+        Assert.Equal(validJson, viewModel.ProfileJson);
+        Assert.Contains("not applied", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Invalid raw JSON does not discard the last valid graphical packet model.</summary>
@@ -421,12 +795,26 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("serial.json", "serial.json", """
-            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"baudRate":19200,"customSetting":"preserve"}},"extension":true}
+            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"baudRate":19200,"readTimeoutMs":150,"writeTimeoutMs":250,"dtrEnable":true,"rtsEnable":false,"readBufferSize":2048,"maximumWriteBytes":8192,"queueCapacity":32,"customSetting":"preserve"}},"extension":true}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
+        Assert.Equal(150, viewModel.SerialReadTimeoutMilliseconds);
+        Assert.Equal(250, viewModel.SerialWriteTimeoutMilliseconds);
+        Assert.True(viewModel.SerialDtrEnabled);
+        Assert.Equal("Disabled", viewModel.SerialRtsMode);
+        Assert.Equal(2048, viewModel.SerialReadBufferSize);
+        Assert.Equal(8192, viewModel.SerialMaximumWriteBytes);
+        Assert.Equal(32, viewModel.SerialQueueCapacity);
         viewModel.SelectedSerialPort = "COM42";
         viewModel.SerialBaudRate = 38400;
+        viewModel.SerialReadTimeoutMilliseconds = 300;
+        viewModel.SerialWriteTimeoutMilliseconds = 400;
+        viewModel.SerialDtrEnabled = false;
+        viewModel.SerialRtsMode = "Auto";
+        viewModel.SerialReadBufferSize = 4096;
+        viewModel.SerialMaximumWriteBytes = 16384;
+        viewModel.SerialQueueCapacity = 128;
 
         viewModel.UseSelectedSerialPortCommand.Execute(null);
 
@@ -435,7 +823,68 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal("physical", settings.GetProperty("portMode").GetString());
         Assert.Equal("COM42", settings.GetProperty("portName").GetString());
         Assert.Equal(38400, settings.GetProperty("baudRate").GetInt32());
+        Assert.Equal(300, settings.GetProperty("readTimeoutMs").GetInt32());
+        Assert.Equal(400, settings.GetProperty("writeTimeoutMs").GetInt32());
+        Assert.False(settings.GetProperty("dtrEnable").GetBoolean());
+        Assert.False(settings.TryGetProperty("rtsEnable", out _));
+        Assert.Equal(4096, settings.GetProperty("readBufferSize").GetInt32());
+        Assert.Equal(16384, settings.GetProperty("maximumWriteBytes").GetInt32());
+        Assert.Equal(128, settings.GetProperty("queueCapacity").GetInt32());
         Assert.Equal("preserve", settings.GetProperty("customSetting").GetString());
         Assert.True(result.RootElement.GetProperty("extension").GetBoolean());
+    }
+
+    /// <summary>Rejects out-of-range graphical serial timeout values without changing profile JSON.</summary>
+    [Fact]
+    public void ApplyingInvalidSerialTimeoutPreservesProfileJson()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("serial.json", "serial.json", """
+            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","readTimeoutMs":100}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        string originalJson = viewModel.ProfileJson;
+        viewModel.SerialReadTimeoutMilliseconds = 600001;
+
+        viewModel.ApplySerialSettingsCommand.Execute(null);
+
+        Assert.Equal(originalJson, viewModel.ProfileJson);
+        Assert.Contains("600,000 milliseconds", viewModel.SerialDiagnosticsStatus, StringComparison.Ordinal);
+    }
+
+    /// <summary>Clearing profile selection removes fault rows without treating the empty editor draft as malformed JSON.</summary>
+    [Fact]
+    public void ClearingSelectedProfileDoesNotReportFaultJsonError()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("profile.json", "profile.json", """{"id":"device","faults":[]}""");
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+
+        viewModel.SelectedProfile = null;
+
+        Assert.Empty(viewModel.FaultDefinitions);
+        Assert.DoesNotContain("Fault definitions were not reloaded", viewModel.Status, StringComparison.Ordinal);
+    }
+
+    /// <summary>Rejects an RTS line value that conflicts with a handshake controlling RTS.</summary>
+    [Fact]
+    public void ApplyingRtsLineWithRtsHandshakePreservesProfileJson()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("serial.json", "serial.json", """
+            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","handshake":"None"}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        string originalJson = viewModel.ProfileJson;
+        viewModel.SerialHandshake = "RequestToSend";
+        viewModel.SerialRtsMode = "Enabled";
+
+        viewModel.ApplySerialSettingsCommand.Execute(null);
+
+        Assert.Equal(originalJson, viewModel.ProfileJson);
+        Assert.Contains("handshake controls RTS", viewModel.SerialDiagnosticsStatus, StringComparison.Ordinal);
     }
 }

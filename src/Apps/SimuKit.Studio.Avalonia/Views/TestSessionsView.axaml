@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             xmlns:core="using:SimuKit.Studio.Core"
+             x:Class="SimuKit.Studio.Avalonia.Views.TestSessionsView"
+             x:DataType="vm:StudioShellViewModel">
+  <Grid Margin="24,19,24,24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Test Sessions" FontSize="28" FontWeight="Bold" />
+        <TextBlock Text="Review imported reports, local scenario outcomes, and the active session timeline."
+                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+        <Button Content="Import report" Command="{Binding Workspace.ImportTestReportCommand}" />
+        <Button Classes="primary" Content="Export report" Command="{Binding Workspace.ExportTestReportCommand}" />
+      </WrapPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+      <Border Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Passed" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ReportPassSummary}" FontSize="25" FontWeight="Bold" Margin="0,4" /><TextBlock Text="{Binding Workspace.ReportFailureSummary}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Duration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ReportDurationSummary}" FontSize="25" FontWeight="Bold" Margin="0,4" /><TextBlock Text="Reported testcase duration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Messages" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ReportMessageSummary}" FontSize="25" FontWeight="Bold" Margin="0,4" /><TextBlock Text="Captured trace records" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.2*,12,0.8*">
+      <Grid RowDefinitions="1.1*,12,0.9*">
+        <Border Classes="panel" Padding="14">
+          <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,9">
+              <StackPanel><TextBlock Text="Test results" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{Binding Workspace.ReportSource, StringFormat='Source: {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <ComboBox ItemsSource="{Binding Workspace.TestReports}" SelectedItem="{Binding Workspace.SelectedTestReport}"
+                          MinWidth="180" PlaceholderText="Local runtime" ToolTip.Tip="Imported and locally executed reports">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="core:StudioTestReport"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Outcome}" /><TextBlock Text="·" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Text="{Binding Source}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" /></StackPanel></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBox Text="{Binding Workspace.ReportCaseFilter, UpdateSourceTrigger=PropertyChanged}" Width="150" PlaceholderText="Search results" />
+              </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="1.5*,90,90" Background="#202B39" MinHeight="34">
+              <TextBlock Text="Test / assertion" Margin="8" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Grid.Column="1" Text="Result" Margin="8" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Grid.Column="2" Text="Time" Margin="8" FontWeight="SemiBold" FontSize="12" />
+            </Grid>
+            <Grid Grid.Row="2">
+              <ListBox ItemsSource="{Binding Workspace.VisibleReportCases}" SelectedItem="{Binding Workspace.SelectedReportCase}"
+                       Background="Transparent" BorderThickness="0" Padding="0">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="core:StudioReportCase">
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2">
+                      <Grid ColumnDefinitions="1.5*,90,90" MinHeight="36">
+                        <TextBlock Text="{Binding Name}" Margin="8,10" FontSize="12" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Status}" Margin="8,10" FontSize="12" />
+                        <TextBlock Grid.Column="2" Text="{Binding DurationMilliseconds, StringFormat='{}{0:0} ms'}" Margin="8,10" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Text="Import a report or run a scenario to see test results." HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.HasVisibleReportCases}" IsHitTestVisible="False" />
+            </Grid>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Classes="panel" Padding="14">
+          <Grid RowDefinitions="Auto,Auto,*">
+            <DockPanel Margin="0,0,0,9">
+              <Button DockPanel.Dock="Right" Content="Open live trace" Command="{Binding SelectModuleCommand}" CommandParameter="traffic" IsEnabled="{Binding Workspace.CanOpenLiveTrace}" />
+              <StackPanel><TextBlock Text="Execution timeline" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Payload-free runtime events from the active local session." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+            </DockPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="145,120,*,65" Background="#202B39" MinHeight="32">
+              <TextBlock Text="Time" Margin="7" FontWeight="SemiBold" FontSize="11" /><TextBlock Grid.Column="1" Text="Device" Margin="7" FontWeight="SemiBold" FontSize="11" /><TextBlock Grid.Column="2" Text="Direction / event" Margin="7" FontWeight="SemiBold" FontSize="11" /><TextBlock Grid.Column="3" Text="Bytes" Margin="7" FontWeight="SemiBold" FontSize="11" />
+            </Grid>
+            <Grid Grid.Row="2">
+              <ListBox ItemsSource="{Binding Workspace.ReportTimeline}" Background="Transparent" BorderThickness="0" Padding="0">
+                <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioTraceSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5,6"><Grid ColumnDefinitions="145,120,*,65"><TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding DeviceId}" FontSize="11" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="2" Text="{Binding Kind}" FontSize="11" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="3" Text="{Binding PayloadLength}" FontSize="11" /></Grid></Border></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Text="No execution trace is attached to this report." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.HasReportTimeline}" IsHitTestVisible="False" />
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <Grid Grid.Column="2" RowDefinitions="1.35*,Auto,Auto">
+        <Border Classes="panel" Padding="14" Margin="0,0,0,10">
+          <StackPanel Spacing="9">
+            <TextBlock Text="Assertion details" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Workspace.SelectedReportCase.Name, FallbackValue='Select a result to inspect', TargetNullValue='Select a result to inspect'}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <Border Background="#202B39" BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="3,0,0,0" Padding="10"
+                    IsVisible="{Binding Workspace.HasSelectedCaseFailure}">
+              <StackPanel><TextBlock Text="{Binding Workspace.SelectedReportCase.FailureCode, TargetNullValue='Failed assertion'}" Foreground="{DynamicResource ErrorBrush}" FontWeight="Bold" /><TextBlock Text="{Binding Workspace.SelectedReportCase.FailureMessage}" TextWrapping="Wrap" /></StackPanel>
+            </Border>
+            <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
+              <TextBlock Text="Expected" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /><TextBox Grid.Column="1" Text="{Binding Workspace.SelectedReportCase.Expected, TargetNullValue='No expected value'}" IsReadOnly="True" FontFamily="Consolas" />
+              <TextBlock Grid.Row="1" Text="Actual" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /><TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Workspace.SelectedReportCase.Actual, TargetNullValue='No actual value'}" IsReadOnly="True" FontFamily="Consolas" />
+              <TextBlock Grid.Row="2" Text="Failure code" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /><TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.SelectedReportCase.FailureCode, TargetNullValue='—'}" IsReadOnly="True" />
+            </Grid>
+            <TextBlock Text="{Binding Workspace.SelectedReportCase.FailureMessage, TargetNullValue='No failure details in this result'}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Classes="panel" Padding="14" Margin="0,0,0,10">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Report export" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="Export JSON, standalone HTML, or JUnit XML." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><TextBlock Text="Format" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.ReportExportFormats}" SelectedItem="{Binding Workspace.ReportExportFormat}" /></Grid>
+            <TextBlock Text="{Binding Workspace.Status}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="11" />
+          </StackPanel>
+        </Border>
+        <Expander Grid.Row="2" Header="Advanced report JSON and workspace diagnostics">
+          <StackPanel Spacing="8" Margin="0,8,0,0">
+            <TextBlock Text="Report data is inert and imported source is identified above. Runtime exports contain sanitized metadata." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto"><TextBox Text="{Binding Workspace.ReportJson}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="11" /></ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Workspace.Diagnostics}" MaxHeight="100"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="2" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel>
+        </Expander>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,488 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "braintree",
+  "name": "Braintree GraphQL Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": "10.00",
+      "currency": "USD"
+    }
+  },
+  "rules": [
+    {
+      "id": "authorize-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Authorize"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "data": {
+            "authorizePaymentMethod": {
+              "transaction": {
+                "id": "sim_transaction_001",
+                "status": "AUTHORIZED",
+                "amount": {
+                  "value": "${variables.amount}",
+                  "currencyCode": "${variables.currency}"
+                }
+              }
+            }
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "authorized"
+        }
+      ]
+    },
+    {
+      "id": "authorize-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Authorize"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "data": {
+            "authorizePaymentMethod": null
+          },
+          "errors": [
+            {
+              "message": "Synthetic decline"
+            }
+          ]
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "id": "authorize-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Authorize"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "data": {
+            "authorizePaymentMethod": {
+              "transaction": {
+                "id": "sim_transaction_001",
+                "status": "AUTHORIZING",
+                "amount": {
+                  "value": "${variables.amount}",
+                  "currencyCode": "${variables.currency}"
+                }
+              }
+            }
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "authorize-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Authorize"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "capture-authorized",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Capture"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "data": {
+            "captureTransaction": {
+              "transaction": {
+                "id": "sim_transaction_001",
+                "status": "SUBMITTED_FOR_SETTLEMENT",
+                "amount": {
+                  "value": "${variables.amount}",
+                  "currencyCode": "${variables.currency}"
+                }
+              }
+            }
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "authorized"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        }
+      ]
+    },
+    {
+      "id": "capture-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Capture"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Refund"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "data": {
+            "refundTransaction": {
+              "refund": {
+                "id": "sim_refund_001",
+                "status": "SUBMITTED_FOR_SETTLEMENT"
+              }
+            }
+          }
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": [
+          {
+            "jsonPath": "$.operationName",
+            "operator": "equals",
+            "value": "Refund"
+          }
+        ]
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": "10.00"
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "USD"
+        }
+      ]
+    },
+    {
+      "id": "SettleTransaction",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "settled"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "braintree",
+            "event": "transaction_settled",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "DeclineSettlement",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "settlement_declined"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "braintree",
+            "event": "transaction_settlement_declined",
+            "state": "failed"
+          }
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "authorize-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "authorize-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/braintree",
+    "formatter": "webhook.payload.braintree",
+    "signer": "webhook.signer.braintree",
+    "secret": "simukit_local_braintree",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "transaction_settled",
+      "transaction_settlement_declined"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": "10.00",
+      "currency": "USD"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal"
+  }
+}

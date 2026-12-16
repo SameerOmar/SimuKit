@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SimuKit.UI.Avalonia.Controls</AssemblyName>
+    <RootNamespace>SimuKit.UI.Avalonia.Controls</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="../SimuKit.Studio.Avalonia.Contracts/SimuKit.Studio.Avalonia.Contracts.csproj" />
+    <ProjectReference Include="../../Apps/SimuKit.Studio.Extensions/SimuKit.Studio.Extensions.csproj" />
+  </ItemGroup>
+</Project>

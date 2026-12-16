@@ -62,7 +62,43 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 throw new ArgumentException($"Packet field '{name}' has an invalid byteOrder.", nameof(settings));
             }
 
-            fieldBuilder.Add(new PacketField(name, offset, length, type, byteOrder == "bigEndian"));
+            string source = item.TryGetProperty("source", out JsonElement sourceElement) ? sourceElement.GetString() ?? string.Empty : "payload";
+            if (source is not ("payload" or "constant" or "length"))
+            {
+                throw new ArgumentException($"Packet field '{name}' has an unsupported source.", nameof(settings));
+            }
+
+            JsonElement constantValue = default;
+            if (source == "constant")
+            {
+                if (!item.TryGetProperty("constantValue", out JsonElement configuredValue) || configuredValue.ValueKind is not (JsonValueKind.Number or JsonValueKind.String))
+                {
+                    throw new ArgumentException($"Constant packet field '{name}' requires a numeric or string constantValue.", nameof(settings));
+                }
+
+                constantValue = configuredValue.Clone();
+            }
+            else if (item.TryGetProperty("constantValue", out _))
+            {
+                throw new ArgumentException($"Packet field '{name}' may only define constantValue when source is constant.", nameof(settings));
+            }
+
+            string? lengthOf = null;
+            if (source == "length")
+            {
+                if (type is not ("uint8" or "uint16" or "uint32"))
+                {
+                    throw new ArgumentException($"Length field '{name}' must use an unsigned integer type.", nameof(settings));
+                }
+
+                lengthOf = RequiredString(item, "lengthOf");
+            }
+            else if (item.TryGetProperty("lengthOf", out _))
+            {
+                throw new ArgumentException($"Packet field '{name}' may only define lengthOf when source is length.", nameof(settings));
+            }
+
+            fieldBuilder.Add(new PacketField(name, offset, length, type, byteOrder == "bigEndian", source, constantValue, lengthOf));
         }
 
         if (settings.TryGetProperty("checksum", out JsonElement checksumElement) && checksumElement.ValueKind != JsonValueKind.Null)
@@ -112,6 +148,29 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
         }
 
         _fields = fieldBuilder.ToImmutable();
+        foreach (PacketField field in _fields)
+        {
+            if (field.Source == "constant")
+            {
+                byte[] encoded = new byte[field.Length];
+                EncodeField(field.ConstantValue, encoded, field);
+            }
+            else if (field.Source == "length")
+            {
+                PacketField target = _fields.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, field.LengthOf))
+                    ?? throw new ArgumentException($"Length field '{field.Name}' references unknown field '{field.LengthOf}'.", nameof(settings));
+                if (ReferenceEquals(target, field))
+                {
+                    throw new ArgumentException($"Length field '{field.Name}' cannot reference itself.", nameof(settings));
+                }
+
+                int maximum = field.Type switch { "uint8" => byte.MaxValue, "uint16" => ushort.MaxValue, _ => int.MaxValue };
+                if (target.Length > maximum)
+                {
+                    throw new ArgumentException($"Length field '{field.Name}' cannot represent the byte length of '{target.Name}'.", nameof(settings));
+                }
+            }
+        }
         _packetLength = occupied.Count == 0 ? 0 : occupied.Max(range => range.End);
         if (_packetLength is <= 0 or > MaximumPacketBytes)
         {
@@ -162,7 +221,27 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
         {
             foreach (PacketField field in _fields)
             {
-                payload[field.Name] = DecodeField(bytes.Slice(field.Offset, field.Length), field);
+                ReadOnlySpan<byte> fieldBytes = bytes.Slice(field.Offset, field.Length);
+                JsonNode? decodedValue = DecodeField(fieldBytes, field);
+                if (field.Source == "constant")
+                {
+                    byte[] expected = new byte[field.Length];
+                    EncodeField(field.ConstantValue, expected, field);
+                    if (!fieldBytes.SequenceEqual(expected))
+                    {
+                        return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_CONSTANT_INVALID");
+                    }
+                }
+                else if (field.Source == "length")
+                {
+                    PacketField target = _fields.First(candidate => StringComparer.Ordinal.Equals(candidate.Name, field.LengthOf));
+                    if (ReadUnsignedField(fieldBytes, field) != target.Length)
+                    {
+                        return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_FIELD_INVALID");
+                    }
+                }
+
+                payload[field.Name] = decodedValue;
             }
 
             using JsonDocument document = JsonDocument.Parse(payload.ToJsonString());
@@ -186,7 +265,18 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
         byte[] bytes = new byte[_packetLength];
         foreach (PacketField field in _fields)
         {
-            if (!message.Payload.TryGetProperty(field.Name, out JsonElement value))
+            JsonElement value;
+            if (field.Source == "constant")
+            {
+                value = field.ConstantValue;
+            }
+            else if (field.Source == "length")
+            {
+                PacketField target = _fields.First(candidate => StringComparer.Ordinal.Equals(candidate.Name, field.LengthOf));
+                EncodeUnsigned(target.Length, bytes.AsSpan(field.Offset, field.Length), field);
+                continue;
+            }
+            else if (!message.Payload.TryGetProperty(field.Name, out value))
             {
                 throw new ArgumentException($"Packet payload is missing field '{field.Name}'.", nameof(message));
             }
@@ -201,6 +291,25 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
 
         return new TransportEnvelope("protocol.packet", bytes, correlationId: message.CorrelationId, metadata: message.Metadata);
     }
+
+    private static void EncodeUnsigned(int value, Span<byte> target, PacketField field)
+    {
+        switch (field.Type)
+        {
+            case "uint8": target[0] = checked((byte)value); break;
+            case "uint16": WriteUInt16(target, checked((ushort)value), field.BigEndian); break;
+            case "uint32": WriteUInt32(target, checked((uint)value), field.BigEndian); break;
+            default: throw new InvalidOperationException($"Length field '{field.Name}' must use an unsigned integer type.");
+        }
+    }
+
+    private static int ReadUnsignedField(ReadOnlySpan<byte> data, PacketField field) => field.Type switch
+    {
+        "uint8" => data[0],
+        "uint16" => field.BigEndian ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(data) : System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data),
+        "uint32" => checked((int)(field.BigEndian ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data) : System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data))),
+        _ => throw new InvalidOperationException($"Length field '{field.Name}' must use an unsigned integer type.")
+    };
 
     private static JsonNode? DecodeField(ReadOnlySpan<byte> data, PacketField field)
     {
@@ -463,6 +572,6 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(target, value);
         }
     }
-    private sealed record PacketField(string Name, int Offset, int Length, string Type, bool BigEndian);
+    private sealed record PacketField(string Name, int Offset, int Length, string Type, bool BigEndian, string Source, JsonElement ConstantValue, string? LengthOf);
     private sealed record Checksum(string Algorithm, int Offset, int Width, bool BigEndian, int CrcWidth, uint Polynomial, uint InitialValue, bool ReflectInput, bool ReflectOutput, uint XorOut, int CoverageStart, int? CoverageLength);
 }

@@ -1,0 +1,59 @@
+{
+  "setupEvent": "ResetFixture",
+  "steps": [
+    {
+      "name": "authorize",
+      "method": "POST",
+      "path": "/graphql",
+      "body": {
+        "operationName": "Authorize",
+        "query": "mutation Authorize($input: AuthorizePaymentMethodInput!) { authorizePaymentMethod(input:$input) { transaction { id status } } }",
+        "variables": {
+          "input": {
+            "paymentMethodId": "fake-local",
+            "transaction": {
+              "amount": "10.00"
+            }
+          }
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "authorized",
+      "matchedRuleId": "authorize-approve"
+    },
+    {
+      "name": "capture",
+      "method": "POST",
+      "path": "/graphql",
+      "body": {
+        "operationName": "Capture",
+        "query": "mutation Capture($input: CaptureTransactionInput!) { captureTransaction(input:$input) { transaction { id status } } }",
+        "variables": {
+          "input": {
+            "transactionId": "sim_transaction_001"
+          }
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "captured",
+      "matchedRuleId": "capture-authorized"
+    },
+    {
+      "name": "refund",
+      "method": "POST",
+      "path": "/graphql",
+      "body": {
+        "operationName": "Refund",
+        "query": "mutation Refund($input: RefundTransactionInput!) { refundTransaction(input:$input) { refund { id status } } }",
+        "variables": {
+          "input": {
+            "transactionId": "sim_transaction_001"
+          }
+        }
+      },
+      "expectedStatus": 200,
+      "expectedFixtureStatus": "refunded",
+      "matchedRuleId": "refund-captured"
+    }
+  ]
+}

@@ -15,13 +15,15 @@ public sealed partial class StudioShellViewModel : ObservableObject
 {
     /// <summary>Creates the Studio shell for the supplied workspace services.</summary>
     public StudioShellViewModel(WorkspaceViewModel workspace, PluginManagerViewModel pluginManager,
-        ProviderManagerViewModel providerManager, ScenarioViewModel scenario, PublisherViewModel publisher)
+        ProviderManagerViewModel providerManager, ScenarioViewModel scenario, PublisherViewModel publisher,
+        StudioSettingsViewModel settings)
     {
         Workspace = workspace;
         PluginManager = pluginManager;
         ProviderManager = providerManager;
         Scenario = scenario;
         Publisher = publisher;
+        Settings = settings;
         foreach (StudioModuleViewModel module in ModulesForP19) Modules.Add(module);
         foreach (StudioModuleViewModel module in OrderedNavigationModules) NavigationModules.Add(module);
         foreach (StudioModuleViewModel module in Modules.Where(module => !NavigationIds.Contains(module.Id))) SecondaryModules.Add(module);
@@ -38,6 +40,8 @@ public sealed partial class StudioShellViewModel : ObservableObject
     public ScenarioViewModel Scenario { get; }
     /// <summary>Portable application output workflow.</summary>
     public PublisherViewModel Publisher { get; }
+    /// <summary>Persistent per-user Studio preferences.</summary>
+    public StudioSettingsViewModel Settings { get; }
     /// <summary>Workspace navigation modules, including the planned editor and manager screens.</summary>
     public ObservableCollection<StudioModuleViewModel> Modules { get; } = [];
     /// <summary>Production screens shown in the left sidebar in their visual design order.</summary>
@@ -48,6 +52,54 @@ public sealed partial class StudioShellViewModel : ObservableObject
     [ObservableProperty]
     private StudioModuleViewModel? _selectedModule;
 
+    /// <summary>Whether the Dashboard route is currently selected.</summary>
+    public bool IsDashboardSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "dashboard");
+
+    /// <summary>Whether the device inventory route is currently selected.</summary>
+    public bool IsDevicesSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "device-editor");
+
+    /// <summary>Whether the Serial editor route is currently selected.</summary>
+    public bool IsSerialEditorSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "serial");
+
+    /// <summary>Whether the HTTP Device Editor route is currently selected.</summary>
+    public bool IsHttpEditorSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "http");
+
+    /// <summary>Whether the graphical Protocol Designer route is selected.</summary>
+    public bool IsProtocolDesignerSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "protocol");
+
+    /// <summary>Whether the graphical Rules &amp; Responses route is currently selected.</summary>
+    public bool IsRulesDesignerSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "rules");
+
+    /// <summary>Whether the graphical State Machines and Events route is selected.</summary>
+    public bool IsStateDesignerSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "states");
+
+    /// <summary>Whether the Live Device Controls runtime route is selected.</summary>
+    public bool IsLiveControlsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "events");
+
+    /// <summary>Whether the workspace and profile management route is currently selected.</summary>
+    public bool IsProfilesSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "workspace");
+
+    /// <summary>Whether the scenario designer route is currently selected.</summary>
+    public bool IsScenariosSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "scenarios");
+
+    /// <summary>Whether the Test Sessions route is currently selected.</summary>
+    public bool IsReportsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "reports");
+
+    /// <summary>Whether the Logs and Traces route is currently selected.</summary>
+    public bool IsTrafficSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "traffic");
+
+    /// <summary>Whether the Fault Injection route is currently selected.</summary>
+    public bool IsFaultsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "faults");
+
+    /// <summary>Whether the Plugin Manager route is currently selected.</summary>
+    public bool IsPluginsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "plugins");
+
+    /// <summary>Whether the Virtual Port Manager route is currently selected.</summary>
+    public bool IsPortsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "ports");
+
+    /// <summary>Whether the Settings route is currently selected.</summary>
+    public bool IsSettingsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "settings");
+
     /// <summary>Selects a workspace module from the shell menu or dashboard actions.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void SelectModule(string? moduleId)
@@ -56,6 +108,26 @@ public sealed partial class StudioShellViewModel : ObservableObject
         if (module is null) return;
         SelectedModule = module;
         if (module.Id == "workspace") Workspace.Status = "Edit the workspace JSON to add or remove device profile references, then save and validate.";
+    }
+
+    partial void OnSelectedModuleChanged(StudioModuleViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsDashboardSelected));
+        OnPropertyChanged(nameof(IsDevicesSelected));
+        OnPropertyChanged(nameof(IsSerialEditorSelected));
+        OnPropertyChanged(nameof(IsHttpEditorSelected));
+        OnPropertyChanged(nameof(IsProtocolDesignerSelected));
+        OnPropertyChanged(nameof(IsRulesDesignerSelected));
+        OnPropertyChanged(nameof(IsStateDesignerSelected));
+        OnPropertyChanged(nameof(IsLiveControlsSelected));
+        OnPropertyChanged(nameof(IsProfilesSelected));
+        OnPropertyChanged(nameof(IsScenariosSelected));
+        OnPropertyChanged(nameof(IsReportsSelected));
+        OnPropertyChanged(nameof(IsTrafficSelected));
+        OnPropertyChanged(nameof(IsFaultsSelected));
+        OnPropertyChanged(nameof(IsPluginsSelected));
+        OnPropertyChanged(nameof(IsPortsSelected));
+        OnPropertyChanged(nameof(IsSettingsSelected));
     }
 
     private static readonly Dictionary<string, int> NavigationOrder = new(StringComparer.Ordinal)

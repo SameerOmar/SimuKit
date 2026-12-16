@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <ProjectReference Include="../SimuKit.Studio.Core/SimuKit.Studio.Core.csproj" />
     <ProjectReference Include="../SimuKit.Studio.ViewModels/SimuKit.Studio.ViewModels.csproj" />
+    <ProjectReference Include="../SimuKit.Studio.Hosting/SimuKit.Studio.Hosting.csproj" />
     <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
     <ProjectReference Include="../../Features/SimuKit.Scenarios/SimuKit.Scenarios.csproj" />
     <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />

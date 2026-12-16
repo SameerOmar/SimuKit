@@ -1,0 +1,413 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": "1.0",
+  "id": "paymob",
+  "name": "Paymob Simulator",
+  "description": "Synthetic loopback-only payment gateway Simulator with native signed webhook fixtures.",
+  "enabled": true,
+  "transport": {
+    "plugin": "transport.http",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 0
+    }
+  },
+  "protocol": {
+    "plugin": "protocol.http"
+  },
+  "behavior": {
+    "plugin": "behavior.generic",
+    "initialState": "Ready",
+    "states": [
+      "Ready"
+    ],
+    "variables": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "EGP"
+    }
+  },
+  "rules": [
+    {
+      "id": "intention",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/v1/intention/"
+      },
+      "response": {
+        "statusCode": 201,
+        "contentType": "application/json",
+        "body": {
+          "id": "pi_simukit001",
+          "client_secret": "simukit_local_secret",
+          "intention_order_id": 900001,
+          "status": "intended",
+          "payment_keys": []
+        }
+      },
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "created"
+        }
+      ]
+    },
+    {
+      "id": "local-checkout-approve",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/simukit/checkout"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": 900002,
+          "order": {
+            "id": 900001
+          },
+          "amount_cents": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "success": true,
+          "pending": false,
+          "is_refunded": false
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "approve"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "captured"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paymob",
+            "event": "TRANSACTION",
+            "state": "captured"
+          }
+        }
+      ]
+    },
+    {
+      "id": "local-checkout-decline",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/simukit/checkout"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": 900002,
+          "order": {
+            "id": 900001
+          },
+          "amount_cents": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "success": false,
+          "pending": false,
+          "is_refunded": false
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "decline"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "failed"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paymob",
+            "event": "TRANSACTION",
+            "state": "failed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "local-checkout-pending",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/simukit/checkout"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": 900002,
+          "order": {
+            "id": 900001
+          },
+          "amount_cents": "${variables.amount}",
+          "currency": "${variables.currency}",
+          "success": false,
+          "pending": true,
+          "is_refunded": false
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "pending"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "pending"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paymob",
+            "event": "TRANSACTION",
+            "state": "pending"
+          }
+        }
+      ]
+    },
+    {
+      "id": "local-checkout-error",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/simukit/checkout"
+      },
+      "response": {
+        "statusCode": 503,
+        "contentType": "application/json",
+        "body": {
+          "error": "Synthetic upstream failure"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "mode",
+          "operator": "equals",
+          "value": "error"
+        },
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "created"
+        }
+      ]
+    },
+    {
+      "id": "refund-captured",
+      "priority": 100,
+      "match": {
+        "method": "POST",
+        "path": "/api/acceptance/void_refund/refund"
+      },
+      "response": {
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": 900003,
+          "success": true,
+          "pending": false,
+          "is_refund": true,
+          "amount_cents": "${variables.amount}"
+        }
+      },
+      "conditions": [
+        {
+          "variable": "status",
+          "operator": "equals",
+          "value": "captured"
+        }
+      ],
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "refunded"
+        },
+        {
+          "type": "plugin",
+          "plugin": "action.webhook.enqueue",
+          "settings": {
+            "gateway": "paymob",
+            "event": "TRANSACTION",
+            "state": "refunded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-invalid-state",
+      "priority": 0,
+      "match": {
+        "method": "POST",
+        "path": "/api/acceptance/void_refund/refund"
+      },
+      "response": {
+        "statusCode": 409,
+        "contentType": "application/json",
+        "body": {
+          "error": "Invalid fixture state"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "ApprovePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        }
+      ]
+    },
+    {
+      "id": "DeclinePayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "decline"
+        }
+      ]
+    },
+    {
+      "id": "PendingPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ErrorPayments",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "id": "ResetFixture",
+      "actions": [
+        {
+          "type": "setVariable",
+          "variable": "status",
+          "value": "new"
+        },
+        {
+          "type": "setVariable",
+          "variable": "mode",
+          "value": "approve"
+        },
+        {
+          "type": "setVariable",
+          "variable": "amount",
+          "value": 1000
+        },
+        {
+          "type": "setVariable",
+          "variable": "currency",
+          "value": "EGP"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "id": "local-checkout-slow",
+      "enabled": false,
+      "trigger": {
+        "ruleId": "local-checkout-approve"
+      },
+      "action": {
+        "plugin": "fault.delay",
+        "settings": {
+          "durationMs": 5000
+        }
+      }
+    }
+  ],
+  "defaultResponse": {
+    "statusCode": 404,
+    "body": {
+      "error": "Unmodeled route or fixture ID"
+    }
+  },
+  "webhooks": {
+    "enabled": true,
+    "callbackUrl": "http://127.0.0.1:18900/webhooks/paymob",
+    "formatter": "webhook.payload.paymob",
+    "signer": "webhook.signer.paymob",
+    "secret": "simukit_local_paymob",
+    "publicKey": "simukit_public",
+    "subscriptions": [
+      "TRANSACTION"
+    ],
+    "fixture": {
+      "mode": "approve",
+      "status": "new",
+      "amount": 1000,
+      "currency": "EGP"
+    },
+    "queueCapacity": 128,
+    "historyCapacity": 512,
+    "maxAttempts": 4,
+    "retryDelaysMs": [
+      200,
+      1000,
+      3000
+    ],
+    "timeoutMs": 3000,
+    "deliveryDelayMs": 0,
+    "faultMode": "normal",
+    "requestDestinationPath": "notification_url"
+  }
+}

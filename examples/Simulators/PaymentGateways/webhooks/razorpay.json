@@ -1,0 +1,44 @@
+{
+  "gateway": "razorpay",
+  "publicBaseUrl": "http://127.0.0.1:18108",
+  "upstreamBaseUrl": "http://127.0.0.1:19108",
+  "referenceBaseUrl": "https://api.razorpay.com",
+  "examplePath": "/v1/orders",
+  "callbackUrl": "http://127.0.0.1:18900/webhooks/razorpay",
+  "signingScheme": "razorpay-raw-sha256",
+  "secret": "simukit_local_razorpay",
+  "publicKey": "simukit_public",
+  "enabled": true,
+  "rules": {
+    "capture-authorized": {
+      "event": "payment.captured",
+      "state": "captured"
+    },
+    "refund-captured": {
+      "event": "refund.processed",
+      "state": "refunded"
+    }
+  },
+  "runtimeEvents": {
+    "AuthorizeFixture": {
+      "event": "payment.authorized",
+      "state": "authorized"
+    },
+    "DeclineFixture": {
+      "event": "payment.failed",
+      "state": "failed"
+    }
+  },
+  "fixture": {
+    "mode": "approve",
+    "status": "new",
+    "amount": 1000,
+    "currency": "INR"
+  },
+  "retryDelaysSeconds": [
+    0.2,
+    1,
+    3
+  ],
+  "timeoutSeconds": 3
+}

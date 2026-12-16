@@ -15,9 +15,25 @@
           "offset": { "type": "integer", "minimum": 0, "maximum": 1048575 },
           "type": { "enum": ["uint8", "int8", "uint16", "int16", "uint32", "int32", "hex", "bytes", "ascii"] },
           "length": { "type": "integer", "minimum": 1, "maximum": 1048576 },
-          "byteOrder": { "enum": ["bigEndian", "littleEndian"] }
+          "byteOrder": { "enum": ["bigEndian", "littleEndian"] },
+          "source": { "enum": ["payload", "constant", "length"] },
+          "constantValue": { "type": ["integer", "string"] },
+          "lengthOf": { "type": "string", "minLength": 1 }
         },
         "required": ["name", "offset", "type"],
+        "allOf": [
+          {
+            "if": { "properties": { "source": { "const": "constant" } }, "required": ["source"] },
+            "then": { "required": ["constantValue"] }
+          },
+          {
+            "if": { "properties": { "source": { "const": "length" } }, "required": ["source"] },
+            "then": {
+              "required": ["lengthOf"],
+              "properties": { "type": { "enum": ["uint8", "uint16", "uint32"] } }
+            }
+          }
+        ],
         "additionalProperties": false
       }
     },

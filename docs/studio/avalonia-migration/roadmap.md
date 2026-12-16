@@ -1,0 +1,13 @@
+# P19.23 Avalonia migration roadmap
+
+| Milestone | Scope | Gate | Status |
+|---|---|---|---|
+| 1. Shell and Dashboard | Audit/preservation, portable hosting extraction, Avalonia host and design system, headless rendering, MainWindow, navigation and Dashboard | Build/test evidence, actual screenshot and Dashboard comparison; stop for user visual approval | Baseline accepted to continue; visual approval pending |
+| 2. UI extension infrastructure | Platform-neutral editor contracts, Avalonia presentation contracts, deterministic discovery/resolution, lifecycle, isolated edit documents, host-controlled commits, schema/JSON fallback; demonstrate Serial editor | Contract and lifecycle tests plus user review | In progress — contracts, trusted loading, lifecycle, schema fallback and Serial demonstration exist; an independent companion consumer now compiles and resolves through the production catalogs; broader external package compatibility and review remain open |
+| 3. Specialized editors | Serial, HTTP, Protocol, Rules, State/Event, virtual ports and fault strategy contributions | Per-editor runtime, JSON synchronization, provider and visual checks | In progress — Serial, Protocol, Rules and the first State/Event graphical route are active; plugin-schema forms and major visual gaps remain |
+| 4. Remaining Studio screens | Device Manager, Profiles, live controls, faults, scenarios, plugin manager, virtual ports, reports, traces and settings | Each screen's functional, visual, test and runtime status tracked separately | In progress — Devices, Profiles & Workspace, Live Device Controls, Scenarios with bounded per-step results, nested loop/parallel editing (including loops inside parallel branches), Test Sessions, Logs & Traces, Fault Injection, Plugin Manager, Virtual Port Manager and persistent Settings routes are active; deeper composites and remaining screen fidelity gaps are open |
+| 5. Third-party extensibility | Independent runtime plugin and optional Avalonia companion; verify runtime operation without companion | External consumer build and dynamic hosting verification | In progress — independent Avalonia companion sample builds from public contracts and is loaded/resolved by production host tests; independent runtime-plugin packaging and broader external consumer verification remain open |
+| 6. Final validation | Cross-platform regression, OS/provider checks, complete visual comparisons, packaging and user acceptance | Retire WPF only after explicit Avalonia acceptance | Not started |
+
+The user directed work to proceed after the Dashboard comparison. This allows implementation to continue; it does not constitute final visual acceptance. The Dashboard remains a migration baseline with documented differences.
+
