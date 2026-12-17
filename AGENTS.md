@@ -1,11 +1,11 @@
 # SimuKit repository instructions
 
-P19.23 transitions SimuKit Studio from WPF to Avalonia. Avalonia is the target and eventual canonical production desktop application; the existing WPF app is preserved as a migration reference until Avalonia passes functional and visual acceptance. Do not add new WPF-specific product features. Implement production UI changes in the existing source projects, never under `design/`. PNG previews are immutable visual references. Reuse portable Studio services and ViewModels, preserve runtime functionality, and validate Avalonia by building, launching, and capturing the production app.
+P19.23 transitions SimuKit Studio from WPF to the Avalonia UI toolkit. The canonical production desktop project is `src/Apps/SimuKit.Studio` with assembly and application namespace `SimuKit.Studio`; the former WPF app is retained as `SimuKit.Studio.Wpf.Reference` during migration acceptance. Do not add new WPF-specific product features. Implement production UI changes in the existing source projects, never under `design/`. PNG previews are immutable visual references. Reuse portable Studio services and ViewModels, preserve runtime functionality, and validate the canonical desktop app by building, launching, and capturing it.
 
 Implement only the requested phase; read codex/README.md and relevant docs first. Maintain the architecture, do not invent requirements silently. If a contract must change, document the reason and update affected schemas, examples and tests together. Prefer small vertical slices and straightforward code over speculative abstractions.
 
 ## Mandatory rules
-- C# on .NET 10; Avalonia Studio targets portable net10.0. The preserved WPF reference targets net10.0-windows only. No desktop UI or concrete plugin references in engine, contracts or framework-independent testing library. No database required to run the engine.
+- C# on .NET 10; the canonical Studio desktop targets portable net10.0. The preserved WPF reference targets net10.0-windows only. No desktop UI or concrete plugin references in engine, contracts or framework-independent testing library. No database required to run the engine.
 - Public contracts depend only on BCL or explicitly approved stable abstractions. Built-in and third-party plugins use identical contracts. Identifiers are extensible strings; no protocol-specific switch in core. Composition roots alone reference concrete plugins.
 - JSON is the canonical profile format. Profiles are immutable after validation; each session creates isolated mutable runtime state. Validate structural and semantic configuration before allocating resources.
 - Static registration and manifest-based trusted dynamic loading. Do not execute arbitrary code from profiles. AssemblyLoadContext is not a security boundary. No silent driver installation, privilege escalation, network exposure or in-memory fallback for OS-level serial tests.
@@ -17,7 +17,7 @@ Implement only the requested phase; read codex/README.md and relevant docs first
 - Build/test before concluding each phase. Report actual commands, results, skips, blockers and remaining work. Do not claim success for unexecuted commands. Update docs/implementation-status.md. Do not proceed to next phase automatically.
 
 ## Standard validation
-Run `dotnet restore`, `dotnet build -c Release --no-restore`, `dotnet test -c Release --no-build` for applicable projects/solution filters. Use `SimuKit.Headless.slnf` to build/test the cross-platform Avalonia host and framework; on non-Windows, report the preserved WPF reference as not executed. Validate schema fixtures and enforce architecture dependency tests. Phase-specific checks are in `codex/PHASES.md`.
+Run `dotnet restore`, `dotnet build -c Release --no-restore`, `dotnet test -c Release --no-build` for applicable projects/solution filters. Use `SimuKit.Headless.slnf` to build/test the cross-platform Studio desktop and framework; on non-Windows, report the preserved WPF reference as not executed. Validate schema fixtures and enforce architecture dependency tests. Phase-specific checks are in `codex/PHASES.md`.
 
 
 ## UI Definition of Done

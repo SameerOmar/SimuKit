@@ -58,7 +58,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         IDeviceBehaviorAdapter behavior,
         SimulationEngineOptions options,
         EngineTraceBuffer trace,
-        CancellationToken startupToken,
+        CancellationToken lifetimeToken,
         JsonElement profileDocument,
         FaultPipeline faults,
         ImmutableDictionary<string, ICommittedActionExecutor> postCommitActions)
@@ -71,7 +71,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         _behavior = behavior;
         _options = options;
         _trace = trace;
-        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(startupToken);
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
         _mailbox = Channel.CreateBounded<ActorCommand>(new BoundedChannelOptions(options.MailboxCapacity)
         {
             SingleReader = true,
@@ -131,7 +131,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         IExtensionResolver resolver,
         SimulationEngineOptions options,
         EngineTraceBuffer trace,
-        CancellationToken startupToken)
+        CancellationToken startupToken,
+        CancellationToken lifetimeToken)
     {
         ITransportAdapter? transport = null;
         IFramingAdapter? framing = null;
@@ -156,7 +157,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                 postCommitActions.Add(pluginId, resolver.Create<ICommittedActionExecutor>(pluginId, EmptyObject(), extensionContext));
             }
 
-            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, startupToken, profileDocument, faults, postCommitActions.ToImmutable());
+            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, lifetimeToken, profileDocument, faults, postCommitActions.ToImmutable());
         }
         catch
         {

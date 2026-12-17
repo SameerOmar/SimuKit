@@ -62,6 +62,22 @@ public sealed class WorkspaceStore
         return new WorkspaceDocument(fullPath, workspaceJson, profiles.ToImmutable());
     }
 
+    /// <summary>Reads a bounded external profile file and checks its required device identity and transport shape.</summary>
+    public async Task<string> ReadDeviceProfileForImportAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string json = await ReadBoundedAsync(Path.GetFullPath(path), cancellationToken).ConfigureAwait(false);
+        using JsonDocument profile = JsonDocument.Parse(json);
+        JsonElement root = profile.RootElement;
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("id", out JsonElement id) || id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
+            throw new InvalidDataException("A device profile must be a JSON object with a non-empty string id.");
+        if (!root.TryGetProperty("transport", out JsonElement transport) || transport.ValueKind != JsonValueKind.Object ||
+            !transport.TryGetProperty("plugin", out JsonElement plugin) || plugin.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(plugin.GetString()))
+            throw new InvalidDataException("A device profile must declare a transport plugin ID.");
+        return json;
+    }
+
     /// <summary>Saves the workspace and referenced profiles using write-through temporary files and replace.</summary>
     public async Task SaveAsync(WorkspaceDocument document, CancellationToken cancellationToken = default)
     {

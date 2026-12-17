@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             xmlns:core="using:SimuKit.Studio.Core"
+             x:Class="SimuKit.Studio.Views.FaultInjectionView"
+             x:Name="FaultRoot"
+             x:DataType="vm:StudioShellViewModel">
+  <Grid Margin="24,19,24,22" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Fault Injection" FontSize="28" FontWeight="Bold" />
+        <TextBlock Text="Edit saved fault definitions and manage runtime instances for the selected device."
+                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+        <ComboBox ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}"
+                  DisplayMemberBinding="{Binding Reference}" MinWidth="180" ToolTip.Tip="Profile definitions are saved here" />
+        <Button Classes="primary" Content="＋ Add fault" Command="{Binding Workspace.AddFaultDefinitionCommand}" />
+      </WrapPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+      <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Saved definitions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.FaultDefinitions.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Profile configuration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Runtime faults" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ActiveRuntimeFaultCount}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Active on selected device" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Fault events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.RuntimeFaultHistory.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Bounded session history" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.45*,12,1*">
+      <Border Classes="panel" Padding="14">
+        <Grid RowDefinitions="Auto,*">
+          <StackPanel Margin="0,0,0,10" Spacing="3"><TextBlock Text="Saved fault definitions" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Changes synchronize to the selected profile. Runtime activation does not change saved definitions." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Workspace.FaultDefinitions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StudioFaultDefinitionViewModel">
+                  <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10" Background="#18222F">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="7">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBox Text="{Binding Id}" PlaceholderText="Fault identifier" MinWidth="135" />
+                        <CheckBox Content="Enabled in profile" IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Remove definition" Command="{Binding #FaultRoot.DataContext.Workspace.RemoveFaultDefinitionCommand}" CommandParameter="{Binding}" />
+
+                      <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8">
+                        <TextBlock Text="Strategy" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding #FaultRoot.DataContext.Workspace.AvailableFaultStrategies}"
+                                  SelectedValue="{Binding StrategyId}" SelectedValueBinding="{Binding Id}" DisplayMemberBinding="{Binding Name}" />
+                        <TextBlock Grid.Column="2" Text="Rule" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ComboBox Grid.Column="3" ItemsSource="{Binding #FaultRoot.DataContext.Workspace.Rules}"
+                                  SelectedValue="{Binding RuleId}" SelectedValueBinding="{Binding Id}" DisplayMemberBinding="{Binding Id}" />
+                      </Grid>
+
+                      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8">
+                        <TextBlock Text="Occurrence" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBox Grid.Column="1" Text="{Binding Occurrence}" PlaceholderText="Every matching occurrence" />
+                        <TextBlock Grid.Column="2" Text="Probability" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBox Grid.Column="3" Text="{Binding Probability}" PlaceholderText="0–1" />
+                      </Grid>
+
+                      <Grid Grid.Row="3" ColumnDefinitions="Auto,*" IsVisible="{Binding IsDelayStrategy}">
+                        <TextBlock Text="Delay (ms)" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                        <NumericUpDown Grid.Column="1" Value="{Binding DurationMs}" Minimum="0" Maximum="86400000" />
+                      </Grid>
+                      <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" IsVisible="{Binding IsCorruptStrategy}">
+                        <TextBlock Text="Byte offset" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <NumericUpDown Grid.Column="1" Value="{Binding Offset}" Minimum="0" Maximum="1048576" />
+                        <TextBlock Grid.Column="2" Text="XOR mask" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <NumericUpDown Grid.Column="3" Value="{Binding Xor}" Minimum="0" Maximum="255" />
+                      </Grid>
+                      <Grid Grid.Row="3" ColumnDefinitions="Auto,*" IsVisible="{Binding IsFragmentStrategy}">
+                        <TextBlock Text="Fragment bytes" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                        <NumericUpDown Grid.Column="1" Value="{Binding FragmentBytes}" Minimum="1" Maximum="1048576" />
+                      </Grid>
+
+                      <Expander Grid.Row="4" Header="Advanced strategy settings (JSON)">
+                        <StackPanel Spacing="4" Margin="0,6,0,0">
+                          <TextBox Text="{Binding SettingsJson}" AcceptsReturn="True" MinHeight="72" FontFamily="Consolas" TextWrapping="NoWrap" />
+                          <TextBlock Text="{Binding SettingsError}" Foreground="{DynamicResource ErrorBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Expander>
+
+                      <WrapPanel Grid.Row="5" ItemSpacing="7">
+                        <Button Content="Activate in runtime" Command="{Binding #FaultRoot.DataContext.Workspace.ActivateRuntimeFaultCommand}"
+                                CommandParameter="{Binding}" IsEnabled="{Binding #FaultRoot.DataContext.Workspace.IsRunning}" />
+                        <Button Content="Clear from runtime" Command="{Binding #FaultRoot.DataContext.Workspace.ClearRuntimeFaultCommand}"
+                                CommandParameter="{Binding}" IsEnabled="{Binding #FaultRoot.DataContext.Workspace.IsRunning}" />
+                      </WrapPanel>
+                      <TextBlock Grid.Row="6" Text="Strategy-specific settings remain editable above; plugin strategy parameters are preserved in the canonical profile." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Grid.Row="1" Text="Select a profile to edit its saved fault definitions." HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.HasSelectedProfile}" IsHitTestVisible="False" />
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,*" RowSpacing="12">
+        <Border Classes="panel" Padding="14">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="Runtime instance" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Applied to the active simulation session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel><Button Grid.Column="1" Content="Clear all active" Command="{Binding Workspace.ClearSelectedDeviceFaultsCommand}" IsEnabled="{Binding Workspace.IsRunning}" /></Grid>
+            <ComboBox ItemsSource="{Binding Workspace.RuntimeDeviceOptions}" SelectedItem="{Binding Workspace.SelectedLiveDeviceOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
+            <TextBlock Text="{Binding Workspace.SelectedDevice.Id, FallbackValue='No active runtime device'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="11" />
+            <TextBlock Text="{Binding Workspace.Status}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Classes="panel" Padding="14">
+          <Grid RowDefinitions="Auto,*">
+            <StackPanel Margin="0,0,0,8"><TextBlock Text="Active runtime faults" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Session-scoped instances on the selected device" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Workspace.SelectedDevice.Faults}" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioFaultSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Id}" FontWeight="SemiBold" /><CheckBox Grid.Column="1" Content="Active" IsChecked="{Binding Enabled}" IsEnabled="False" VerticalAlignment="Center" /></Grid></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="1" Text="No runtime device selected." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.IsRunning}" IsHitTestVisible="False" />
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Classes="panel" Padding="14">
+          <StackPanel Spacing="7"><TextBlock Text="Recent fault activity" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Fault-related session diagnostics" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+        </Border>
+        <Border Grid.Row="3" Classes="panel" Padding="10">
+          <Grid>
+            <ListBox ItemsSource="{Binding Workspace.RuntimeFaultHistory}" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioTraceSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5"><StackPanel Spacing="2"><TextBlock Text="{Binding Kind}" FontWeight="SemiBold" FontSize="11" /><TextBlock Text="{Binding DiagnosticCode}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" /><TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="10" /></StackPanel></Border></DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="No fault events recorded in this session." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.HasRuntimeFaultHistory}" IsHitTestVisible="False" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,19 +1,21 @@
 # SimuKit Studio UI replacement — first milestone
 
+> Historical WPF migration baseline. The current canonical desktop project is `src/Apps/SimuKit.Studio/SimuKit.Studio.csproj`; the WPF implementation documented here is retained under `src/Apps/SimuKit.Studio.Wpf.Reference`.
+
 ## Canonical production application and startup path
 
 | Role | Production path / type |
 |---|---|
 | Solution | `SimuKit.sln` |
-| WPF executable project | `src/Apps/SimuKit.Studio/SimuKit.Studio.csproj` |
-| Application resources and entry point | `src/Apps/SimuKit.Studio/App.xaml`, `App.xaml.cs` |
-| Main window | `src/Apps/SimuKit.Studio/MainWindow.xaml`, `MainWindow.xaml.cs` (`SimuKit.Studio.MainWindow`) |
+| WPF executable project | `src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj` |
+| Application resources and entry point | `src/Apps/SimuKit.Studio.Wpf.Reference/App.xaml`, `App.xaml.cs` |
+| Main window | `src/Apps/SimuKit.Studio.Wpf.Reference/MainWindow.xaml`, `MainWindow.xaml.cs` (`SimuKit.Studio.MainWindow`) |
 | Shell view model | `src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs` (`SimuKit.Studio.ViewModels.StudioShellViewModel`) |
-| Dashboard view | `src/Apps/SimuKit.Studio/Views/DashboardView.xaml` (`SimuKit.Studio.Views.DashboardView`) |
+| Dashboard view | `src/Apps/SimuKit.Studio.Wpf.Reference/Views/DashboardView.xaml` (`SimuKit.Studio.Views.DashboardView`) |
 | Dashboard/workspace view model | `src/Apps/SimuKit.Studio.ViewModels/WorkspaceViewModel.cs` |
-| Theme loaded at runtime | `src/Apps/SimuKit.Studio/Resources/StudioTheme.xaml`, merged by production `App.xaml` |
-| Navigation and route visibility | `StudioShellViewModel.cs`, `src/Apps/SimuKit.Studio/ModuleVisibilityConverter.cs`, `MainWindow.xaml` |
-| Dependency injection composition root | `src/Apps/SimuKit.Studio/App.xaml.cs` |
+| Theme loaded at runtime | `src/Apps/SimuKit.Studio.Wpf.Reference/Resources/StudioTheme.xaml`, merged by production `App.xaml` |
+| Navigation and route visibility | `StudioShellViewModel.cs`, `src/Apps/SimuKit.Studio.Wpf.Reference/ModuleVisibilityConverter.cs`, `MainWindow.xaml` |
+| Dependency injection composition root | `src/Apps/SimuKit.Studio.Wpf.Reference/App.xaml.cs` |
 | Studio unit tests | `tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj` |
 | Studio runtime integration tests | `tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj` |
 
@@ -25,7 +27,7 @@ Initial `git status --short` contained an existing modification to `src/Apps/Sim
 
 | Baseline command | Result |
 |---|---|
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Debug` | Passed, 0 warnings, 0 errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Debug` | Passed, 0 warnings, 0 errors. |
 | `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Debug` | Passed, 7 passed, 0 failed, 0 skipped. |
 | `dotnet test tests/Integration/SimuKit.Studio.IntegrationTests/SimuKit.Studio.IntegrationTests.csproj -c Debug` | Passed, 1 passed, 0 failed, 0 skipped. |
 
@@ -91,11 +93,11 @@ The reference design directory was not modified. The production theme was copied
 
 Production files changed:
 
-- `src/Apps/SimuKit.Studio/App.xaml` — loads the approved theme and uses the approved default palette.
-- `src/Apps/SimuKit.Studio/Resources/StudioTheme.xaml` — production copy of the supplied `Wpf/Theme.xaml`.
-- `src/Apps/SimuKit.Studio/MainWindow.xaml` and `MainWindow.xaml.cs` — reference shell presentation with production bindings and native window controls.
-- `src/Apps/SimuKit.Studio/Views/DashboardView.xaml` and `DashboardView.xaml.cs` — adapted reference dashboard composition with production session/profile, event, fault and trace bindings.
-- `src/Apps/SimuKit.Studio/Views/{DevicesView,ProfilesView,SerialEditorView,HttpEditorView,ProtocolDesignerView,RulesView,StatesEventsView,LiveControlsView,FaultInjectionView,ScenariosView,PluginsView,VirtualPortsView,TestSessionsView,LogsTracesView,SettingsView}.xaml` and code-behind — production route views for every remaining design reference.
+- `src/Apps/SimuKit.Studio.Wpf.Reference/App.xaml` — loads the approved theme and uses the approved default palette.
+- `src/Apps/SimuKit.Studio.Wpf.Reference/Resources/StudioTheme.xaml` — production copy of the supplied `Wpf/Theme.xaml`.
+- `src/Apps/SimuKit.Studio.Wpf.Reference/MainWindow.xaml` and `MainWindow.xaml.cs` — reference shell presentation with production bindings and native window controls.
+- `src/Apps/SimuKit.Studio.Wpf.Reference/Views/DashboardView.xaml` and `DashboardView.xaml.cs` — adapted reference dashboard composition with production session/profile, event, fault and trace bindings.
+- `src/Apps/SimuKit.Studio.Wpf.Reference/Views/{DevicesView,ProfilesView,SerialEditorView,HttpEditorView,ProtocolDesignerView,RulesView,StatesEventsView,LiveControlsView,FaultInjectionView,ScenariosView,PluginsView,VirtualPortsView,TestSessionsView,LogsTracesView,SettingsView}.xaml` and code-behind — production route views for every remaining design reference.
 - `src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs` — added the Settings destination to existing navigation.
 
 Supporting changes: root `AGENTS.md` records the one-canonical-Studio rule; `tests/Architecture/ArchitectureBoundaryTests.cs` checks production screen mappings, dynamic data and prototype isolation; `docs/implementation-status.md` and this report record the phase evidence. The pre-existing staged `src/Apps/SimuKit.Server/Properties/launchSettings.json` change and the untracked design package were not changed. No production reference to `design/` was found.
@@ -104,9 +106,9 @@ Supporting changes: root `AGENTS.md` records the one-canonical-Studio rule; `tes
 
 | Command | Result |
 |---|---|
-| `dotnet clean src/Apps/SimuKit.Studio/SimuKit.Studio.csproj` | Passed, 0 warnings/errors. |
+| `dotnet clean src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj` | Passed, 0 warnings/errors. |
 | `dotnet restore SimuKit.sln` | Passed; all 60 projects restored or were up to date. |
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Debug` | Passed, 0 warnings/errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Debug` | Passed, 0 warnings/errors. |
 | `dotnet build SimuKit.sln -c Release --no-restore` | Passed, 0 warnings/errors. |
 | `dotnet test tests/Architecture/SimuKit.ArchitectureTests.csproj -c Release` | Passed, 29 passed, 0 failed, 0 skipped. |
 | `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release --no-restore` | Passed, 7 passed, 0 failed, 0 skipped. |
@@ -119,7 +121,7 @@ Supporting changes: root `AGENTS.md` records the one-canonical-Studio rule; `tes
 | Command / check | Result |
 |---|---|
 | `dotnet restore SimuKit.sln` | Passed; all projects up to date. |
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Debug` | Passed, 0 warnings/errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Debug` | Passed, 0 warnings/errors. |
 | `dotnet build SimuKit.sln -c Release --no-restore` | Passed, 0 warnings/errors. |
 | `dotnet test tests/Architecture/SimuKit.ArchitectureTests.csproj -c Release` | Passed, 30 passed, 0 failed, 0 skipped. |
 | `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed, 7 passed, 0 failed, 0 skipped. |
@@ -131,7 +133,7 @@ Supporting changes: root `AGENTS.md` records the one-canonical-Studio rule; `tes
 ## Launch
 
 ```powershell
-dotnet run --project src/Apps/SimuKit.Studio/SimuKit.Studio.csproj
+dotnet run --project src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj
 ```
 
 
@@ -147,7 +149,7 @@ Runtime visual review showed an unnecessary horizontal scrollbar under two devic
 
 | Validation | Result |
 |---|---|
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Debug` | Passed, 0 warnings/errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Debug` | Passed, 0 warnings/errors. |
 | `dotnet build SimuKit.sln -c Release --no-restore` | Passed, 0 warnings/errors. |
 | Architecture tests | Passed, 30/30. |
 | Studio unit tests | Passed, 7/7. |
@@ -161,7 +163,7 @@ Comparing production captures with the supplied previews found that an unstyled 
 
 | Validation | Result |
 |---|---|
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Debug` | Passed, 0 warnings/errors after shared ListBox styles. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Debug` | Passed, 0 warnings/errors after shared ListBox styles. |
 | `dotnet build SimuKit.sln -c Release --no-restore` | Passed, 0 warnings/errors after Dashboard and Profiles layout refinements. |
 | Architecture tests | Passed, 30/30. |
 | Studio unit tests | Passed, 7/7. |

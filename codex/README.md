@@ -2,7 +2,7 @@
 
 **Virtual devices. Real integration tests.**
 
-Status: implementation guide and phase history. P00–P20 are historical implementation phases; P19.23 is the active staged migration from WPF to Avalonia. Avalonia is the target Studio UI, while the WPF app is preserved until migration acceptance. Current phase state and evidence are recorded in `docs/implementation-status.md`. Architecture prose and signature sketches remain design context; implemented source contracts, schemas, tests, and ADRs are authoritative where they differ. P21 release artifacts remain prerelease and unpublished until their review gates are met.
+Status: implementation guide and phase history. P00–P20 are historical implementation phases; P19.23 transitions the canonical Studio desktop to the Avalonia UI toolkit. The production project, assembly and application namespaces are `SimuKit.Studio`; the former WPF executable is retained as `SimuKit.Studio.Wpf.Reference` while migration acceptance continues. Current phase state and evidence are recorded in `docs/implementation-status.md`. Architecture prose and signature sketches remain design context; implemented source contracts, schemas, tests, and ADRs are authoritative where they differ. P21 release artifacts remain prerelease and unpublished until their review gates are met.
 
 ## Start with Codex
 1. Create an empty Git repository and copy the contents of this package into its root.
@@ -22,7 +22,7 @@ Status: implementation guide and phase history. P00–P20 are historical impleme
 | docs/05-configuration.md | JSON semantics, expressions and rule execution |
 | docs/06-transports.md | Serial, virtual ports, HTTP and future transports |
 | docs/07-testing.md | SDK, test examples, CI and verification |
-| docs/08-studio.md | WPF/MVVM screens and implementation |
+| docs/08-studio.md | Studio desktop screens and implementation |
 | docs/09-advanced.md | Scenarios, recording, CLI, server and observability |
 | docs/10-security-release.md | Security, performance, packaging and governance |
 | codex/PHASES.md | P00–P21 implementation prompts and gates |
@@ -30,5 +30,5 @@ Status: implementation guide and phase history. P00–P20 are historical impleme
 | profiles/ | Serial and HTTP example devices and workspace |
 
 ## Decisions and open items
-Confirmed: C#, .NET 10, WPF UI, headless framework, modular microkernel, JSON profiles, plugin contracts, bounded runtime behavior and tested serial provider integrations. The root `LICENSE` is Apache-2.0; it supersedes the early proposed MIT default in this original design note. Package/repository name and trademark clearance, third-party license review, release signing and broader OS/provider evidence remain release gates. No third-party driver is installed by SimuKit.
+Confirmed: C#, .NET 10, cross-platform Studio desktop UI, headless framework, modular microkernel, JSON profiles, plugin contracts, bounded runtime behavior and tested serial provider integrations. The root `LICENSE` is Apache-2.0; it supersedes the early proposed MIT default in this original design note. Package/repository name and trademark clearance, third-party license review, release signing and broader OS/provider evidence remain release gates. No third-party driver is installed by SimuKit.
 

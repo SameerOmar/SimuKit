@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://simukit.dev/schemas/studio-editor.schema.json",
-  "title": "SimuKit Studio Avalonia editor companion manifest",
+  "title": "SimuKit Studio editor companion manifest",
   "type": "object",
   "additionalProperties": false,
   "required": [

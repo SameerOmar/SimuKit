@@ -5,7 +5,7 @@
 flowchart LR
  App[Application under test] <-->|Serial / HTTP / network| End[Transport plugins]
  Tests[Integration tests] --> API[Public host API]
- Studio[Avalonia Studio] --> API
+ StudioApp[SimuKit Studio] --> API
  CLI[CLI] --> API
  Server[Remote control server] --> API
  API --> Kernel[Simulation microkernel]
@@ -35,8 +35,8 @@ flowchart TD
  DefaultPlugins --> ReferencePlugins
  Testing --> Engine
  Testing --> Abstractions
- StudioAvalonia --> StudioHosting
- StudioAvalonia --> StudioViewModels
+ StudioApp --> StudioHosting
+ StudioApp --> StudioViewModels
  StudioHosting --> DefaultPlugins
  CLI --> Engine
  CLI --> DefaultPlugins
@@ -54,7 +54,7 @@ Domain is internal or BCL-only shared value contracts; avoid cycles. PluginSdk i
 
 `SimuKit.Server.Contracts` contains BCL-only versioned wire models. `SimuKit.Server.Client` depends only on those models and BCL HTTP/WebSocket APIs. The ASP.NET Core server is an application composition root and may compose the Testing SDK and selected virtual-port providers; neither server nor client is referenced by Engine or plugin contracts.
 
-Studio is split into a portable Avalonia composition root, portable `Studio.Hosting`, `Studio.ViewModels`, and `Studio.Core` services. The core uses the canonical configuration loader and Testing SDK; only application composition selects `DefaultPlugins` and resolves trusted dynamic extensions. Neither core nor view models reference WPF, Avalonia, or concrete optional UI companions. The WPF application remains in the solution only until Avalonia visual and functional acceptance.
+Studio is split into a portable desktop composition root (`src/Apps/SimuKit.Studio`), portable `Studio.Hosting`, `Studio.ViewModels`, and `Studio.Core` services. The core uses the canonical configuration loader and Testing SDK; only application composition selects `DefaultPlugins` and resolves trusted dynamic extensions. Neither core nor view models reference desktop UI frameworks or concrete optional UI companions. The former WPF application remains in the solution as a migration reference while visual and functional acceptance continues.
 
 ## Repository structure
 ```

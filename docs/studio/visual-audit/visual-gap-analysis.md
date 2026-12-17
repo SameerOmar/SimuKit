@@ -2,8 +2,8 @@
 
 ## Audit capture record
 
-- Production project: `src/Apps/SimuKit.Studio/SimuKit.Studio.csproj`
-- Capture executable: `src/Apps/SimuKit.Studio/bin/Debug/net10.0-windows/SimuKit.Studio.exe`
+- Production project: `src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj`
+- Capture executable: `src/Apps/SimuKit.Studio.Wpf.Reference/bin/Debug/net10.0-windows/SimuKit.Studio.Wpf.Reference.exe`
 - Configuration: Debug; standalone production process, outside the Visual Studio debugger
 - Capture date/time: 2026-12-10, approximately 01:24–01:25 Africa/Cairo (local file timestamps)
 - Window client capture: 1536 × 1024 pixels for each screen; reference is 1536 × 1024
@@ -14,7 +14,7 @@
 
 The reference screenshots show a compact custom application shell with a 234 px navigation rail, a single page heading, and task-focused panels. The production baseline uses a wider shell (about 236 px) but repeats a second page heading inside most views, adds global Start/Stop/Add Device buttons on every route, and uses a vertically dense navigation list. Most primary screens retain the dark palette, but typography is visibly smaller and tighter, and native-looking white list/table controls remain in several pages. Secondary routes are reached through “More workspace tools”; selecting one leaves Settings highlighted in the primary rail. This is a shell selection-state defect.
 
-Production sources below refer to `src/Apps/SimuKit.Studio/Views/<Name>View.xaml` and its code-behind unless a shared source is named. The page models/services are composed through `src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs` and the existing application services; no dedicated per-screen ViewModel currently exists for most migrated screens.
+Production sources below refer to `src/Apps/SimuKit.Studio.Wpf.Reference/Views/<Name>View.xaml` and its code-behind unless a shared source is named. The page models/services are composed through `src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs` and the existing application services; no dedicated per-screen ViewModel currently exists for most migrated screens.
 
 ## Screen-by-screen comparison
 

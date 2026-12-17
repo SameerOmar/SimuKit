@@ -1,0 +1,142 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             xmlns:core="using:SimuKit.Studio.Core"
+             x:DataType="vm:StudioShellViewModel"
+             x:Class="SimuKit.Studio.Views.ProfilesView">
+  <Grid Margin="24,19,24,24" RowDefinitions="Auto,Auto,*" RowSpacing="18">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Profiles &amp; Workspace" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Open a workspace, inspect its device profiles, validate changes, and save portable configuration."
+                     Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
+          <Button Content="New workspace" Command="{Binding Workspace.NewCommand}" />
+          <Button Content="Open workspace" Classes="primary" Command="{Binding Workspace.OpenCommand}" />
+          <Button Content="Validate" Command="{Binding Workspace.ValidateCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" />
+          <Button Content="Save workspace" Classes="success" Command="{Binding Workspace.SaveCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" />
+        </WrapPanel>
+      </Grid>
+
+      <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+        <Border Classes="panel" Padding="14,12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Workspace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.WorkspaceDisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="panel" Padding="14,12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Device profiles" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.Profiles.Count}" FontSize="20" FontWeight="Bold" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="panel" Padding="14,12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Profile schema" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.SelectedProfileSchemaVersion, FallbackValue='1.0'}" FontSize="20" FontWeight="Bold" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Grid Grid.Row="2" ColumnDefinitions="1.2*,12,1*" MinHeight="500">
+        <Border Classes="panel" Padding="15">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Workspace files" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Workspace.Document.Root, FallbackValue='Open a workspace to list its files.'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="*,100,110,Auto,Auto" Background="#202B39" MinHeight="34">
+              <TextBlock Text="Profile" Margin="9,8" FontWeight="SemiBold" FontSize="11" />
+              <TextBlock Grid.Column="1" Text="Type" Margin="9,8" FontWeight="SemiBold" FontSize="11" />
+              <TextBlock Grid.Column="2" Text="Selection" Margin="9,8" FontWeight="SemiBold" FontSize="11" />
+              <TextBlock Grid.Column="3" Text="Edit" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
+              <TextBlock Grid.Column="4" Text="Validate" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
+            </Grid>
+            <ListBox Grid.Row="2" ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}"
+                     Background="Transparent" BorderThickness="0" Padding="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="core:WorkspaceProfileDocument">
+                  <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,10" MinHeight="38">
+                    <Grid ColumnDefinitions="*,100,110,Auto,Auto">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="Device profile" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Grid.Column="2" Text="Loaded" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource SuccessBrush}" />
+                      <Button Grid.Column="3" Content="Edit" Margin="4,0" x:CompileBindings="False"
+                              Command="{Binding $parent[Window].DataContext.EditWorkspaceProfileCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Grid.Column="4" Content="Validate" Margin="4,0" x:CompileBindings="False"
+                              Command="{Binding $parent[Window].DataContext.Workspace.ValidateProfileCommand}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <WrapPanel Grid.Row="3" ItemSpacing="8">
+              <Button Content="Serial editor" Command="{Binding SelectModuleCommand}" CommandParameter="serial" IsEnabled="{Binding Workspace.HasSelectedProfile}" />
+              <Button Content="HTTP editor" Command="{Binding SelectModuleCommand}" CommandParameter="http" IsEnabled="{Binding Workspace.HasSelectedProfile}" />
+              <Button Content="Protocol designer" Command="{Binding SelectModuleCommand}" CommandParameter="protocol" IsEnabled="{Binding Workspace.HasSelectedProfile}" />
+              <Button Content="Validate all" Command="{Binding Workspace.ValidateCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" />
+            </WrapPanel>
+          </Grid>
+        </Border>
+
+        <Grid Grid.Column="2" RowDefinitions="360,12,*">
+          <Border Classes="panel" Padding="15">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9">
+              <StackPanel Spacing="3">
+                <TextBlock Text="JSON editor" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Workspace.SelectedProfile.Reference, FallbackValue='Select a device profile'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <TextBox Name="ProfileJsonEditor" Text="{Binding Workspace.ProfileJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                         FontFamily="Consolas" FontSize="11" TextWrapping="NoWrap" MinHeight="280" />
+              </ScrollViewer>
+              <WrapPanel Grid.Row="2" ItemSpacing="8">
+                <Button Content="Format JSON" Command="{Binding Workspace.FormatProfileJsonCommand}" />
+                <Button Content="Save profile" Classes="primary" Command="{Binding Workspace.SaveCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" />
+              </WrapPanel>
+            </Grid>
+          </Border>
+
+          <Border Grid.Row="2" Classes="panel" Padding="15">
+            <StackPanel Spacing="9">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Profile metadata" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Workspace.SelectedProfile.Reference, FallbackValue='No selected profile'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+                <TextBlock Text="Name" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding Workspace.SelectedProfileName}" />
+                <TextBlock Grid.Row="1" Text="Schema version" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Workspace.SelectedProfileSchemaVersion}" />
+                <TextBlock Grid.Row="2" Text="Transport" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.SelectedProfileType}" />
+                <TextBlock Grid.Row="3" Text="Enabled" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Workspace.SelectedProfileEnabledLabel}" />
+              </Grid>
+              <TextBlock Text="Validation results" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0" />
+              <ItemsControl ItemsSource="{Binding Workspace.Diagnostics}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="6,8">
+                    <StackPanel Spacing="3">
+                      <TextBlock Text="{Binding Code}" FontSize="11" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Message}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="No validation diagnostics are available." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                         IsVisible="{Binding Workspace.HasNoDiagnostics}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+  </Grid>
+</UserControl>

@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using SimuKit.Studio.Avalonia.Contracts;
+using SimuKit.Studio.Contracts;
 using SimuKit.Studio.Extensions;
 
 namespace SimuKit.Studio.EditorCompanion.Sample;

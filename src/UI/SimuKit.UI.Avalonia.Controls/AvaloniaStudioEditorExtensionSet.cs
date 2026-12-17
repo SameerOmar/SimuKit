@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Runtime.Loader;
-using SimuKit.Studio.Avalonia.Contracts;
+using SimuKit.Studio.Contracts;
 using SimuKit.Studio.Extensions;
 
 namespace SimuKit.UI.Avalonia.Controls;

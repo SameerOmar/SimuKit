@@ -1,5 +1,5 @@
 using System.Text.Json;
-using SimuKit.Studio.Avalonia.Contracts;
+using SimuKit.Studio.Contracts;
 using SimuKit.Studio.Extensions;
 using SimuKit.Studio.Hosting;
 using SimuKit.UI.Avalonia.Controls;

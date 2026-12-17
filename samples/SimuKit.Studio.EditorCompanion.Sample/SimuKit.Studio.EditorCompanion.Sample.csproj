@@ -6,6 +6,6 @@
   <ItemGroup>
     <None Update="studio-editor.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Apps/SimuKit.Studio.Extensions/SimuKit.Studio.Extensions.csproj" />
-    <ProjectReference Include="../../src/UI/SimuKit.Studio.Avalonia.Contracts/SimuKit.Studio.Avalonia.Contracts.csproj" />
+    <ProjectReference Include="../../src/UI/SimuKit.Studio.Contracts/SimuKit.Studio.Contracts.csproj" />
   </ItemGroup>
 </Project>

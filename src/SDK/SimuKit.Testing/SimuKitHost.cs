@@ -38,7 +38,7 @@ public sealed class SimuKitHost : IAsyncDisposable
     /// <summary>Session identifier.</summary>
     public Guid Id => _session.Id;
 
-    /// <summary>Ready device handles in workspace order.</summary>
+    /// <summary>Enabled device handles in workspace order, including devices currently stopped.</summary>
     public ImmutableArray<SimuKitTestDevice> Devices => _session.Devices.Select(device => new SimuKitTestDevice(this, device, _historyStartSequence)).ToImmutableArray();
 
     /// <summary>Gets a ready device by its stable profile ID.</summary>

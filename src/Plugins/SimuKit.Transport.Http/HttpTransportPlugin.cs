@@ -158,9 +158,17 @@ internal sealed class HttpTransportAdapter : ITransportAdapter
 
     public async IAsyncEnumerable<TransportEnvelope> ReceiveAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (TransportEnvelope? envelope in _requests.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        using CancellationTokenRegistration cancellation = cancellationToken.Register(static state =>
         {
-            yield return envelope;
+            ((ChannelWriter<TransportEnvelope>)state!).TryComplete();
+        }, _requests.Writer);
+        while (await _requests.Reader.WaitToReadAsync().ConfigureAwait(false))
+        {
+            while (_requests.Reader.TryRead(out TransportEnvelope? envelope))
+            {
+                if (cancellationToken.IsCancellationRequested) yield break;
+                yield return envelope;
+            }
         }
     }
 

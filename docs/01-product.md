@@ -1,7 +1,7 @@
 # 01 — Product requirements
 
 ## Vision and scope
-SimuKit is an open-source .NET framework that simulates devices and protocols for developers and QA, whether through real OS-visible communication endpoints, embedded in-memory connections or remote execution. One JSON device profile must work across SDK, CLI, server and WPF Studio. Hardware simulation is not electrical certification or a substitute for hardware-in-loop testing.
+SimuKit is an open-source .NET framework that simulates devices and protocols for developers and QA, whether through real OS-visible communication endpoints, embedded in-memory connections or remote execution. One JSON device profile must work across SDK, CLI, server and SimuKit Studio. Hardware simulation is not electrical certification or a substitute for hardware-in-loop testing.
 
 Personas: application developer testing a kiosk or IoT client; QA engineer reproducing faults; protocol/plugin developer implementing proprietary wire formats; operator manually controlling simulated peripherals in Studio.
 
@@ -20,7 +20,7 @@ Personas: application developer testing a kiosk or IoT client; QA engineer repro
 | FR10 | Faults | Deterministic delay, drop, corruption and supported disconnects; trace decisions |
 | FR11 | Framing | Fragmented/coalesced packets correctly handled; bounds and resynchronization |
 | FR12 | Diagnostics | Bounded trace with correlation, rule ID, timestamps and errors; export sanitized reports |
-| FR13 | WPF Studio | Workspace, editors, lifecycle, event controls, fault controls and traffic viewer |
+| FR13 | Studio desktop | Workspace, editors, lifecycle, event controls, fault controls and traffic viewer |
 | FR14 | Headless | CLI run/validate/scenario commands and meaningful exits |
 | FR15 | Remote server | Authenticated session-scoped control and bounded streaming |
 | FR16 | Advanced transport | TCP, UDP, WebSocket plugins |

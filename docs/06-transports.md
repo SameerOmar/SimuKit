@@ -71,7 +71,9 @@ pending correlations, ingress, callbacks and request/response bodies, and
 returns 503 on ingress overload. Each HTTP request gets a unique correlation
 ID and a TaskCompletionSource with asynchronous continuations. Client abort,
 request deadline and shutdown cancel the pending completion; late responses
-are diagnosed and discarded. Response status and headers are validated, while
+are diagnosed and discarded. Cancellation completes the bounded ingress
+channel so an idle receive stream ends normally during shutdown. Response
+status and headers are validated, while
 Kestrel owns framing headers and content length. HEAD, 204 and 304 responses
 do not write an entity body. TLS is not implemented in P09; the listener only
 binds loopback HTTP.

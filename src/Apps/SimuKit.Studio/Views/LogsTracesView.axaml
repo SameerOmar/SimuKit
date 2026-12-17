@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             xmlns:core="using:SimuKit.Studio.Core"
+             x:Class="SimuKit.Studio.Views.LogsTracesView"
+             x:DataType="vm:StudioShellViewModel">
+  <Grid Margin="24,19,24,22" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Logs &amp; Traces" FontSize="28" FontWeight="Bold" />
+        <TextBlock Text="Inspect bounded live communication metadata and export sanitized traces."
+                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+        <ComboBox ItemsSource="{Binding Workspace.TrafficSessionOptions}" SelectedItem="{Binding Workspace.SelectedTrafficSession}" MinWidth="150" ToolTip.Tip="Session filter" />
+        <ComboBox ItemsSource="{Binding Workspace.TrafficExportFormats}" SelectedItem="{Binding Workspace.TrafficExportFormat}" MinWidth="120" ToolTip.Tip="Export format" />
+        <Button Classes="primary" Content="Export trace" Command="{Binding Workspace.ExportTrafficCommand}" />
+        <Button Content="{Binding Workspace.TrafficPauseLabel}" Command="{Binding Workspace.ToggleTrafficPauseCommand}" />
+      </WrapPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+      <Border Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Messages" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.VisibleTrafficCount}" FontSize="24" FontWeight="Bold" Margin="0,3" /><TextBlock Text="Current filtered view" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="RX / TX" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.TrafficDirectionSummary}" FontSize="24" FontWeight="Bold" Margin="0,3" /><TextBlock Text="Direction inferred from trace kind" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Dropped" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.TrafficDroppedRecords}" FontSize="24" FontWeight="Bold" Margin="0,3" /><TextBlock Text="Simulator bounded history" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.6*,12,1*">
+      <Border Classes="panel" Padding="14">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <StackPanel Margin="0,0,0,10"><TextBlock Text="Communication trace" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{Binding Workspace.TraceSessionLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0" /></StackPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="*,*,*,1.2*" ColumnSpacing="8" Margin="0,0,0,8">
+            <StackPanel><TextBlock Text="Device" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficDeviceOptions}" SelectedItem="{Binding Workspace.SelectedTrafficDevice}" /></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Direction" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficDirectionOptions}" SelectedItem="{Binding Workspace.SelectedTrafficDirection}" /></StackPanel>
+            <StackPanel Grid.Column="2"><TextBlock Text="Message type" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficMessageTypeOptions}" SelectedItem="{Binding Workspace.SelectedTrafficMessageType}" /></StackPanel>
+            <StackPanel Grid.Column="3"><TextBlock Text="Metadata search" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><TextBox Text="{Binding Workspace.TrafficFilter, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Text or sequence" /></StackPanel>
+          </Grid>
+          <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="126,115,78,*,90" Background="#202B39" MinHeight="34">
+              <TextBlock Text="Time" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="1" Text="Device" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="2" Text="Dir" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="3" Text="Message type / correlation" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="4" Text="Bytes" Margin="8" FontWeight="SemiBold" FontSize="12" />
+            </Grid>
+            <Grid Grid.Row="1">
+              <ListBox x:Name="TraceList" ItemsSource="{Binding Workspace.VisibleTraffic}" SelectedItem="{Binding Workspace.SelectedTrafficRecord}"
+                       Background="Transparent" BorderThickness="0" Padding="0">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Background" Value="Transparent" /></Style>
+                  <Style Selector="ListBoxItem:selected"><Setter Property="Background" Value="#25364B" /></Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="core:StudioTraceSnapshot">
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2">
+                      <Grid ColumnDefinitions="126,115,78,*,90" MinHeight="34">
+                        <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" Margin="8,5" FontFamily="Consolas" FontSize="11" />
+                        <TextBlock Grid.Column="1" Text="{Binding DeviceId}" Margin="8,5" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Direction}" Margin="8,5" FontSize="11" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" Margin="8,5"><TextBlock Text="{Binding Kind}" FontSize="11" /><TextBlock Text="{Binding CorrelationId}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                        <TextBlock Grid.Column="4" Text="{Binding PayloadLength}" Margin="8,5" FontSize="11" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Text="Start a simulation to display communication and runtime trace records." HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.HasVisibleTraffic}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="20" />
+            </Grid>
+          </Grid>
+          <WrapPanel Grid.Row="3" Margin="0,10,0,0" ItemSpacing="8">
+            <Button Content="Clear display" Command="{Binding Workspace.ClearDisplayedTrafficCommand}" />
+            <Button Content="Clear simulator history…" Command="{Binding Workspace.ClearSimulatorTraceHistoryCommand}" />
+          </WrapPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="2" RowDefinitions="*,Auto">
+        <Border Classes="panel" Padding="14" Margin="0,0,0,12">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Packet inspector" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="Selected trace metadata" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+            <TextBlock Text="Payload bytes are not retained by this trace source. HEX, ASCII and decoded fields are unavailable." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,2" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <TextBox Text="{Binding Workspace.SelectedTrafficDetailsJson}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" VerticalContentAlignment="Top" MinHeight="280" FontFamily="Consolas" FontSize="11" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Classes="panel" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Capture settings" FontSize="18" FontWeight="SemiBold" />
+            <CheckBox Content="Auto-scroll to newest record" IsChecked="{Binding Workspace.TrafficAutoScroll}" />
+            <TextBlock Text="JSON, CSV and plain text exports contain sanitized metadata only. Clear display preserves simulator history; clear simulator history requires confirmation; neither action deletes recording files." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+            <TextBlock Text="{Binding Workspace.Status}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

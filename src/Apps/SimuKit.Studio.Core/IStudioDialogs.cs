@@ -24,6 +24,12 @@ public interface IStudioDialogs
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult(OpenWorkspace(initialDirectory));
     }
+    /// <summary>Selects an external SimuKit device profile JSON file to copy into the active workspace.</summary>
+    ValueTask<string?> OpenDeviceProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<string?>(null);
+    }
     /// <summary>Selects a destination workspace JSON path.</summary>
     string? SaveWorkspace(string? initialDirectory);
     /// <summary>Asynchronously selects a destination workspace JSON path; desktop hosts may provide a native async picker.</summary>

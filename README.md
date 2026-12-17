@@ -46,7 +46,7 @@ The pack's provider event actions enqueue asynchronous outbound notifications th
 
 ## Current capabilities
 
-The repository includes isolated engine sessions, JSON configuration validation, static and opt-in trusted manifest plugin loading, in-memory/serial/HTTP/TCP/UDP/WebSocket transports, reference protocols, generic behavior and fault injection, integration-test helpers, scenarios, recording/replay, CLI, authenticated server/client, and Windows WPF Studio. The exact supported behavior and platform/provider evidence are tracked in [implementation status](docs/implementation-status.md); roadmap completion is not a release-support claim.
+The repository includes isolated engine sessions, JSON configuration validation, static and opt-in trusted manifest plugin loading, in-memory/serial/HTTP/TCP/UDP/WebSocket transports, reference protocols, generic behavior and fault injection, integration-test helpers, scenarios, recording/replay, CLI, authenticated server/client, and the cross-platform SimuKit Studio desktop application. The former WPF application remains as a migration reference. Exact supported behavior and platform/provider evidence are tracked in [implementation status](docs/implementation-status.md); roadmap completion is not a release-support claim.
 
 ## Build and test
 

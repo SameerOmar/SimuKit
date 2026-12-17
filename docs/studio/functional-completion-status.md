@@ -54,7 +54,7 @@ This document tracks the corrective phase separately from the earlier UI migrati
 
 | Command | Result |
 |---|---|
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
 | `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release --no-build` | Passed; 28 passed, 0 failed, 0 skipped. |
 | Standalone Release UI Automation refresh | Passed; 3 provider rows, 7 OS-visible ports, 1536 × 1024 capture, process remained open. No provider lease was acquired. |
 
@@ -69,7 +69,7 @@ This document tracks the corrective phase separately from the earlier UI migrati
 
 | Command | Result |
 |---|---|
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
 | `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 34 passed, 0 failed, 0 skipped. |
 | Production Release UI automation with active HTTP simulation | Passed; actual `GET /api/status` returned 200; response body/headers and duration displayed. |
 
@@ -83,7 +83,7 @@ This document tracks the corrective phase separately from the earlier UI migrati
 
 | Command | Result |
 |---|---|
-| `dotnet build src/Apps/SimuKit.Studio/SimuKit.Studio.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
+| `dotnet build src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj -c Release --no-restore` | Passed; 0 warnings, 0 errors. |
 | `dotnet test tests/Unit/SimuKit.Studio.Tests/SimuKit.Studio.Tests.csproj -c Release` | Passed; 35 passed, 0 failed, 0 skipped. |
 | Production Release UI activation and clear | Passed; runtime fault was cleared and two fault trace records displayed. A unit test verifies profile JSON remains unchanged by clear. |
 

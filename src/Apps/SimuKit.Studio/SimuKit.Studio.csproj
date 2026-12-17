@@ -1,20 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <UseWPF>true</UseWPF>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>SimuKit.Studio</AssemblyName>
     <RootNamespace>SimuKit.Studio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="../../Core/SimuKit.Configuration/SimuKit.Configuration.csproj" />
     <ProjectReference Include="../SimuKit.Studio.Core/SimuKit.Studio.Core.csproj" />
     <ProjectReference Include="../SimuKit.Studio.ViewModels/SimuKit.Studio.ViewModels.csproj" />
     <ProjectReference Include="../SimuKit.Studio.Hosting/SimuKit.Studio.Hosting.csproj" />
-    <ProjectReference Include="../../Composition/SimuKit.Defaults/SimuKit.Defaults.csproj" />
-    <ProjectReference Include="../../Features/SimuKit.Scenarios/SimuKit.Scenarios.csproj" />
-    <ProjectReference Include="../../Plugins/SimuKit.VirtualPort.Providers/SimuKit.VirtualPort.Providers.csproj" />
+    <ProjectReference Include="../../UI/SimuKit.UI.Avalonia.Controls/SimuKit.UI.Avalonia.Controls.csproj" />
     <Content Include="../../../profiles/**/*.json" Link="profiles/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../../schemas/**/*.json" Link="schemas/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

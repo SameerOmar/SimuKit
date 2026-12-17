@@ -132,7 +132,10 @@ public sealed class SimuKitHostBuilder
     }
 
     /// <summary>Loads, validates, applies test-only overlays, and starts one ready host.</summary>
-    public async ValueTask<SimuKitHost> StartAsync(CancellationToken cancellationToken = default)
+    public ValueTask<SimuKitHost> StartAsync(CancellationToken cancellationToken = default) => StartAsync(null, cancellationToken);
+
+    /// <summary>Loads and validates one workspace, starting only the selected enabled devices initially.</summary>
+    public async ValueTask<SimuKitHost> StartAsync(IEnumerable<string>? initiallyStartedDeviceIds, CancellationToken cancellationToken = default)
     {
         EnsureMutable();
         if (Interlocked.Exchange(ref _started, 1) != 0)
@@ -197,7 +200,7 @@ public sealed class SimuKitHostBuilder
                 builder.WithDeviceProfile(device.Definition.Id, device.SourceDocument);
             }
 
-            SimulationSession session = await builder.StartAsync(cancellationToken).ConfigureAwait(false);
+            SimulationSession session = await builder.StartAsync(initiallyStartedDeviceIds, cancellationToken).ConfigureAwait(false);
             IDisposable? owner = _resolverOwner;
             _resolverOwner = null;
             return new SimuKitHost(session, owner);

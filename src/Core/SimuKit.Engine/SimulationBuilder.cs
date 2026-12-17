@@ -57,8 +57,11 @@ public sealed class SimulationBuilder
         return this;
     }
 
-    /// <summary>Creates adapters and publishes a session only after all enabled devices are ready.</summary>
-    public async ValueTask<SimulationSession> StartAsync(CancellationToken cancellationToken = default)
+    /// <summary>Creates a session only after every selected initial device is ready.</summary>
+    public ValueTask<SimulationSession> StartAsync(CancellationToken cancellationToken = default) => StartAsync(null, cancellationToken);
+
+    /// <summary>Creates a session with only the requested enabled devices initially started.</summary>
+    public async ValueTask<SimulationSession> StartAsync(IEnumerable<string>? initiallyStartedDeviceIds, CancellationToken cancellationToken = default)
     {
         if (Interlocked.Exchange(ref _started, 1) != 0)
         {
@@ -68,6 +71,12 @@ public sealed class SimulationBuilder
         cancellationToken.ThrowIfCancellationRequested();
 
         Guid sessionId = Guid.NewGuid();
+        HashSet<string> startIds = initiallyStartedDeviceIds is null
+            ? _definition.Devices.Where(device => device.Enabled).Select(device => device.Id).ToHashSet(StringComparer.Ordinal)
+            : initiallyStartedDeviceIds.ToHashSet(StringComparer.Ordinal);
+        HashSet<string> enabledIds = _definition.Devices.Where(device => device.Enabled).Select(device => device.Id).ToHashSet(StringComparer.Ordinal);
+        if (!startIds.IsSubsetOf(enabledIds))
+            throw new ArgumentException("Initially started device IDs must refer to enabled devices in this simulation definition.", nameof(initiallyStartedDeviceIds));
         EngineTraceBuffer trace = new EngineTraceBuffer(_options.TraceCapacity, sessionId, _options.TimeProvider);
         using CancellationTokenSource startupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationTokenSource sessionLifetime = new CancellationTokenSource();
@@ -75,11 +84,12 @@ public sealed class SimulationBuilder
         try
         {
             trace.Record("SessionStarting");
-            foreach (DeviceDefinition? definition in _definition.Devices.Where(device => device.Enabled))
+            foreach (DeviceDefinition definition in _definition.Devices.Where(device => device.Enabled))
             {
                 startupCancellation.Token.ThrowIfCancellationRequested();
                 _deviceDocuments.TryGetValue(definition.Id, out JsonElement profile);
-                DeviceRuntime runtime = await DeviceRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace, sessionLifetime.Token).ConfigureAwait(false);
+                DeviceRuntime runtime = await DeviceRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace,
+                    startupCancellation.Token, sessionLifetime.Token).ConfigureAwait(false);
                 runtimes.Add(runtime);
             }
 
@@ -88,6 +98,13 @@ public sealed class SimulationBuilder
             if (behaviorDiagnostics.Any(diagnostic => diagnostic.Severity == SimuKit.Abstractions.Diagnostics.DiagnosticSeverity.Error))
             {
                 throw new SimulationEngineException("CFG_BEHAVIOR_INVALID", "Behavior profile failed semantic validation before transport startup.", behaviorDiagnostics);
+            }
+
+            for (int index = runtimes.Count - 1; index >= 0; index--)
+            {
+                if (startIds.Contains(runtimes[index].DeviceId)) continue;
+                await runtimes[index].StopAndDisposeAsync().ConfigureAwait(false);
+                runtimes.RemoveAt(index);
             }
 
             foreach (DeviceRuntime runtime in runtimes)
@@ -108,7 +125,15 @@ public sealed class SimulationBuilder
             }
 
             startupCancellation.Token.ThrowIfCancellationRequested();
-            SimulationSession session = new SimulationSession(sessionId, _definition, runtimes.ToImmutableArray(), trace, _options.TimeProvider, sessionLifetime);
+            SimulationSession session = new SimulationSession(sessionId, _definition, runtimes.ToImmutableArray(),
+                async (deviceId, token) =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    DeviceDefinition definition = _definition.Devices.First(device => StringComparer.Ordinal.Equals(device.Id, deviceId));
+                    _deviceDocuments.TryGetValue(deviceId, out JsonElement profile);
+                    return await DeviceRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace, token, sessionLifetime.Token)
+                        .ConfigureAwait(false);
+                }, trace, _options.TimeProvider, sessionLifetime);
             await session.StartIngressAsync(startupCancellation.Token).ConfigureAwait(false);
             startupCancellation.Token.ThrowIfCancellationRequested();
             if (session.Lifecycle != SimulationLifecycle.Running)

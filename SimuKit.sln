@@ -155,15 +155,15 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "UI", "UI", "{BBB7B94B-6E11-
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.UI.Avalonia.Controls", "src\UI\SimuKit.UI.Avalonia.Controls\SimuKit.UI.Avalonia.Controls.csproj", "{92B74BAB-346D-48AE-8B3D-DBE67F57E193}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Avalonia", "src\Apps\SimuKit.Studio.Avalonia\SimuKit.Studio.Avalonia.csproj", "{04B6712D-C195-4F39-B0BF-1F9DA72CE10A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio", "src\Apps\SimuKit.Studio\SimuKit.Studio.csproj", "{04B6712D-C195-4F39-B0BF-1F9DA72CE10A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Avalonia.Tests", "tests\Unit\SimuKit.Studio.Avalonia.Tests\SimuKit.Studio.Avalonia.Tests.csproj", "{5F71B7F2-A0CD-4432-B360-821F37AECE43}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Desktop.Tests", "tests\Unit\SimuKit.Studio.Desktop.Tests\SimuKit.Studio.Desktop.Tests.csproj", "{5F71B7F2-A0CD-4432-B360-821F37AECE43}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio", "src\Apps\SimuKit.Studio\SimuKit.Studio.csproj", "{5CA347F6-6EAA-429E-9A8E-AE2B8B790BB2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Wpf.Reference", "src\Apps\SimuKit.Studio.Wpf.Reference\SimuKit.Studio.Wpf.Reference.csproj", "{5CA347F6-6EAA-429E-9A8E-AE2B8B790BB2}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Extensions", "src\Apps\SimuKit.Studio.Extensions\SimuKit.Studio.Extensions.csproj", "{FB435357-435C-4A40-9376-A8A0BF00A6EA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Avalonia.Contracts", "src\UI\SimuKit.Studio.Avalonia.Contracts\SimuKit.Studio.Avalonia.Contracts.csproj", "{613F824E-586A-4528-8364-389401168D3C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Studio.Contracts", "src\UI\SimuKit.Studio.Contracts\SimuKit.Studio.Contracts.csproj", "{613F824E-586A-4528-8364-389401168D3C}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimuKit.Webhooks", "src\Plugins\SimuKit.Webhooks\SimuKit.Webhooks.csproj", "{D80A6F48-F628-4D06-977E-CD7AE3871C61}"
 EndProject

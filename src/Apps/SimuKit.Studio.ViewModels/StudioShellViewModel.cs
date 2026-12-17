@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace SimuKit.Studio.ViewModels;
@@ -108,6 +109,49 @@ public sealed partial class StudioShellViewModel : ObservableObject
         if (module is null) return;
         SelectedModule = module;
         if (module.Id == "workspace") Workspace.Status = "Edit the workspace JSON to add or remove device profile references, then save and validate.";
+    }
+
+    /// <summary>Selects a device and opens its graphical transport editor.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void EditDevice(StudioDashboardDeviceViewModel? device)
+    {
+        if (device is null) return;
+        Workspace.SelectedDashboardDevice = Workspace.DashboardDevices.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, device.Id));
+        SelectModule(StringComparer.OrdinalIgnoreCase.Equals(device.Transport, "HTTP") ? "http" :
+            StringComparer.OrdinalIgnoreCase.Equals(device.Transport, "Serial") ? "serial" : "protocol");
+    }
+
+    /// <summary>Selects a device and opens its live runtime controls.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenDeviceLiveControls(StudioDashboardDeviceViewModel? device)
+    {
+        if (device is null) return;
+        Workspace.SelectedDashboardDevice = Workspace.DashboardDevices.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, device.Id));
+        SelectModule("events");
+    }
+
+    /// <summary>Selects a workspace profile and opens its matching graphical editor.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void EditWorkspaceProfile(SimuKit.Studio.Core.WorkspaceProfileDocument? profile)
+    {
+        if (profile is null) return;
+        Workspace.SelectedProfile = Workspace.Profiles.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Reference, profile.Reference));
+        string moduleId = "protocol";
+        try
+        {
+            using JsonDocument json = JsonDocument.Parse(profile.Json);
+            string? transportPlugin = json.RootElement.TryGetProperty("transport", out JsonElement transport) &&
+                transport.TryGetProperty("plugin", out JsonElement plugin) && plugin.ValueKind == JsonValueKind.String
+                ? plugin.GetString() : null;
+            moduleId = transportPlugin switch
+            {
+                "transport.serial" => "serial",
+                "transport.http" => "http",
+                _ => "protocol"
+            };
+        }
+        catch (JsonException) { }
+        SelectModule(moduleId);
     }
 
     partial void OnSelectedModuleChanged(StudioModuleViewModel? value)

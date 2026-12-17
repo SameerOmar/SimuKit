@@ -1,4 +1,4 @@
-using SimuKit.Studio.Avalonia.Contracts;
+using SimuKit.Studio.Contracts;
 using SimuKit.Studio.Extensions;
 
 namespace SimuKit.UI.Avalonia.Controls;

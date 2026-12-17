@@ -31,6 +31,23 @@ public sealed class HttpPluginTests
         Assert.ThrowsAny<ArgumentException>(() => HttpSettings.Parse(settings.RootElement));
     }
 
+    /// <summary>Ends an idle HTTP receive stream cleanly when its owning device is canceled.</summary>
+    [Fact]
+    public async Task HttpReceiveCancellationCompletesChannelWithoutThrowing()
+    {
+        using JsonDocument settings = JsonDocument.Parse("""{"host":"127.0.0.1","port":0}""");
+        HttpTransportAdapter adapter = new(settings.RootElement, TimeProvider.System, _ => { });
+        await adapter.StartAsync(new TransportStartContext("http-cancel-test", CancellationToken.None), CancellationToken.None).ConfigureAwait(true);
+        using CancellationTokenSource cancellation = new();
+        await using IAsyncEnumerator<TransportEnvelope> receiver = adapter.ReceiveAsync(cancellation.Token).GetAsyncEnumerator(cancellation.Token);
+        Task<bool> pendingRead = receiver.MoveNextAsync().AsTask();
+
+        cancellation.Cancel();
+
+        Assert.False(await pendingRead.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true));
+        await adapter.StopAsync(CancellationToken.None).ConfigureAwait(true);
+    }
+
     /// <summary>Callback targets require an explicit allowlist, IP literal and opt-in for private/loopback ranges.</summary>
     [Fact]
     public void HttpCallbacksRequireExplicitPrivateTargetOptIn()

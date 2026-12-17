@@ -502,6 +502,7 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> TrafficMessageTypeOptions => ["All types", .. (Session?.Trace.Select(record => record.Kind).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>())];
     /// <summary>Whether the trace grid should follow new rows.</summary>
     [ObservableProperty] private bool _trafficAutoScroll = true;
+    [ObservableProperty] private bool _isDeviceLifecycleBusy;
     /// <summary>Maximum communication history records surfaced in the Studio trace view.</summary>
     [ObservableProperty] private int _trafficHistoryLimit = 2_000;
     /// <summary>Current bounded runtime report rendered as sanitized JSON.</summary>
@@ -671,7 +672,7 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Profile and runtime rows for the dashboard's device inventory.</summary>
     public ObservableCollection<StudioDashboardDeviceViewModel> DashboardDevices { get; } = [];
     /// <summary>Number of devices represented by the active runtime snapshot.</summary>
-    public int DashboardRunningDeviceCount => Session?.Devices.Length ?? 0;
+    public int DashboardRunningDeviceCount => Session?.Devices.Count(device => device.IsRunning) ?? 0;
     /// <summary>Total configured devices in the workspace.</summary>
     public int DashboardDeviceCount => DashboardDevices.Count;
     /// <summary>Number of configured serial device profiles in the workspace.</summary>
@@ -683,13 +684,21 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Whether the selected profile currently has a matching active runtime device.</summary>
     public bool HasSelectedRuntimeDevice => SelectedDashboardDevice is { IsRunning: true } &&
         StringComparer.Ordinal.Equals(SelectedDashboardDevice.Id, SelectedDevice?.Id);
+    /// <summary>Whether the selected enabled device can be started independently.</summary>
+    public bool CanStartSelectedDevice => !IsDeviceLifecycleBusy && SelectedDashboardDevice is { IsEnabled: true, IsRunning: false } selected &&
+        (Session is null || Session.Devices.Any(device => StringComparer.Ordinal.Equals(device.Id, selected.Id)));
+    /// <summary>Whether the selected device can be stopped independently.</summary>
+    public bool CanStopSelectedDevice => !IsDeviceLifecycleBusy && Session is not null && SelectedDashboardDevice is { IsRunning: true };
+    /// <summary>Whether a configured device row can start or stop its runtime independently.</summary>
+    public bool CanToggleDevice(StudioDashboardDeviceViewModel? device) => !IsDeviceLifecycleBusy && device is not null &&
+        (device.IsRunning || (device.IsEnabled && (Session is null || Session.Devices.Any(runtime => StringComparer.Ordinal.Equals(runtime.Id, device.Id)))));
     /// <summary>Variables from the selected active device snapshot, sorted by name.</summary>
     public IReadOnlyList<KeyValuePair<string, JsonElement>> SelectedRuntimeVariables => SelectedDevice?.Variables
         .OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray() ?? [];
     /// <summary>Friendly selected runtime activity summary without packet payloads.</summary>
     public string SelectedRuntimeLastActivity => LiveRecentEvents.FirstOrDefault()?.Kind ?? "No runtime activity";
     /// <summary>Current session status for the Devices inspector.</summary>
-    public string DeviceManagerSessionLabel => Session is null ? "No active session" : $"Session {Session.SessionId:D} · {Session.Devices.Length} device(s) running";
+    public string DeviceManagerSessionLabel => Session is null ? "No active session" : $"Session {Session.SessionId:D} · {Session.Devices.Count(device => device.IsRunning)} of {Session.Devices.Length} device(s) running";
     /// <summary>Non-transport runtime records retained in the current bounded trace snapshot.</summary>
     public int DashboardRuntimeEventCount => Session?.Trace.Count(record => !IsTransportMessageRecord(record)) ?? 0;
     /// <summary>Transport message records retained in the current bounded trace snapshot.</summary>
@@ -700,6 +709,8 @@ public partial class WorkspaceViewModel : ObservableObject
     public bool IsRunning => Session is not null;
     /// <summary>Whether a workspace document is currently open.</summary>
     public bool HasWorkspace => Document is not null;
+    /// <summary>Whether an external profile can be imported into the current stopped workspace.</summary>
+    public bool CanImportDeviceProfile => Document is not null && Session is null && !IsDeviceLifecycleBusy;
     /// <summary>Whether a device profile is selected.</summary>
     public bool HasSelectedProfile => SelectedProfile is not null;
     /// <summary>Whether workspace validation currently has no diagnostics.</summary>
@@ -1642,6 +1653,50 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    /// <summary>Stages an external device profile as a workspace-owned copy and adds its workspace reference.</summary>
+    [RelayCommand(CanExecute = nameof(CanImportDeviceProfile))]
+    private async Task ImportDeviceProfileAsync(CancellationToken cancellationToken)
+    {
+        if (Document is null) { Status = "Open or create a workspace before importing a device profile."; return; }
+        if (Session is not null) { Status = "Stop the active simulation before importing a device profile."; return; }
+        string? sourcePath = await _dialogs.OpenDeviceProfileAsync(Document.Root, cancellationToken).ConfigureAwait(true);
+        if (sourcePath is null) return;
+
+        try
+        {
+            string json = await _store.ReadDeviceProfileForImportAsync(sourcePath, cancellationToken).ConfigureAwait(true);
+            using JsonDocument profileDocument = JsonDocument.Parse(json);
+            string profileId = profileDocument.RootElement.GetProperty("id").GetString()!;
+            if (Profiles.Any(profile => StringComparer.Ordinal.Equals(GetProfileId(profile), profileId)))
+                throw new InvalidDataException($"A device with ID '{profileId}' is already in this workspace. Change the imported profile ID before importing it.");
+
+            JsonObject workspace = JsonNode.Parse(WorkspaceJson) as JsonObject
+                ?? throw new InvalidDataException("Workspace JSON must have an object root.");
+            JsonArray devices = workspace["devices"] as JsonArray
+                ?? throw new InvalidDataException("Workspace JSON must declare a devices array.");
+
+            string stem = CreateDeviceSlug(Path.GetFileNameWithoutExtension(sourcePath));
+            if (stem.Length == 0) stem = CreateDeviceSlug(profileId);
+            HashSet<string> references = Profiles.Select(profile => profile.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string reference = stem + ".json";
+            int suffix = 2;
+            while (references.Contains(reference) || File.Exists(Path.Combine(Document.Root, reference)))
+                reference = $"{stem}-{suffix++}.json";
+
+            WorkspaceProfileDocument imported = new(reference, Path.Combine(Document.Root, reference), json);
+            devices.Add(new JsonObject { ["profile"] = reference, ["enabled"] = true });
+            Profiles.Add(imported);
+            WorkspaceJson = workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            SelectedProfile = imported;
+            ProfileJson = imported.Json;
+            Status = $"Imported '{Path.GetFileName(sourcePath)}' as '{reference}'. Save the workspace to copy the profile into its folder.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException)
+        {
+            Status = $"Device profile import failed: {exception.Message}";
+        }
+    }
+
     private static JsonObject CreateDeviceProfile(string id, string name, string transport) => new()
     {
         ["$schema"] = "../schemas/device.schema.json",
@@ -1788,6 +1843,21 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    /// <summary>Saves current edits, selects the requested profile and validates it through workspace loading.</summary>
+    [RelayCommand]
+    private async Task ValidateProfileAsync(WorkspaceProfileDocument? profile, CancellationToken cancellationToken)
+    {
+        if (profile is null || Document is null) return;
+        await SaveAsync(cancellationToken).ConfigureAwait(true);
+        if (!_lastSaveSucceeded) return;
+        SelectedProfile = Profiles.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Reference, profile.Reference));
+        if (SelectedProfile is null) return;
+        await ValidateAsync(cancellationToken).ConfigureAwait(true);
+        Status = Diagnostics.Any(diagnostic => diagnostic.Severity == SimuKit.Abstractions.Diagnostics.DiagnosticSeverity.Error)
+            ? $"Workspace validation for '{SelectedProfile.Reference}' found {Diagnostics.Count} diagnostic(s)."
+            : $"'{SelectedProfile.Reference}' is valid as part of the workspace.";
+    }
+
     /// <summary>Starts a real runtime after canonical preflight validation.</summary>
     [RelayCommand]
     private async Task StartAsync(CancellationToken cancellationToken)
@@ -1807,6 +1877,74 @@ public partial class WorkspaceViewModel : ObservableObject
         {
             Status = exception.Message;
         }
+    }
+
+    /// <summary>Starts only the selected configured device, creating a one-device-active session when needed.</summary>
+    [RelayCommand(CanExecute = nameof(CanStartSelectedDevice))]
+    private async Task StartSelectedDeviceAsync(CancellationToken cancellationToken)
+    {
+        StudioDashboardDeviceViewModel? selected = SelectedDashboardDevice;
+        if (selected is not { IsEnabled: true, IsRunning: false }) return;
+        IsDeviceLifecycleBusy = true;
+        try
+        {
+            if (Session is null)
+            {
+                if (Document is null) { Status = "Open a workspace before starting a device."; return; }
+                await ValidateAsync(cancellationToken).ConfigureAwait(true);
+                if (!_lastSaveSucceeded || Diagnostics.Any(diagnostic => diagnostic.Severity == SimuKit.Abstractions.Diagnostics.DiagnosticSeverity.Error)) return;
+                Session = await _simulation.StartDeviceSessionAsync(Document.FullPath, selected.Id, cancellationToken).ConfigureAwait(true);
+                _runtimeRefresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                _ = RefreshRuntimeAsync(_runtimeRefresh.Token);
+            }
+            else
+            {
+                await _simulation.StartDeviceAsync(selected.Id, cancellationToken).ConfigureAwait(true);
+                Session = _simulation.GetSnapshot();
+            }
+            SelectedDevice = Session?.Devices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selected.Id));
+            RefreshDashboardDevices();
+            Status = $"Device '{selected.Name}' started.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or SimuKitConfigurationException or OperationCanceledException)
+        {
+            Status = exception.Message;
+        }
+        finally { IsDeviceLifecycleBusy = false; }
+    }
+
+    /// <summary>Stops only the selected device and keeps the rest of the session running.</summary>
+    [RelayCommand(CanExecute = nameof(CanStopSelectedDevice))]
+    private async Task StopSelectedDeviceAsync(CancellationToken cancellationToken)
+    {
+        StudioDashboardDeviceViewModel? selected = SelectedDashboardDevice;
+        if (selected is not { IsRunning: true }) return;
+        IsDeviceLifecycleBusy = true;
+        try
+        {
+            await _simulation.StopDeviceAsync(selected.Id, cancellationToken).ConfigureAwait(true);
+            Session = _simulation.GetSnapshot();
+            SelectedDevice = Session?.Devices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selected.Id));
+            RefreshDashboardDevices();
+            Status = $"Device '{selected.Name}' stopped and its endpoint released.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException)
+        {
+            Status = exception.Message;
+        }
+        finally { IsDeviceLifecycleBusy = false; }
+    }
+
+    /// <summary>Starts or stops the device represented by an inventory row.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleDevice))]
+    private async Task ToggleDeviceAsync(StudioDashboardDeviceViewModel? device, CancellationToken cancellationToken)
+    {
+        if (device is null) return;
+        SelectedDashboardDevice = DashboardDevices.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, device.Id));
+        if (device.IsRunning)
+            await StopSelectedDeviceAsync(cancellationToken).ConfigureAwait(true);
+        else
+            await StartSelectedDeviceAsync(cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>Stops and disposes the current simulation session.</summary>
@@ -3444,12 +3582,18 @@ public partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedProfileEnabledLabel));
         AddFaultDefinitionCommand.NotifyCanExecuteChanged();
         ProfileJson = value?.Json ?? string.Empty;
+        SyncHttpTargetToSelectedProfile();
         if (value is null) return;
         string profileId = GetProfileId(value);
         SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, profileId));
     }
 
-    partial void OnDocumentChanged(WorkspaceDocument? value) => OnPropertyChanged(nameof(HasWorkspace));
+    partial void OnDocumentChanged(WorkspaceDocument? value)
+    {
+        OnPropertyChanged(nameof(HasWorkspace));
+        OnPropertyChanged(nameof(CanImportDeviceProfile));
+        ImportDeviceProfileCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnWorkspaceJsonChanged(string value) => OnPropertyChanged(nameof(WorkspaceDisplayName));
 
@@ -3736,13 +3880,28 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasSelectedDashboardDevice));
         OnPropertyChanged(nameof(HasSelectedRuntimeDevice));
+        OnPropertyChanged(nameof(CanStartSelectedDevice));
+        OnPropertyChanged(nameof(CanStopSelectedDevice));
+        StartSelectedDeviceCommand.NotifyCanExecuteChanged();
+        StopSelectedDeviceCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRuntimeVariables));
         OnPropertyChanged(nameof(SelectedRuntimeLastActivity));
         OnPropertyChanged(nameof(DashboardDeviceStateLabel));
         OnPropertyChanged(nameof(DashboardStateActivityLabel));
         if (value is null) return;
         SelectedProfile = Profiles.FirstOrDefault(profile => StringComparer.Ordinal.Equals(GetProfileId(profile), value.Id));
-        SelectedDevice = Session?.Devices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, value.Id));
+        SelectedDevice = Session?.Devices.FirstOrDefault(device => device.IsRunning && StringComparer.Ordinal.Equals(device.Id, value.Id));
+    }
+
+    partial void OnIsDeviceLifecycleBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanStartSelectedDevice));
+        OnPropertyChanged(nameof(CanStopSelectedDevice));
+        StartSelectedDeviceCommand.NotifyCanExecuteChanged();
+        StopSelectedDeviceCommand.NotifyCanExecuteChanged();
+        ToggleDeviceCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanImportDeviceProfile));
+        ImportDeviceProfileCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedDashboardFaultDefinitionChanged(StudioFaultDefinitionViewModel? value)
@@ -3754,11 +3913,12 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedDeviceChanged(StudioDeviceSnapshot? value)
     {
-        if (value is null && Session is { Devices.IsDefaultOrEmpty: false } activeSession)
+        if (value is null && SelectedDashboardDevice is not { IsRunning: false } &&
+            Session is { Devices.IsDefaultOrEmpty: false } activeSession && activeSession.Devices.Any(item => item.IsRunning))
         {
-            string? retainedId = activeSession.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, SelectedLiveDeviceId))
-                ? SelectedLiveDeviceId : activeSession.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
-                    ? _lastLiveDeviceId : activeSession.Devices[0].Id;
+            string? retainedId = activeSession.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, SelectedLiveDeviceId))
+                ? SelectedLiveDeviceId : activeSession.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
+                    ? _lastLiveDeviceId : activeSession.Devices.First(item => item.IsRunning).Id;
             SelectedDevice = activeSession.Devices.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
             return;
         }
@@ -3789,11 +3949,11 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedLiveDeviceIdChanged(string? value)
     {
-        if (value is null && Session is { Devices.IsDefaultOrEmpty: false } session)
+        if (value is null && Session is { Devices.IsDefaultOrEmpty: false } session && session.Devices.Any(item => item.IsRunning))
         {
-            string? retainedId = session.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
-                ? _lastLiveDeviceId : session.Devices.Any(item => StringComparer.Ordinal.Equals(item.Id, SelectedDevice?.Id))
-                    ? SelectedDevice?.Id : session.Devices[0].Id;
+            string? retainedId = session.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
+                ? _lastLiveDeviceId : session.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, SelectedDevice?.Id))
+                    ? SelectedDevice?.Id : session.Devices.First(item => item.IsRunning).Id;
             _lastLiveDeviceId = retainedId;
             SelectedLiveDeviceId = retainedId;
             return;
@@ -3801,14 +3961,14 @@ public partial class WorkspaceViewModel : ObservableObject
         if (value is null || Session is null) return;
         _lastLiveDeviceId = value;
         StudioDeviceSnapshot? device = Session.Devices.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value));
-        if (device is not null && !ReferenceEquals(SelectedDevice, device)) SelectedDevice = device;
+        if (device is { IsRunning: true } && !ReferenceEquals(SelectedDevice, device)) SelectedDevice = device;
     }
 
     partial void OnSelectedLiveDeviceOptionChanged(StudioRuntimeDeviceOption? value)
     {
         if (value is null && Session is { Devices.IsDefaultOrEmpty: false })
         {
-            string? retainedId = SelectedLiveDeviceId ?? _lastLiveDeviceId ?? Session.Devices[0].Id;
+            string? retainedId = SelectedLiveDeviceId ?? _lastLiveDeviceId ?? Session.Devices.FirstOrDefault(item => item.IsRunning)?.Id;
             SelectedLiveDeviceOption = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
             return;
         }
@@ -3919,6 +4079,8 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(IsRunning));
         OnPropertyChanged(nameof(IsNotRunning));
+        OnPropertyChanged(nameof(CanImportDeviceProfile));
+        ImportDeviceProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
         OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
         OnPropertyChanged(nameof(RuntimeLifecycleLabel));
@@ -3938,7 +4100,12 @@ public partial class WorkspaceViewModel : ObservableObject
             HttpEndpoint = string.Empty;
             SelectedEventId = null;
         }
-        else if (!value.Devices.Any(device => device.Id == HttpTestDeviceId && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+        else if (IsHttpProfile)
+        {
+            SyncHttpTargetToSelectedProfile();
+        }
+        else if (SelectedProfile is null &&
+                 !value.Devices.Any(device => device.Id == HttpTestDeviceId && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
         {
             StudioDeviceSnapshot? httpDevice = value.Devices.FirstOrDefault(device => device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
             HttpTestDeviceId = httpDevice?.Id;
@@ -3946,21 +4113,22 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         if (value is not null)
         {
-            StudioRuntimeDeviceOption[] options = value.Devices.Select(device => new StudioRuntimeDeviceOption(device.Id, device.Name)).ToArray();
+            StudioRuntimeDeviceOption[] options = value.Devices.Where(device => device.IsRunning)
+                .Select(device => new StudioRuntimeDeviceOption(device.Id, device.Name)).ToArray();
             if (!RuntimeDeviceOptions.SequenceEqual(options))
             {
                 RuntimeDeviceOptions.Clear();
                 foreach (StudioRuntimeDeviceOption option in options) RuntimeDeviceOptions.Add(option);
             }
-            string? selectedFaultDevice = value.Devices.Any(device => device.Id == SelectedLiveDeviceId)
-                ? SelectedLiveDeviceId : value.Devices.Any(device => device.Id == _lastLiveDeviceId)
-                    ? _lastLiveDeviceId : value.Devices.Any(device => device.Id == FaultDeviceId)
-                    ? FaultDeviceId : value.Devices.FirstOrDefault()?.Id;
+            string? selectedFaultDevice = value.Devices.Any(device => device.IsRunning && device.Id == SelectedLiveDeviceId)
+                ? SelectedLiveDeviceId : value.Devices.Any(device => device.IsRunning && device.Id == _lastLiveDeviceId)
+                    ? _lastLiveDeviceId : value.Devices.Any(device => device.IsRunning && device.Id == FaultDeviceId)
+                    ? FaultDeviceId : value.Devices.FirstOrDefault(device => device.IsRunning)?.Id;
             FaultDeviceId = selectedFaultDevice;
             _lastLiveDeviceId = selectedFaultDevice;
             SelectedLiveDeviceId = selectedFaultDevice;
             SelectedLiveDeviceOption = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, selectedFaultDevice));
-            SelectedDevice = value.Devices.FirstOrDefault(device => device.Id == selectedFaultDevice);
+            SelectedDevice = value.Devices.FirstOrDefault(device => device.IsRunning && device.Id == selectedFaultDevice);
         }
         RefreshDashboardDevices();
         OnPropertyChanged(nameof(DashboardRunningDeviceCount));
@@ -3982,13 +4150,28 @@ public partial class WorkspaceViewModel : ObservableObject
     partial void OnFaultDeviceIdChanged(string? value)
     {
         if (value is null || Session is null) return;
-        StudioDeviceSnapshot? device = Session.Devices.FirstOrDefault(item => item.Id == value);
+        StudioDeviceSnapshot? device = Session.Devices.FirstOrDefault(item => item.IsRunning && item.Id == value);
         if (device is not null && !ReferenceEquals(SelectedDevice, device)) SelectedDevice = device;
     }
 
     partial void OnHttpTestDeviceIdChanged(string? value)
     {
         HttpEndpoint = Session?.Devices.FirstOrDefault(device => device.Id == value && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))?.Endpoint ?? string.Empty;
+    }
+
+    private void SyncHttpTargetToSelectedProfile()
+    {
+        if (Session is null || SelectedProfile is null) return;
+        if (!IsHttpProfile)
+        {
+            HttpTestDeviceId = null;
+            return;
+        }
+
+        string profileId = GetProfileId(SelectedProfile);
+        StudioDeviceSnapshot? target = Session.Devices.FirstOrDefault(device =>
+            StringComparer.Ordinal.Equals(device.Id, profileId) && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+        HttpTestDeviceId = target?.Id;
     }
 
     partial void OnHttpBindHostChanged(string value) => OnPropertyChanged(nameof(HttpEffectiveEndpointPreview));
@@ -4031,6 +4214,7 @@ public partial class WorkspaceViewModel : ObservableObject
         string? selectedId = SelectedDashboardDevice?.Id;
         DashboardDevices.Clear();
         foreach (StudioDashboardDeviceViewModel row in rows) DashboardDevices.Add(row);
+        ToggleDeviceCommand.NotifyCanExecuteChanged();
         if (selectedId is not null)
             SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selectedId));
         OnPropertyChanged(nameof(DashboardDeviceCount));
@@ -4080,8 +4264,9 @@ public partial class WorkspaceViewModel : ObservableObject
             catch (JsonException) { }
 
             bool running = activeDevices.TryGetValue(id, out StudioDeviceSnapshot? runtime);
+            running = runtime?.IsRunning == true;
             rows.Add(new StudioDashboardDeviceViewModel(id, runtime?.Name ?? name, transport,
-                runtime?.Endpoint ?? "Not allocated", running ? "Running" : enabled ? "Stopped" : "Disabled", running));
+                running ? runtime!.Endpoint : "Not allocated", running ? "Running" : enabled ? "Stopped" : "Disabled", running, enabled));
         }
         return rows;
     }

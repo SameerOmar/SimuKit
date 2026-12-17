@@ -1,0 +1,183 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             x:Class="SimuKit.Studio.Views.LiveControlsView"
+             x:Name="LiveRoot"
+             x:DataType="vm:StudioShellViewModel">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24,19,24,22" Spacing="14">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Live Device Controls" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Inspect runtime state and trigger device events without physical hardware."
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Reset device" Command="{Binding Workspace.ResetDeviceCommand}"
+                  CommandParameter="{Binding Workspace.SelectedDevice.Id}" IsEnabled="{Binding Workspace.IsRunning}" />
+          <Button Content="■ Stop session" Command="{Binding Workspace.StopCommand}" IsEnabled="{Binding Workspace.IsRunning}" />
+        </StackPanel>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+        <Border Classes="panel" Padding="15,12">
+          <StackPanel Spacing="3"><TextBlock Text="Lifecycle" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.RuntimeLifecycleLabel}" FontSize="23" FontWeight="Bold" />
+            <TextBlock Text="{Binding Workspace.SelectedDevice.Name, FallbackValue='No selected device'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="panel" Padding="15,12">
+          <StackPanel Spacing="3"><TextBlock Text="State" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.SelectedDevice.State, FallbackValue='—'}" FontSize="23" FontWeight="Bold" />
+            <TextBlock Text="{Binding Workspace.SelectedDevice.Endpoint, FallbackValue='No active endpoint'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="panel" Padding="15,12">
+          <StackPanel Spacing="3"><TextBlock Text="Runtime variables" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.SelectedDevice.Variables.Count, FallbackValue=0}" FontSize="23" FontWeight="Bold" />
+            <TextBlock Text="Current device snapshot" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Grid ColumnDefinitions="1.55*,14,1*" RowDefinitions="Auto,Auto" RowSpacing="12">
+        <Border Classes="panel" Padding="16" VerticalAlignment="Top">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="9">
+            <StackPanel Spacing="3"><TextBlock Text="Runtime state" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Live snapshot from the active simulation session" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <TextBlock Text="Device" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox Grid.Column="1" Name="LiveDeviceSelector" ItemsSource="{Binding Workspace.RuntimeDeviceOptions}" SelectedItem="{Binding Workspace.SelectedLiveDeviceOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
+            </Grid>
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <TextBlock Text="Client endpoint" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Column="1" Name="LiveDeviceEndpoint" Text="{Binding Workspace.SelectedDevice.Endpoint, Mode=OneWay}" IsReadOnly="True" />
+            </Grid>
+            <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <TextBlock Text="Current state" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedDevice.State, Mode=OneWay}" IsReadOnly="True" />
+            </Grid>
+            <Border Grid.Row="4" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+              <Grid RowDefinitions="34,Auto">
+                <Grid ColumnDefinitions="*,*,110" Background="#2B3747" Margin="9,0">
+                  <TextBlock Text="Variable" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Text="Value" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="2" Text="Type" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" MaxHeight="170" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding Workspace.SelectedDevice.Variables}">
+                    <ItemsControl.ItemTemplate><DataTemplate>
+                      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="9,8">
+                        <Grid ColumnDefinitions="*,*,110"><TextBlock Text="{Binding Key}" FontSize="12" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" Text="{Binding Value.ValueKind}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </Border>
+            <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8">
+              <TextBox Width="180" Text="{Binding Workspace.VariableName}" PlaceholderText="Variable name" />
+              <TextBox Width="200" Text="{Binding Workspace.VariableValueJson}" PlaceholderText="JSON value" FontFamily="Consolas" />
+              <Button Content="Set variable" Command="{Binding Workspace.SetVariableCommand}" IsEnabled="{Binding Workspace.IsRunning}" />
+              <Button Content="Reset state" Command="{Binding Workspace.ResetDeviceCommand}" CommandParameter="{Binding Workspace.SelectedDevice.Id}" IsEnabled="{Binding Workspace.IsRunning}" />
+            </StackPanel>
+            <TextBlock Grid.Row="6" Text="{Binding Workspace.Status}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Classes="panel" Padding="15">
+          <StackPanel Spacing="8">
+            <StackPanel Spacing="3"><TextBlock Text="Recent events" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Latest device activity · payloads are not retained in this snapshot" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <TextBlock Text="No runtime activity has been recorded for this device." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoLiveRecentEvents}" />
+            <ItemsControl ItemsSource="{Binding Workspace.LiveRecentEvents}">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <Grid ColumnDefinitions="90,*,70" ColumnSpacing="8" Margin="0,2">
+                  <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Kind}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Direction}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                </Grid>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Column="2" Grid.RowSpan="2" Spacing="12" VerticalAlignment="Top">
+          <Border Classes="panel" Padding="15">
+            <StackPanel Spacing="9">
+              <StackPanel Spacing="3"><TextBlock Text="Trigger event" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Inputs are generated from the selected event's declared parameter schema." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Grid ColumnDefinitions="74,*" ColumnSpacing="8">
+                <TextBlock Text="Event" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.AvailableLiveEventIds}" SelectedItem="{Binding Workspace.SelectedEventId}" IsEnabled="{Binding Workspace.IsRunning}" />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Workspace.LiveEventParameters}">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:StudioLiveEventParameterViewModel">
+                  <Grid ColumnDefinitions="74,*" ColumnSpacing="8" Margin="0,0,0,2">
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding AllowedValues}" SelectedItem="{Binding Value}" IsVisible="{Binding HasAllowedValues}" />
+                    <TextBox Grid.Column="1" Text="{Binding Value}" IsVisible="{Binding IsFreeForm}" />
+                  </Grid>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="No event controls are available for this selection." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedDeviceEvents}" />
+              <Button Content="▶ Execute event" Classes="primary" HorizontalAlignment="Left" Command="{Binding Workspace.TriggerEventCommand}"
+                      IsEnabled="{Binding Workspace.HasSelectedDeviceEvents}" />
+              <Border Background="#17212D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Padding="10" IsVisible="{Binding Workspace.IsRunning}">
+                <TextBlock Text="Event inputs are validated and dispatched to the selected active device." FontSize="11" Foreground="{DynamicResource SuccessBrush}" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="panel" Padding="15">
+            <StackPanel Spacing="9">
+              <StackPanel Spacing="3"><TextBlock Text="Fault controls" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Apply runtime failure conditions. Saved profile definitions are retained." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBlock Text="No runtime faults are declared for this device." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoRuntimeFaults}" />
+              <ItemsControl ItemsSource="{Binding Workspace.SelectedDevice.Faults}" IsVisible="{Binding Workspace.HasRuntimeFaults}">
+                <ItemsControl.ItemTemplate><DataTemplate>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,1">
+                    <TextBlock Text="{Binding Id}" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="1" Text="{Binding Enabled, StringFormat='{}{0}'}" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource WarningBrush}" />
+                    <Button Grid.Column="2" Content="Toggle" Command="{Binding #LiveRoot.DataContext.Workspace.ToggleFaultCommand}" CommandParameter="{Binding}" IsEnabled="{Binding #LiveRoot.DataContext.Workspace.IsRunning}" />
+                  </Grid>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Content="Clear active faults" HorizontalAlignment="Left" Command="{Binding Workspace.ClearSelectedDeviceFaultsCommand}"
+                      IsEnabled="{Binding Workspace.IsRunning}" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="panel" Padding="15">
+            <StackPanel Spacing="8">
+              <StackPanel Spacing="3"><TextBlock Text="Session diagnostics" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Bounded runtime trace summary" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel>
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Text="Runtime events" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding Workspace.DashboardRuntimeEventCount}" FontSize="12" />
+                <TextBlock Grid.Row="1" Text="Messages" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Workspace.DashboardMessageCount}" FontSize="12" />
+                <TextBlock Grid.Row="2" Text="Dropped records" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.TrafficDroppedRecords}" FontSize="12" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="panel" Padding="12" IsVisible="{Binding Workspace.IsNotRunning}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><StackPanel Spacing="3">
+            <TextBlock Text="No active simulation" FontWeight="SemiBold" />
+            <TextBlock Text="Start a workspace simulation to inspect live device state and use event, variable, and fault controls." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel><Button Grid.Column="1" Content="Start simulation" Classes="primary" Command="{Binding Workspace.StartCommand}" VerticalAlignment="Center" /></Grid>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

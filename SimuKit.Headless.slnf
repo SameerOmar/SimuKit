@@ -59,9 +59,9 @@
       "src\\Apps\\SimuKit.Studio.Hosting\\SimuKit.Studio.Hosting.csproj",
       "src\\Apps\\SimuKit.Studio.Extensions\\SimuKit.Studio.Extensions.csproj",
       "src\\UI\\SimuKit.UI.Avalonia.Controls\\SimuKit.UI.Avalonia.Controls.csproj",
-      "src\\UI\\SimuKit.Studio.Avalonia.Contracts\\SimuKit.Studio.Avalonia.Contracts.csproj",
-      "src\\Apps\\SimuKit.Studio.Avalonia\\SimuKit.Studio.Avalonia.csproj",
-      "tests\\Unit\\SimuKit.Studio.Avalonia.Tests\\SimuKit.Studio.Avalonia.Tests.csproj"
+      "src\\UI\\SimuKit.Studio.Contracts\\SimuKit.Studio.Contracts.csproj",
+      "src\\Apps\\SimuKit.Studio\\SimuKit.Studio.csproj",
+      "tests\\Unit\\SimuKit.Studio.Desktop.Tests\\SimuKit.Studio.Desktop.Tests.csproj"
     ]
   }
 }

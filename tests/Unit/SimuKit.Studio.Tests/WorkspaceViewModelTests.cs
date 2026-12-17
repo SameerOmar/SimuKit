@@ -134,12 +134,77 @@ public sealed class WorkspaceViewModelTests
         }
     }
 
-    private sealed class DeviceDialogsStub(StudioNewDeviceRequest? request) : IStudioDialogs
+    /// <summary>Stages an imported profile as a workspace-owned file and persists it with the workspace on Save.</summary>
+    [Fact]
+    public async Task ImportDeviceProfileCopiesIntoWorkspaceOnSave()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "simukit-import-device-profile-tests", Guid.NewGuid().ToString("N"));
+        string workspaceRoot = Path.Combine(root, "workspace");
+        string sourceRoot = Path.Combine(root, "external");
+        Directory.CreateDirectory(workspaceRoot);
+        Directory.CreateDirectory(sourceRoot);
+        string sourcePath = Path.Combine(sourceRoot, "stripe-terminal.json");
+        await File.WriteAllTextAsync(sourcePath, """{"schemaVersion":"1.0","id":"stripe-terminal","name":"Stripe Terminal","enabled":true,"transport":{"plugin":"transport.http","settings":{"host":"127.0.0.1","port":0}},"extension":{"kept":true}}""");
+        string existingDestination = Path.Combine(workspaceRoot, "stripe-terminal.json");
+        await File.WriteAllTextAsync(existingDestination, "keep this existing workspace file");
+
+        WorkspaceStore store = new();
+        WorkspaceDocument document = store.Create(Path.Combine(workspaceRoot, "workspace.json"), "Test") with
+        {
+            Json = """{"schemaVersion":"1.0","name":"Test","devices":[],"extension":{"kept":true}}"""
+        };
+        WorkspaceViewModel viewModel = new(store, null!, null!, new DeviceDialogsStub(null, sourcePath), null!)
+        {
+            Document = document,
+            WorkspaceJson = document.Json
+        };
+
+        try
+        {
+            await viewModel.ImportDeviceProfileCommand.ExecuteAsync(null);
+
+            WorkspaceProfileDocument imported = Assert.Single(viewModel.Profiles);
+            Assert.Equal("stripe-terminal-2.json", imported.Reference);
+            Assert.Equal(Path.Combine(workspaceRoot, imported.Reference), imported.FullPath);
+            Assert.False(File.Exists(imported.FullPath));
+            Assert.Equal("keep this existing workspace file", await File.ReadAllTextAsync(existingDestination));
+            Assert.Contains("Save the workspace", viewModel.Status, StringComparison.Ordinal);
+            using (JsonDocument stagedProfile = JsonDocument.Parse(imported.Json))
+                Assert.True(stagedProfile.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+            using (JsonDocument stagedWorkspace = JsonDocument.Parse(viewModel.WorkspaceJson))
+            {
+                Assert.Equal(imported.Reference, stagedWorkspace.RootElement.GetProperty("devices")[0].GetProperty("profile").GetString());
+                Assert.True(stagedWorkspace.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+            }
+
+            await viewModel.SaveCommand.ExecuteAsync(null);
+
+            Assert.True(viewModel.LastSaveSucceeded);
+            Assert.True(File.Exists(imported.FullPath));
+            Assert.Equal("keep this existing workspace file", await File.ReadAllTextAsync(existingDestination));
+            WorkspaceDocument reloaded = await store.LoadAsync(document.FullPath);
+            WorkspaceProfileDocument saved = Assert.Single(reloaded.Profiles);
+            using JsonDocument savedProfile = JsonDocument.Parse(saved.Json);
+            Assert.Equal("stripe-terminal", savedProfile.RootElement.GetProperty("id").GetString());
+            Assert.True(savedProfile.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class DeviceDialogsStub(StudioNewDeviceRequest? request, string? profilePath = null) : IStudioDialogs
     {
         public ValueTask<StudioNewDeviceRequest?> CreateDeviceProfileAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(request);
+        }
+        public ValueTask<string?> OpenDeviceProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(profilePath);
         }
         public string? OpenWorkspace(string? initialDirectory) => null;
         public string? SaveWorkspace(string? initialDirectory) => null;
@@ -613,6 +678,30 @@ public sealed class WorkspaceViewModelTests
         viewModel.ApplyHttpEndpointSettingsCommand.Execute(null);
         Assert.Equal(previousJson, viewModel.ProfileJson);
         Assert.Contains("loopback", viewModel.HttpEndpointSettingsStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Changing the selected HTTP profile follows its own active runtime endpoint.</summary>
+    [Fact]
+    public void SelectingHttpProfileUpdatesActiveEndpointTarget()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument first = new("first.json", "first.json", """{"id":"first","transport":{"plugin":"transport.http"}}""");
+        WorkspaceProfileDocument second = new("second.json", "second.json", """{"id":"second","transport":{"plugin":"transport.http"}}""");
+        viewModel.Profiles.Add(first);
+        viewModel.Profiles.Add(second);
+        StudioDeviceSnapshot firstDevice = new("first", "First", "Running", "http://127.0.0.1:30101/", ImmutableDictionary<string, JsonElement>.Empty, [], []);
+        StudioDeviceSnapshot secondDevice = new("second", "Second", "Running", "http://127.0.0.1:30202/", ImmutableDictionary<string, JsonElement>.Empty, [], []);
+        viewModel.Session = new StudioSessionSnapshot(Guid.NewGuid(), "Running", [firstDevice, secondDevice], [], 0);
+
+        viewModel.SelectedProfile = first;
+        Assert.Equal("first", viewModel.HttpTestDeviceId);
+        Assert.Equal(firstDevice.Endpoint, viewModel.HttpEndpoint);
+
+        viewModel.SelectedProfile = second;
+
+        Assert.Equal("second", viewModel.HttpTestDeviceId);
+        Assert.Equal(secondDevice.Endpoint, viewModel.HttpEndpoint);
+        Assert.Equal(secondDevice.Endpoint, viewModel.HttpEffectiveEndpointPreview);
     }
 
     /// <summary>Exposes registered adapter encode/decode outcomes through the Protocol Designer commands.</summary>

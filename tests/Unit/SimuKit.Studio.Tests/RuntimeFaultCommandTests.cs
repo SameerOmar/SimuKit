@@ -71,7 +71,10 @@ public sealed class RuntimeFaultCommandTests
         public bool? LastEnabled { get; private set; }
         public bool ClearTraceHistory() => true;
         public Task<StudioSessionSnapshot> StartAsync(string workspacePath, CancellationToken cancellationToken = default) => Task.FromResult(Snapshot);
+        public Task<StudioSessionSnapshot> StartDeviceSessionAsync(string workspacePath, string deviceId, CancellationToken cancellationToken = default) => Task.FromResult(Snapshot);
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StartDeviceAsync(string deviceId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StopDeviceAsync(string deviceId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public StudioSessionSnapshot? GetSnapshot() => Snapshot;
         public Task TriggerEventAsync(string deviceId, string eventId, string parametersJson, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetVariableAsync(string deviceId, string name, string valueJson, CancellationToken cancellationToken = default) => Task.CompletedTask;

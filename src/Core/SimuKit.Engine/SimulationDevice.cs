@@ -17,28 +17,38 @@ namespace SimuKit.Engine;
 public sealed class SimulationDevice
 {
     private readonly SimulationSession _session;
-    private readonly DeviceRuntime _runtime;
+    private readonly string _deviceId;
 
-    internal SimulationDevice(SimulationSession session, DeviceRuntime runtime)
+    internal SimulationDevice(SimulationSession session, string deviceId)
     {
         _session = session;
-        _runtime = runtime;
+        _deviceId = deviceId;
     }
 
     /// <summary>Stable device ID.</summary>
-    public string Id => _runtime.DeviceId;
+    public string Id => _deviceId;
+
+    /// <summary>Whether this device currently owns active runtime resources.</summary>
+    public bool IsRunning => _session.IsDeviceRunning(_deviceId);
 
     /// <summary>Published transport endpoint after the session readiness barrier.</summary>
-    public SimulationEndpoint Endpoint => _runtime.Endpoint;
+    public SimulationEndpoint Endpoint => _session.TryGetEndpoint(_deviceId, out SimulationEndpoint? endpoint)
+        ? endpoint! : throw new InvalidOperationException($"Device '{_deviceId}' is stopped and has no active endpoint.");
 
     /// <summary>Current immutable behavior snapshot.</summary>
-    public DeviceSnapshot Snapshot => _runtime.Snapshot;
+    public DeviceSnapshot Snapshot => _session.GetDeviceSnapshot(_deviceId);
+
+    /// <summary>Starts this device's transport and workers within the current session.</summary>
+    public ValueTask StartAsync(CancellationToken cancellationToken = default) => _session.StartDeviceAsync(_deviceId, cancellationToken);
+
+    /// <summary>Stops this device and releases its transport resources while keeping the session alive.</summary>
+    public ValueTask StopAsync(CancellationToken cancellationToken = default) => _session.StopDeviceAsync(_deviceId, cancellationToken);
 
     /// <summary>Gets bounded history from a registered committed action executor, if that executor exposes history.</summary>
     public ImmutableArray<PluginActionHistoryEntry> GetPluginActionHistory(string pluginId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
-        return _runtime.GetActionHistory(pluginId);
+        return _session.GetRuntime(_deviceId).GetActionHistory(pluginId);
     }
 
     /// <summary>Waits for a committed action executor's bounded history to advance.</summary>
@@ -46,7 +56,7 @@ public sealed class SimulationDevice
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
         if (afterSequence < 0) throw new ArgumentOutOfRangeException(nameof(afterSequence));
-        return _runtime.WaitForActionHistoryChangeAsync(pluginId, afterSequence, cancellationToken);
+        return _session.GetRuntime(_deviceId).WaitForActionHistoryChangeAsync(pluginId, afterSequence, cancellationToken);
     }
 
     /// <summary>Serially processes an external named event and completes when the behavior plan is committed.</summary>
@@ -54,14 +64,14 @@ public sealed class SimulationDevice
     {
         ArgumentNullException.ThrowIfNull(deviceEvent);
         _session.EnsureRunning();
-        return _runtime.TriggerEventAsync(deviceEvent, cancellationToken);
+        return _session.GetRuntime(_deviceId).TriggerEventAsync(deviceEvent, cancellationToken);
     }
 
     /// <summary>Resets behavior and state generation; delayed sends from prior generations are discarded.</summary>
     public ValueTask ResetAsync(CancellationToken cancellationToken = default)
     {
         _session.EnsureRunning();
-        return _runtime.ResetAsync(cancellationToken);
+        return _session.GetRuntime(_deviceId).ResetAsync(cancellationToken);
     }
 
     /// <summary>Sets a declared runtime variable through the per-device actor.</summary>
@@ -70,7 +80,7 @@ public sealed class SimulationDevice
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         _session.EnsureRunning();
-        return _runtime.SetVariableAsync(name, value, cancellationToken);
+        return _session.GetRuntime(_deviceId).SetVariableAsync(name, value, cancellationToken);
     }
 
     /// <summary>Enables or disables one fault declared in the device profile.</summary>
@@ -78,7 +88,7 @@ public sealed class SimulationDevice
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(faultId);
         _session.EnsureRunning();
-        return _runtime.SetFaultEnabledAsync(faultId, enabled, cancellationToken);
+        return _session.GetRuntime(_deviceId).SetFaultEnabledAsync(faultId, enabled, cancellationToken);
     }
 
     /// <summary>Schedules an owned envelope through the bounded, ordered per-device outbox.</summary>
@@ -86,6 +96,6 @@ public sealed class SimulationDevice
     {
         ArgumentNullException.ThrowIfNull(envelope);
         _session.EnsureRunning();
-        return _runtime.ScheduleSendAsync(envelope, delay, cancellationToken);
+        return _session.GetRuntime(_deviceId).ScheduleSendAsync(envelope, delay, cancellationToken);
     }
 }

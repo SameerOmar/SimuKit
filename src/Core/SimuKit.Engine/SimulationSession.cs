@@ -6,6 +6,9 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.Immutable;
+using System.Collections.Concurrent;
+using System.Text.Json;
+using SimuKit.Abstractions.Diagnostics;
 using SimuKit.Abstractions.Models;
 using SimuKit.Engine.Internal;
 
@@ -14,7 +17,11 @@ namespace SimuKit.Engine;
 /// <summary>Owns one ready simulation session and all adapters, workers, queues, and bounded trace entries.</summary>
 public sealed class SimulationSession : IAsyncDisposable
 {
-    private readonly ImmutableArray<DeviceRuntime> _runtimes;
+    private readonly ImmutableArray<DeviceDefinition> _definitions;
+    private readonly ConcurrentDictionary<string, DeviceRuntime> _runtimes;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _deviceGates = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DeviceSnapshot> _lastSnapshots = new(StringComparer.Ordinal);
+    private readonly Func<string, CancellationToken, ValueTask<DeviceRuntime>> _runtimeFactory;
     private readonly Dictionary<string, SimulationDevice> _devices;
     private readonly EngineTraceBuffer _trace;
     private readonly CancellationTokenSource _lifetime;
@@ -26,17 +33,20 @@ public sealed class SimulationSession : IAsyncDisposable
         Guid id,
         SimulationDefinition definition,
         ImmutableArray<DeviceRuntime> runtimes,
+        Func<string, CancellationToken, ValueTask<DeviceRuntime>> runtimeFactory,
         EngineTraceBuffer trace,
         TimeProvider timeProvider,
         CancellationTokenSource lifetime)
     {
         Id = id;
         Definition = definition;
-        _runtimes = runtimes;
+        _definitions = definition.Devices.Where(device => device.Enabled).ToImmutableArray();
+        _runtimes = new ConcurrentDictionary<string, DeviceRuntime>(runtimes.ToDictionary(runtime => runtime.DeviceId, StringComparer.Ordinal), StringComparer.Ordinal);
+        _runtimeFactory = runtimeFactory;
         _trace = trace;
         TimeProvider = timeProvider;
         _lifetime = lifetime;
-        _devices = runtimes.ToDictionary(runtime => runtime.DeviceId, runtime => new SimulationDevice(this, runtime), StringComparer.Ordinal);
+        _devices = _definitions.ToDictionary(device => device.Id, device => new SimulationDevice(this, device.Id), StringComparer.Ordinal);
         foreach (DeviceRuntime runtime in runtimes)
         {
             runtime.SetFatalHandler(diagnostic => MarkFaulted(diagnostic));
@@ -73,8 +83,84 @@ public sealed class SimulationSession : IAsyncDisposable
         }
     }
 
-    /// <summary>Enabled device handles in definition order.</summary>
-    public ImmutableArray<SimulationDevice> Devices => _runtimes.Select(runtime => _devices[runtime.DeviceId]).ToImmutableArray();
+    /// <summary>Enabled device handles in definition order, including devices currently stopped.</summary>
+    public ImmutableArray<SimulationDevice> Devices => _definitions.Select(definition => _devices[definition.Id]).ToImmutableArray();
+
+    /// <summary>Checks whether one enabled device currently owns active runtime resources.</summary>
+    public bool IsDeviceRunning(string deviceId) => _runtimes.ContainsKey(deviceId);
+
+    /// <summary>Starts one enabled device within this session, leaving other device runtimes unchanged.</summary>
+    public async ValueTask StartDeviceAsync(string deviceId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+        EnsureRunning();
+        if (!_devices.ContainsKey(deviceId)) throw new KeyNotFoundException($"No enabled device named '{deviceId}' exists in this session.");
+        SemaphoreSlim gate = _deviceGates.GetOrAdd(deviceId, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureRunning();
+            if (_runtimes.ContainsKey(deviceId)) return;
+            using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+            DeviceRuntime runtime = await _runtimeFactory(deviceId, operation.Token).ConfigureAwait(false);
+            try
+            {
+                runtime.SetFatalHandler(diagnostic => MarkFaulted(diagnostic));
+                SimuKit.Abstractions.Diagnostics.Diagnostic[] diagnostics = runtime.ValidateBehaviorProfile().ToArray();
+                if (diagnostics.Any(diagnostic => diagnostic.Severity == SimuKit.Abstractions.Diagnostics.DiagnosticSeverity.Error))
+                    throw new SimulationEngineException("CFG_BEHAVIOR_INVALID", "Behavior profile failed semantic validation before device startup.", diagnostics);
+                await runtime.StartTransportAsync(operation.Token).ConfigureAwait(false);
+                await runtime.InitializeBehaviorAsync(operation.Token).ConfigureAwait(false);
+                await runtime.StartWorkersAsync(operation.Token).ConfigureAwait(false);
+                await runtime.StartIngressAsync(_lifetime.Token).ConfigureAwait(false);
+                EnsureRunning();
+                _lastSnapshots.TryRemove(deviceId, out _);
+                _runtimes[deviceId] = runtime;
+                Record("DeviceStarted", runtime);
+            }
+            catch
+            {
+                await runtime.StopAndDisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>Stops and releases one device's resources without stopping other devices in the session.</summary>
+    public async ValueTask StopDeviceAsync(string deviceId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+        EnsureRunning();
+        if (!_devices.ContainsKey(deviceId)) throw new KeyNotFoundException($"No enabled device named '{deviceId}' exists in this session.");
+        SemaphoreSlim gate = _deviceGates.GetOrAdd(deviceId, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureRunning();
+            if (!_runtimes.TryRemove(deviceId, out DeviceRuntime? runtime)) return;
+            _lastSnapshots[deviceId] = runtime.Snapshot;
+            await runtime.StopAndDisposeAsync().ConfigureAwait(false);
+            Record("DeviceStopped", runtime);
+        }
+        finally { gate.Release(); }
+    }
+
+    internal DeviceRuntime GetRuntime(string deviceId) => _runtimes.TryGetValue(deviceId, out DeviceRuntime? runtime)
+        ? runtime : throw new InvalidOperationException($"Device '{deviceId}' is stopped.");
+
+    internal DeviceSnapshot GetDeviceSnapshot(string deviceId) => _runtimes.TryGetValue(deviceId, out DeviceRuntime? runtime)
+        ? runtime.Snapshot
+        : _lastSnapshots.TryGetValue(deviceId, out DeviceSnapshot? snapshot)
+            ? new DeviceSnapshot(snapshot.DeviceId, "Stopped", snapshot.Variables, snapshot.Revision)
+            : new DeviceSnapshot(deviceId, "Stopped");
+
+    internal bool TryGetEndpoint(string deviceId, out SimulationEndpoint? endpoint)
+    {
+        if (_runtimes.TryGetValue(deviceId, out DeviceRuntime? runtime)) { endpoint = runtime.Endpoint; return true; }
+        endpoint = null;
+        return false;
+    }
 
     /// <summary>Bounded trace entries, oldest first.</summary>
     public ImmutableArray<EngineTraceRecord> Trace => _trace.Snapshot;
@@ -199,11 +285,12 @@ public sealed class SimulationSession : IAsyncDisposable
                 "A cancellation callback failed; session cleanup will continue.", SessionId: Id));
         }
 
-        for (int index = _runtimes.Length - 1; index >= 0; index--)
+        for (int index = _definitions.Length - 1; index >= 0; index--)
         {
             try
             {
-                await _runtimes[index].StopAndDisposeAsync().ConfigureAwait(false);
+                if (_runtimes.TryRemove(_definitions[index].Id, out DeviceRuntime? runtime))
+                    await runtime.StopAndDisposeAsync().ConfigureAwait(false);
             }
             catch (Exception exception)
             {
@@ -236,7 +323,7 @@ public sealed class SimulationSession : IAsyncDisposable
 
     internal async ValueTask StartIngressAsync(CancellationToken cancellationToken)
     {
-        foreach (DeviceRuntime runtime in _runtimes)
+        foreach (DeviceRuntime runtime in _runtimes.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await runtime.StartIngressAsync(_lifetime.Token).ConfigureAwait(false);

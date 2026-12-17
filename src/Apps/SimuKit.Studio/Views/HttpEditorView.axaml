@@ -1,0 +1,235 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimuKit.Studio.ViewModels"
+             x:Class="SimuKit.Studio.Views.HttpEditorView"
+             x:DataType="vm:StudioShellViewModel">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24,20,24,24" Spacing="14">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="HTTP Device Editor" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Configure a loopback HTTP endpoint, inspect the profile's behavior rules, and send requests to a running simulation."
+                     Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="Validate &amp; save profile" Classes="primary" VerticalAlignment="Center" Command="{Binding Workspace.ValidateCommand}" />
+      </Grid>
+
+      <Grid ColumnDefinitions="1.55*,14,*" RowDefinitions="Auto,*" RowSpacing="14">
+        <Border Classes="panel" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="HTTP profile" FontSize="18" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}" DisplayMemberBinding="{Binding Reference}" />
+            <TextBlock Text="HTTP transport endpoint" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" RowSpacing="8">
+              <TextBlock Text="Bind host" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Column="1" Text="{Binding Workspace.HttpBindHost}" />
+              <TextBlock Grid.Column="2" Text="Port" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Column="3" Text="{Binding Workspace.HttpBindPort}" />
+            </Grid>
+            <Button Content="Apply endpoint settings" Classes="primary" HorizontalAlignment="Left"
+                    Command="{Binding Workspace.ApplyHttpEndpointSettingsCommand}" IsEnabled="{Binding Workspace.IsHttpProfile}" />
+            <TextBlock Text="{Binding Workspace.HttpEndpointSettingsStatus}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="Select a profile using transport.http to edit endpoint settings."
+                       Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" IsVisible="{Binding Workspace.IsNotHttpProfile}" />
+            <Border Background="#17212D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,8,0,0">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="Route definitions" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Select a profile rule to edit its request matcher and response." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Content="Open Rules" Command="{Binding SelectModuleCommand}" CommandParameter="rules" VerticalAlignment="Center" />
+                </Grid>
+                <Border Background="#202C3B" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8">
+                  <Grid ColumnDefinitions="*,Auto,90,70" ColumnSpacing="8">
+                    <TextBlock Text="Method / path" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Grid.Column="1" Text="Rule" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Grid.Column="2" Text="Priority" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Grid.Column="3" Text="Status" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </Grid>
+                </Border>
+                <ListBox ItemsSource="{Binding Workspace.Rules}" SelectedItem="{Binding Workspace.SelectedRule}" MaxHeight="300">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StudioRuleViewModel">
+                      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,9">
+                        <Grid ColumnDefinitions="*,Auto,90,70" ColumnSpacing="8">
+                          <TextBlock Text="{Binding MatcherValue}" FontFamily="Consolas" VerticalAlignment="Center" TextWrapping="Wrap" />
+                          <TextBlock Grid.Column="1" Text="{Binding Id}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Priority}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="3" Text="{Binding ResponseStatusCode}" VerticalAlignment="Center" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Content="Add route" Command="{Binding Workspace.AddRuleCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="panel" Padding="16">
+          <StackPanel Spacing="9">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Route inspector" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="Edit the selected profile route and inspect its response configuration."
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+              </StackPanel>
+                <TextBlock Text="Selected route" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="7" RowSpacing="7">
+                  <TextBlock Text="Route ID" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedRule.Id}" />
+                  <TextBlock Grid.Row="1" Text="Priority" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Workspace.SelectedRule.Priority}" />
+                  <TextBlock Grid.Row="2" Text="Method + path" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.SelectedRule.MatcherValue}" PlaceholderText="GET /api/status" />
+                  <TextBlock Grid.Row="3" Text="Response code" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Workspace.SelectedRule.ResponseStatusCode}" />
+                  <TextBlock Grid.Row="4" Text="Type / delay" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,90" ColumnSpacing="7">
+                    <TextBox Text="{Binding Workspace.SelectedRule.ResponseContentType}" />
+                    <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedRule.ResponseDelayMs}" PlaceholderText="ms" />
+                  </Grid>
+                  <CheckBox Grid.Row="5" Grid.ColumnSpan="2" Content="Response body is a JSON value (objects, arrays, numbers or null)"
+                            IsChecked="{Binding Workspace.SelectedRule.ResponseBodyIsJson}" />
+                  <TextBlock Grid.Row="6" Text="Response body" VerticalAlignment="Top" Margin="0,5,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Workspace.SelectedRule.ResponseBody}" MinHeight="65" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" />
+                  <TextBlock Grid.Row="7" Grid.Column="1" Text="Response body JSON is invalid; profile synchronization is blocked until corrected."
+                             Foreground="{DynamicResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"
+                             IsVisible="{Binding Workspace.SelectedRule.HasInvalidResponseBody}" />
+                </Grid>
+                <Border Classes="panel" Padding="8">
+                  <StackPanel Spacing="6">
+                    <CheckBox Content="Request headers, query and body conditions" IsChecked="{Binding Workspace.HttpMatchEditorExpanded}" />
+                    <StackPanel Spacing="6" Margin="0,4,0,0" IsVisible="{Binding Workspace.HttpMatchEditorExpanded}">
+                    <TextBox Text="{Binding Workspace.SelectedRule.RequestContentType}" PlaceholderText="Required content type (optional)" />
+                    <TextBlock Text="Header conditions" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <ItemsControl ItemsSource="{Binding Workspace.SelectedRule.RequestHeaders}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StudioHttpMatchValueViewModel">
+                          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5" Margin="0,2">
+                            <TextBox Text="{Binding Name}" PlaceholderText="Header name" />
+                            <TextBox Grid.Column="1" Text="{Binding Value}" PlaceholderText="Required value" />
+                            <Button Grid.Column="2" Content="×" Command="{Binding $parent[UserControl].DataContext.Workspace.RemoveHttpRequestHeaderCommand}" CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="Add header condition" HorizontalAlignment="Left" Command="{Binding Workspace.AddHttpRequestHeaderCommand}" />
+                    <TextBlock Text="Query conditions" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <ItemsControl ItemsSource="{Binding Workspace.SelectedRule.RequestQuery}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StudioHttpMatchValueViewModel">
+                          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5" Margin="0,2">
+                            <TextBox Text="{Binding Name}" PlaceholderText="Query name" />
+                            <TextBox Grid.Column="1" Text="{Binding Value}" PlaceholderText="Required value" />
+                            <Button Grid.Column="2" Content="×" Command="{Binding $parent[UserControl].DataContext.Workspace.RemoveHttpRequestQueryCommand}" CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="Add query condition" HorizontalAlignment="Left" Command="{Binding Workspace.AddHttpRequestQueryCommand}" />
+                    <TextBlock Text="JSON body conditions" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <ItemsControl ItemsSource="{Binding Workspace.SelectedRule.BodyConditions}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StudioHttpBodyConditionViewModel">
+                          <Grid ColumnDefinitions="*,125,*,Auto" ColumnSpacing="5" Margin="0,2">
+                            <TextBox Text="{Binding JsonPath}" PlaceholderText="$.amount" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding $parent[UserControl].DataContext.Workspace.HttpBodyMatchOperations}" SelectedItem="{Binding Operation}" />
+                            <TextBox Grid.Column="2" Text="{Binding ValueJson}" PlaceholderText="JSON value" FontFamily="Consolas" />
+                            <Button Grid.Column="3" Content="×" Command="{Binding $parent[UserControl].DataContext.Workspace.RemoveHttpBodyConditionCommand}" CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="Add body condition" HorizontalAlignment="Left" Command="{Binding Workspace.AddHttpBodyConditionCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+                <Border Classes="panel" Padding="8" IsVisible="{Binding Workspace.SelectedRule.IsJsonResponseSelected}">
+                  <StackPanel Spacing="6">
+                    <CheckBox Content="Response headers" IsChecked="{Binding Workspace.HttpResponseHeadersExpanded}" />
+                    <StackPanel Spacing="6" Margin="0,4,0,0" IsVisible="{Binding Workspace.HttpResponseHeadersExpanded}">
+                    <ItemsControl ItemsSource="{Binding Workspace.SelectedRule.ResponseHeaders}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StudioHttpResponseHeaderViewModel">
+                          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5" Margin="0,2">
+                            <TextBox Text="{Binding Name}" PlaceholderText="Header name" />
+                            <TextBox Grid.Column="1" Text="{Binding Value}" PlaceholderText="Header value" />
+                            <Button Grid.Column="2" Content="×" Command="{Binding $parent[UserControl].DataContext.Workspace.RemoveHttpResponseHeaderCommand}" CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="Add response header" HorizontalAlignment="Left" Command="{Binding Workspace.AddHttpResponseHeaderCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Button Content="Duplicate" Command="{Binding Workspace.DuplicateRuleCommand}" IsEnabled="{Binding Workspace.HasSelectedRule}" />
+                  <Button Content="Delete route" Command="{Binding Workspace.DeleteRuleCommand}" IsEnabled="{Binding Workspace.HasSelectedRule}" />
+                </StackPanel>
+                <Border Background="#17212D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,6,0,0">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                      <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding Workspace.IsRunning}" />
+                      <TextBlock Grid.Column="1" Text="HTTP listener" FontWeight="SemiBold" />
+                    </Grid>
+                    <TextBlock Text="Active endpoint" FontSize="11" Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding Workspace.IsRunning}" />
+                    <TextBlock Text="Resolved after simulation starts" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.IsNotRunning}" />
+                    <TextBlock Text="{Binding Workspace.HttpEffectiveEndpointPreview}" FontFamily="Consolas" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="panel" Padding="16">
+          <Grid ColumnDefinitions="*,14,*">
+            <StackPanel Spacing="9">
+              <TextBlock Text="Actual request test" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Live requests go to the active local endpoint. Offline rule evaluation is labeled separately and sends no network traffic."
+                         Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="Active endpoint" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+              <TextBlock Text="{Binding Workspace.HttpEndpoint}" FontFamily="Consolas" />
+              <Grid ColumnDefinitions="100,*" ColumnSpacing="8">
+                <ComboBox ItemsSource="{Binding Workspace.HttpRequestMethods}" SelectedItem="{Binding Workspace.HttpRequestMethod}" />
+                <TextBox Grid.Column="1" Text="{Binding Workspace.HttpRequestPath}" PlaceholderText="/route?query=value" />
+              </Grid>
+              <TextBlock Text="Request headers (JSON object)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+              <TextBox Text="{Binding Workspace.HttpRequestHeadersJson}" FontFamily="Consolas" MinHeight="54" AcceptsReturn="True" />
+              <TextBlock Text="Request body" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+              <TextBox Text="{Binding Workspace.HttpRequestBody}" FontFamily="Consolas" MinHeight="80" AcceptsReturn="True" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Evaluate route offline" Command="{Binding Workspace.PreviewHttpRequestCommand}" />
+                <Button Content="Send actual HTTP request" Classes="primary" Command="{Binding Workspace.SendHttpRequestCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding Workspace.RulePreviewStatus}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="{Binding Workspace.HttpRequestStatus}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Spacing="9">
+              <TextBlock Text="Response" FontSize="18" FontWeight="SemiBold" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding Workspace.HttpResponseStatus}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding Workspace.HttpElapsedMilliseconds, StringFormat='{}{0:F1} ms'}" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </Grid>
+              <TextBlock Text="Response headers" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+              <TextBox Text="{Binding Workspace.HttpResponseHeaders}" FontFamily="Consolas" MinHeight="72" AcceptsReturn="True" IsReadOnly="True" />
+              <TextBlock Text="Response body" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+              <TextBox Text="{Binding Workspace.HttpResponseBody}" FontFamily="Consolas" MinHeight="170" AcceptsReturn="True" IsReadOnly="True" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <Expander Header="Advanced profile JSON">
+        <StackPanel Spacing="8" Margin="0,10,0,0">
+          <TextBox Text="{Binding Workspace.ProfileJson}" FontFamily="Consolas" FontSize="12" MinHeight="220"
+                   AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+          <Button Content="Format JSON" HorizontalAlignment="Left" Command="{Binding Workspace.FormatProfileJsonCommand}" />
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

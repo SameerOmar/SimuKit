@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
-    <ProjectReference Include="../SimuKit.Studio.Avalonia.Contracts/SimuKit.Studio.Avalonia.Contracts.csproj" />
+    <ProjectReference Include="../SimuKit.Studio.Contracts/SimuKit.Studio.Contracts.csproj" />
     <ProjectReference Include="../../Apps/SimuKit.Studio.Extensions/SimuKit.Studio.Extensions.csproj" />
   </ItemGroup>
 </Project>

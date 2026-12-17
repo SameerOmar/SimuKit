@@ -102,6 +102,53 @@ public sealed class SimulationSessionTests
         Assert.NotSame(state.Behaviors["alpha"], state.Behaviors["beta"]);
     }
 
+    /// <summary>Stops and restarts one device without affecting its peers in the same session.</summary>
+    [Fact]
+    public async Task DeviceCanStopAndRestartIndependently()
+    {
+        TestState state = new TestState(expectedReceivers: 2);
+        await using SimulationSession session = await CreateBuilder(state, "alpha", "beta").StartAsync().ConfigureAwait(true);
+        SimulationDevice alpha = session.GetDevice("alpha");
+        SimulationDevice beta = session.GetDevice("beta");
+        string betaEndpoint = beta.Endpoint.Address;
+
+        await alpha.StopAsync().ConfigureAwait(true);
+
+        Assert.False(alpha.IsRunning);
+        Assert.Equal("Stopped", alpha.Snapshot.State);
+        Assert.True(beta.IsRunning);
+        Assert.Equal(betaEndpoint, beta.Endpoint.Address);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await alpha.ResetAsync().ConfigureAwait(true)).ConfigureAwait(true);
+
+        await alpha.StartAsync().ConfigureAwait(true);
+
+        Assert.True(alpha.IsRunning);
+        Assert.StartsWith("fake://alpha", alpha.Endpoint.Address, StringComparison.Ordinal);
+        Assert.True(beta.IsRunning);
+        Assert.Equal(betaEndpoint, beta.Endpoint.Address);
+        Assert.Equal(2, session.Devices.Count(device => device.IsRunning));
+    }
+
+    /// <summary>Allows a caller to create a validated session with only one device initially active.</summary>
+    [Fact]
+    public async Task SessionCanStartWithSelectedDeviceOnly()
+    {
+        TestState state = new TestState(expectedReceivers: 1);
+        await using SimulationSession session = await CreateBuilder(state, "alpha", "beta").StartAsync(["alpha"]).ConfigureAwait(true);
+
+        Assert.True(session.GetDevice("alpha").IsRunning);
+        Assert.False(session.GetDevice("beta").IsRunning);
+        Assert.Equal("Stopped", session.GetDevice("beta").Snapshot.State);
+        state.FailStartDevice = "beta";
+        Assert.NotNull(await Record.ExceptionAsync(async () => await session.GetDevice("beta").StartAsync().ConfigureAwait(true)).ConfigureAwait(true));
+        Assert.True(session.GetDevice("alpha").IsRunning);
+        Assert.False(session.GetDevice("beta").IsRunning);
+        state.FailStartDevice = null;
+        await session.GetDevice("beta").StartAsync().ConfigureAwait(true);
+        Assert.True(session.GetDevice("alpha").IsRunning);
+        Assert.True(session.GetDevice("beta").IsRunning);
+    }
+
     /// <summary>Keeps state and adapter instances isolated across simultaneously running sessions.</summary>
     [Fact]
     public async Task ParallelSessionsKeepIndependentState()
@@ -489,7 +536,7 @@ public sealed class SimulationSessionTests
         public TaskCompletionSource ReleaseHold { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? FailStartDevice
         {
-            get; init;
+            get; set;
         }
         public string? BlockStartDevice
         {

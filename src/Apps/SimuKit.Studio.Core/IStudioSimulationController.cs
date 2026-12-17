@@ -12,8 +12,14 @@ public interface IStudioSimulationController : IAsyncDisposable
 {
     /// <summary>Starts a new isolated runtime after canonical validation succeeds.</summary>
     Task<StudioSessionSnapshot> StartAsync(string workspacePath, CancellationToken cancellationToken = default);
+    /// <summary>Creates an active workspace session with only the selected device started.</summary>
+    Task<StudioSessionSnapshot> StartDeviceSessionAsync(string workspacePath, string deviceId, CancellationToken cancellationToken = default);
     /// <summary>Stops the current runtime and releases acquired endpoints.</summary>
     Task StopAsync(CancellationToken cancellationToken = default);
+    /// <summary>Starts one configured device inside the active session.</summary>
+    Task StartDeviceAsync(string deviceId, CancellationToken cancellationToken = default);
+    /// <summary>Stops one device and releases its endpoint while keeping the session alive.</summary>
+    Task StopDeviceAsync(string deviceId, CancellationToken cancellationToken = default);
     /// <summary>Returns a bounded current snapshot.</summary>
     StudioSessionSnapshot? GetSnapshot();
     /// <summary>Clears retained trace history for the active simulator session without stopping it.</summary>

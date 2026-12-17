@@ -314,9 +314,9 @@ public sealed class ArchitectureBoundaryTests
 
     /// <summary>Confirms Avalonia is portable and WPF remains isolated to the preserved migration reference.</summary>
     [Fact]
-    public void StudioAvaloniaTargetsPortableFrameworkAndWpfRemainsIsolated()
+    public void StudioTargetsPortableFrameworkAndWpfRemainsIsolated()
     {
-        XDocument project = LoadProject("src/Apps/SimuKit.Studio.Avalonia/SimuKit.Studio.Avalonia.csproj");
+        XDocument project = LoadProject("src/Apps/SimuKit.Studio/SimuKit.Studio.csproj");
         Dictionary<string, string> properties = project.Root!.Elements("PropertyGroup").SelectMany(group => group.Elements())
             .ToDictionary(element => element.Name.LocalName, element => element.Value, StringComparer.OrdinalIgnoreCase);
 
@@ -330,13 +330,13 @@ public sealed class ArchitectureBoundaryTests
             .Select(Path.GetFullPath)
             .ToArray();
 
-        Assert.Equal([Path.GetFullPath(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/SimuKit.Studio.csproj"))], wpfProjects);
+        Assert.Equal([Path.GetFullPath(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/SimuKit.Studio.Wpf.Reference.csproj"))], wpfProjects);
         string solution = File.ReadAllText(Path.Combine(RepositoryRoot, "SimuKit.sln"));
         Assert.DoesNotContain("SimuKit-Studio.Mockup.csproj", solution, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("SimuKit.Studio.Avalonia.csproj", solution, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SimuKit.Studio.csproj", solution, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Confirms desktop framework references stay in the Avalonia presentation layer.</summary>
+    /// <summary>Confirms desktop framework references stay in the presentation layer.</summary>
     [Fact]
     public void AvaloniaReferencesDoNotLeakIntoCoreRuntimeOrTestingProjects()
     {
@@ -371,11 +371,11 @@ public sealed class ArchitectureBoundaryTests
         }
     }
 
-    /// <summary>Confirms the Studio composition root registers canonical workspace validation dependencies.</summary>
+    /// <summary>Confirms the preserved WPF reference composition registers canonical validation dependencies.</summary>
     [Fact]
     public void StudioCompositionRegistersConfigurationLoaderForWorkspaceValidation()
     {
-        string app = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/App.xaml.cs"));
+        string app = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/App.xaml.cs"));
 
         Assert.Contains("services.AddSingleton<SimulationConfigurationLoader>();", app, StringComparison.Ordinal);
         Assert.Contains("services.AddSingleton<WorkspaceValidator>();", app, StringComparison.Ordinal);
@@ -385,8 +385,8 @@ public sealed class ArchitectureBoundaryTests
     [Fact]
     public void StudioShellDeclaresKeyboardShortcutsAndAccessibleNames()
     {
-        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
-        string plugins = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/PluginsView.xaml"));
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/MainWindow.xaml"));
+        string plugins = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/PluginsView.xaml"));
         Assert.Contains("Modifiers=\"Control\"", xaml, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name", xaml, StringComparison.Ordinal);
         Assert.Contains("PasswordBox", plugins, StringComparison.Ordinal);
@@ -396,8 +396,8 @@ public sealed class ArchitectureBoundaryTests
     [Fact]
     public void StudioReadOnlyTextFieldsUseOneWayBindings()
     {
-        string reports = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/TestSessionsView.xaml"));
-        string dashboard = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/DashboardView.xaml"));
+        string reports = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/TestSessionsView.xaml"));
+        string dashboard = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/DashboardView.xaml"));
 
         Assert.Contains("Binding Workspace.ReportJson, Mode=OneWay", reports, StringComparison.Ordinal);
         Assert.Contains("Binding=\"{Binding Endpoint}\"", dashboard, StringComparison.Ordinal);
@@ -408,11 +408,11 @@ public sealed class ArchitectureBoundaryTests
     [Fact]
     public void StudioDashboardUsesLiveWorkspaceData()
     {
-        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
-        string dashboard = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/DashboardView.xaml"));
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/MainWindow.xaml"));
+        string dashboard = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/DashboardView.xaml"));
         string workspace = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.ViewModels/WorkspaceViewModel.cs"));
         string shell = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.ViewModels/StudioShellViewModel.cs"));
-        string app = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/App.xaml"));
+        string app = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/App.xaml"));
 
         Assert.Contains("Background=\"#111923\"", xaml, StringComparison.Ordinal);
         Assert.Contains("WindowStyle=\"None\"", xaml, StringComparison.Ordinal);
@@ -434,7 +434,7 @@ public sealed class ArchitectureBoundaryTests
     [Fact]
     public void StudioReferenceScreensResolveToProductionViews()
     {
-        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/MainWindow.xaml"));
+        string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/MainWindow.xaml"));
         (string View, string Route)[] routes =
         [
             ("DevicesView", "device-editor"), ("ProfilesView", "workspace"), ("SerialEditorView", "serial"),
@@ -446,28 +446,28 @@ public sealed class ArchitectureBoundaryTests
 
         foreach ((string view, string route) in routes)
         {
-            string viewPath = Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views", $"{view}.xaml");
+            string viewPath = Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views", $"{view}.xaml");
             Assert.True(File.Exists(viewPath), $"Missing production view {view}.");
             Assert.Contains($"studioViews:{view} Grid.Row=\"1\"", xaml, StringComparison.Ordinal);
             Assert.Contains($"ConverterParameter={route}", xaml, StringComparison.Ordinal);
         }
 
-        Assert.DoesNotContain("Cash Acceptor", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/DevicesView.xaml")), StringComparison.Ordinal);
-        Assert.DoesNotContain("COM10", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio/Views/SerialEditorView.xaml")), StringComparison.Ordinal);
+        Assert.DoesNotContain("Cash Acceptor", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/DevicesView.xaml")), StringComparison.Ordinal);
+        Assert.DoesNotContain("COM10", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/SerialEditorView.xaml")), StringComparison.Ordinal);
     }
 
-    /// <summary>Confirms cross-platform builds include Avalonia Studio and exclude the WPF migration reference.</summary>
+    /// <summary>Confirms cross-platform builds include the canonical Studio desktop and exclude the WPF reference.</summary>
     [Fact]
-    public void HeadlessSolutionFilterDoesNotIncludeStudio()
+    public void HeadlessSolutionFilterIncludesCanonicalStudioAndExcludesWpfReference()
     {
         using JsonDocument filter = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "SimuKit.Headless.slnf")));
         string[] projects = filter.RootElement.GetProperty("solution").GetProperty("projects")
             .EnumerateArray().Select(element => element.GetString()!).ToArray();
 
         Assert.Contains("src\\Core\\SimuKit.Engine\\SimuKit.Engine.csproj", projects);
-        Assert.Contains("src\\Apps\\SimuKit.Studio.Avalonia\\SimuKit.Studio.Avalonia.csproj", projects);
-        Assert.Contains("tests\\Unit\\SimuKit.Studio.Avalonia.Tests\\SimuKit.Studio.Avalonia.Tests.csproj", projects);
-        Assert.DoesNotContain(projects, path => path.Equals("src\\Apps\\SimuKit.Studio\\SimuKit.Studio.csproj", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("src\\Apps\\SimuKit.Studio\\SimuKit.Studio.csproj", projects);
+        Assert.Contains("tests\\Unit\\SimuKit.Studio.Desktop.Tests\\SimuKit.Studio.Desktop.Tests.csproj", projects);
+        Assert.DoesNotContain("src\\Apps\\SimuKit.Studio.Wpf.Reference\\SimuKit.Studio.Wpf.Reference.csproj", projects);
     }
 
     /// <summary>Ensures the core testing SDK uses public portable APIs and does not reference concrete plugins or WPF.</summary>
