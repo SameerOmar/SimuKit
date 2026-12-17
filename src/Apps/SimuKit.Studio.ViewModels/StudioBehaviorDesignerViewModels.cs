@@ -39,12 +39,12 @@ public partial class StudioBehaviorStateViewModel : ObservableObject
 public sealed class StudioBehaviorTransitionViewModel : ObservableObject
 {
     /// <summary>Creates a state transition edge.</summary>
-    public StudioBehaviorTransitionViewModel(string trigger, StudioBehaviorStateViewModel source, StudioBehaviorStateViewModel target, int lane = 0, bool showLabel = true, int labelLane = 0, StudioRuleViewModel? rule = null, StudioDeviceEventViewModel? deviceEvent = null, StudioRuleActionViewModel? action = null)
+    public StudioBehaviorTransitionViewModel(string trigger, StudioBehaviorStateViewModel source, StudioBehaviorStateViewModel target, int lane = 0, bool showLabel = true, int labelLane = 0, StudioRuleViewModel? rule = null, StudioSimulatorEventViewModel? simulatorEvent = null, StudioRuleActionViewModel? action = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         Trigger = trigger; Source = source; Target = target; Lane = Math.Max(0, lane); ShowLabel = showLabel; LabelLane = Math.Max(0, labelLane);
-        Rule = rule; DeviceEvent = deviceEvent; Action = action;
+        Rule = rule; SimulatorEvent = simulatorEvent; Action = action;
         source.PropertyChanged += StateChanged; target.PropertyChanged += StateChanged;
     }
     /// <summary>Rule or event that causes the transition.</summary>
@@ -62,7 +62,7 @@ public sealed class StudioBehaviorTransitionViewModel : ObservableObject
     /// <summary>Rule whose transition destination produced this edge, when rule-backed.</summary>
     public StudioRuleViewModel? Rule { get; }
     /// <summary>Event whose state action produced this edge, when event-backed.</summary>
-    public StudioDeviceEventViewModel? DeviceEvent { get; }
+    public StudioSimulatorEventViewModel? SimulatorEvent { get; }
     /// <summary>Specific state action represented by this edge, when event-backed.</summary>
     public StudioRuleActionViewModel? Action { get; }
     /// <summary>Line start x coordinate.</summary>
@@ -103,11 +103,11 @@ public partial class StudioBehaviorVariableViewModel : ObservableObject
     [ObservableProperty] private string _initialValueJson;
 }
 
-/// <summary>A device event with editable parameters and ordered behavior actions.</summary>
-public partial class StudioDeviceEventViewModel : ObservableObject
+/// <summary>A simulator event with editable parameters and ordered behavior actions.</summary>
+public partial class StudioSimulatorEventViewModel : ObservableObject
 {
     /// <summary>Creates an event editor model.</summary>
-    public StudioDeviceEventViewModel(string id, string displayName, string requiredState, string parametersJson, JsonObject original)
+    public StudioSimulatorEventViewModel(string id, string displayName, string requiredState, string parametersJson, JsonObject original)
     { ArgumentNullException.ThrowIfNull(original); _id = id; _displayName = displayName; _requiredState = requiredState; _parametersJson = parametersJson; Original = (JsonObject)original.DeepClone(); RefreshParametersFromJson(); }
     /// <summary>Cloned event declaration used to preserve extension properties.</summary>
     public JsonObject Original { get; }
@@ -322,7 +322,7 @@ public partial class StudioEventAllowedValueViewModel : ObservableObject
     [ObservableProperty] private string _text;
 }
 
-/// <summary>A value editor projected from an active device event's declared parameter schema.</summary>
+/// <summary>A value editor projected from an active simulator event's declared parameter schema.</summary>
 public partial class StudioLiveEventParameterViewModel : ObservableObject
 {
     /// <summary>Creates an editor for one runtime event parameter.</summary>

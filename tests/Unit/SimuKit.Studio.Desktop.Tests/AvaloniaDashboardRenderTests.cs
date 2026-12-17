@@ -37,7 +37,7 @@ public sealed class AvaloniaDashboardRenderTests
         StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
         string workspace = Path.Combine(FindRepositoryRoot(), "profiles", "server-demo.json");
         PumpUntilComplete(shell.Workspace.LoadAsync(workspace));
-        Assert.Single(shell.Workspace.DashboardDevices);
+        Assert.Single(shell.Workspace.DashboardSimulators);
         PumpUntilComplete(shell.Workspace.StartCommand.ExecuteAsync(null));
         Assert.True(shell.Workspace.IsRunning);
         shell.Workspace.HttpRequestMethod = "GET";
@@ -53,11 +53,11 @@ public sealed class AvaloniaDashboardRenderTests
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         Button dashboardRowStop = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "■ Stop"));
-        Assert.Same(shell.Workspace.ToggleDeviceCommand, dashboardRowStop.Command);
-        Assert.Equal(shell.Workspace.DashboardDevices.Single(), dashboardRowStop.CommandParameter);
-        Button addDeviceButton = window.GetVisualDescendants().OfType<Button>()
-            .Single(button => button.Content?.ToString()?.Contains("Add Device", StringComparison.Ordinal) == true);
-        Assert.NotNull(addDeviceButton.Command);
+        Assert.Same(shell.Workspace.ToggleSimulatorCommand, dashboardRowStop.Command);
+        Assert.Equal(shell.Workspace.DashboardSimulators.Single(), dashboardRowStop.CommandParameter);
+        Button addSimulatorButton = window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Content?.ToString()?.Contains("Add Simulator", StringComparison.Ordinal) == true);
+        Assert.NotNull(addSimulatorButton.Command);
         Expander savedFaultDefinitionsEditor = window.GetVisualDescendants().OfType<Expander>()
             .Single(expander => Equals(expander.Name, "DashboardSavedFaultDefinitionsExpander"));
         savedFaultDefinitionsEditor.IsExpanded = true;
@@ -84,12 +84,12 @@ public sealed class AvaloniaDashboardRenderTests
         StudioFaultDefinitionViewModel selectedFault = Assert.IsType<StudioFaultDefinitionViewModel>(shell.Workspace.SelectedDashboardFaultDefinition);
         Assert.Equal(selectedFault.StrategyId, faultStrategySelector.SelectedValue);
         Assert.Equal((decimal)selectedFault.DurationMs, faultDurationInput.Value);
-        TextBlock deviceStateText = window.GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => Equals(text.Name, "DashboardDeviceStateText"));
-        TextBlock deviceActivityText = window.GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => Equals(text.Name, "DashboardDeviceActivityText"));
-        Assert.Equal(shell.Workspace.DashboardDeviceStateLabel, deviceStateText.Text);
-        Assert.Equal(shell.Workspace.DashboardStateActivityLabel, deviceActivityText.Text);
+        TextBlock simulatorStateText = window.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => Equals(text.Name, "DashboardSimulatorStateText"));
+        TextBlock simulatorActivityText = window.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => Equals(text.Name, "DashboardSimulatorActivityText"));
+        Assert.Equal(shell.Workspace.DashboardSimulatorStateLabel, simulatorStateText.Text);
+        Assert.Equal(shell.Workspace.DashboardStateActivityLabel, simulatorActivityText.Text);
         Assert.Equal(1, window.GetVisualDescendants().OfType<Expander>().Count(expander => !Equals(expander.Name, "DashboardSavedFaultDefinitionsExpander")));
         ItemsControl dashboardTraffic = window.GetVisualDescendants().OfType<ItemsControl>()
             .Single(control => Equals(control.Name, "DashboardTrafficGrid"));
@@ -106,12 +106,12 @@ public sealed class AvaloniaDashboardRenderTests
         frame.Save(output, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         string savedFaultProfile = shell.Workspace.ProfileJson;
         PumpUntilComplete(shell.Workspace.ActivateRuntimeFaultCommand.ExecuteAsync(selectedFault));
-        Assert.True(shell.Workspace.SelectedDevice!.Faults.Single(fault => fault.Id == selectedFault.Id).Enabled);
+        Assert.True(shell.Workspace.SelectedSimulator!.Faults.Single(fault => fault.Id == selectedFault.Id).Enabled);
         Assert.Equal(savedFaultProfile, shell.Workspace.ProfileJson);
         Dispatcher.UIThread.RunJobs();
         Assert.True(clearFaultButton.IsEnabled);
         PumpUntilComplete(shell.Workspace.ClearRuntimeFaultCommand.ExecuteAsync(selectedFault));
-        Assert.False(shell.Workspace.SelectedDevice!.Faults.Single(fault => fault.Id == selectedFault.Id).Enabled);
+        Assert.False(shell.Workspace.SelectedSimulator!.Faults.Single(fault => fault.Id == selectedFault.Id).Enabled);
         Assert.Equal(savedFaultProfile, shell.Workspace.ProfileJson);
         PumpUntilComplete(shell.Workspace.StopCommand.ExecuteAsync(null));
         Dispatcher.UIThread.RunJobs();
@@ -243,9 +243,9 @@ public sealed class AvaloniaDashboardRenderTests
         }
     }
 
-    /// <summary>Renders the production device inventory and checks selection, runtime scope, and editor navigation.</summary>
+    /// <summary>Renders the production Simulator inventory and checks selection, runtime scope, and editor navigation.</summary>
     [AvaloniaFact]
-    public async Task ProductionDevicesRouteShowsWorkspaceInventoryAndBoundCommands()
+    public async Task ProductionSimulatorsRouteShowsWorkspaceInventoryAndBoundCommands()
     {
         using IHost host = StudioComposition.CreateHost();
         await host.StartAsync().ConfigureAwait(true);
@@ -253,84 +253,84 @@ public sealed class AvaloniaDashboardRenderTests
         StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
         string workspace = Path.Combine(FindRepositoryRoot(), "profiles", "simulator.json");
         PumpUntilComplete(shell.Workspace.LoadAsync(workspace));
-        shell.SelectModuleCommand.Execute("device-editor");
-        Assert.True(shell.IsDevicesSelected);
-        Assert.Equal(2, shell.Workspace.DashboardDeviceCount);
-        Assert.Equal(1, shell.Workspace.DashboardSerialDeviceCount);
-        Assert.Equal(1, shell.Workspace.DashboardHttpDeviceCount);
+        shell.SelectModuleCommand.Execute("simulator-editor");
+        Assert.True(shell.IsSimulatorsSelected);
+        Assert.Equal(2, shell.Workspace.DashboardSimulatorCount);
+        Assert.Equal(1, shell.Workspace.DashboardSerialSimulatorCount);
+        Assert.Equal(1, shell.Workspace.DashboardHttpSimulatorCount);
 
         MainWindow window = new(shell) { Width = 1536, Height = 1024 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Devices"));
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Simulators"));
         ListBox inventory = window.GetVisualDescendants().OfType<ListBox>()
-            .Single(list => ReferenceEquals(list.ItemsSource, shell.Workspace.DashboardDevices));
+            .Single(list => ReferenceEquals(list.ItemsSource, shell.Workspace.DashboardSimulators));
         Assert.Equal(2, inventory.ItemCount);
-        Assert.Equal("cash-acceptor", shell.Workspace.SelectedDashboardDevice?.Id);
+        Assert.Equal("cash-acceptor", shell.Workspace.SelectedDashboardSimulator?.Id);
 
-        Assert.False(shell.Workspace.HasSelectedRuntimeDevice);
+        Assert.False(shell.Workspace.HasSelectedRuntimeSimulator);
 
         Button start = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "▶ Start all enabled"));
         Button stop = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "■ Stop all"));
-        Button importProfile = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Import device profile"));
+        Button importProfile = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Import simulator profile"));
         Button reset = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Reset selected"));
         Assert.Same(shell.Workspace.StartCommand, start.Command);
         Assert.Same(shell.Workspace.StopCommand, stop.Command);
-        Assert.Same(shell.Workspace.ImportDeviceProfileCommand, importProfile.Command);
+        Assert.Same(shell.Workspace.ImportSimulatorProfileCommand, importProfile.Command);
         Assert.True(importProfile.IsEnabled);
-        Assert.Same(shell.Workspace.ResetDeviceCommand, reset.Command);
+        Assert.Same(shell.Workspace.ResetSimulatorCommand, reset.Command);
         Assert.False(reset.IsEnabled);
 
         using (global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
-            throw new InvalidOperationException("The production Devices route did not produce a rendered frame."))
+            throw new InvalidOperationException("The production Simulators route did not produce a rendered frame."))
         {
             Assert.Equal(new PixelSize(1536, 1024), frame.PixelSize);
-            string output = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "devices-headless.png");
+            string output = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "Simulators-headless.png");
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             frame.Save(output, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
         string sourceProfiles = Path.Combine(FindRepositoryRoot(), "profiles");
-        string temporaryWorkspaceRoot = Path.Combine(Path.GetTempPath(), "simukit-avalonia-device-route", Guid.NewGuid().ToString("N"));
+        string temporaryWorkspaceRoot = Path.Combine(Path.GetTempPath(), "simukit-avalonia-Simulator-route", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporaryWorkspaceRoot);
         File.Copy(Path.Combine(sourceProfiles, "simulator.json"), Path.Combine(temporaryWorkspaceRoot, "simulator.json"));
         File.Copy(Path.Combine(sourceProfiles, "cash-acceptor.json"), Path.Combine(temporaryWorkspaceRoot, "cash-acceptor.json"));
         File.Copy(Path.Combine(sourceProfiles, "payment-terminal.json"), Path.Combine(temporaryWorkspaceRoot, "payment-terminal.json"));
         PumpUntilComplete(shell.Workspace.LoadAsync(Path.Combine(temporaryWorkspaceRoot, "simulator.json")));
         inventory = window.GetVisualDescendants().OfType<ListBox>()
-            .Single(list => ReferenceEquals(list.ItemsSource, shell.Workspace.DashboardDevices));
-        StudioDashboardDeviceViewModel httpDevice = shell.Workspace.DashboardDevices.Single(device => device.Id == "payment-terminal");
-        inventory.SelectedItem = httpDevice;
+            .Single(list => ReferenceEquals(list.ItemsSource, shell.Workspace.DashboardSimulators));
+        StudioDashboardSimulatorViewModel httpSimulator = shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "payment-terminal");
+        inventory.SelectedItem = httpSimulator;
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal("payment-terminal", shell.Workspace.SelectedDashboardDevice?.Id);
+        Assert.Equal("payment-terminal", shell.Workspace.SelectedDashboardSimulator?.Id);
         Assert.Equal("payment-terminal.json", shell.Workspace.SelectedProfile?.Reference);
-        Button editRow = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Edit") && Equals(button.CommandParameter, httpDevice));
-        Button liveRow = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Live controls") && Equals(button.CommandParameter, httpDevice));
+        Button editRow = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Edit") && Equals(button.CommandParameter, httpSimulator));
+        Button liveRow = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Live controls") && Equals(button.CommandParameter, httpSimulator));
         Button protocolDesigner = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Protocol designer"));
-        Assert.Same(shell.EditDeviceCommand, editRow.Command);
-        Assert.Same(shell.OpenDeviceLiveControlsCommand, liveRow.Command);
+        Assert.Same(shell.EditSimulatorCommand, editRow.Command);
+        Assert.Same(shell.OpenSimulatorLiveControlsCommand, liveRow.Command);
         Assert.Same(shell.SelectModuleCommand, protocolDesigner.Command);
-        shell.EditDeviceCommand.Execute(httpDevice);
+        shell.EditSimulatorCommand.Execute(httpSimulator);
         Assert.True(shell.IsHttpEditorSelected);
-        Assert.Equal("payment-terminal", shell.Workspace.SelectedDashboardDevice?.Id);
-        shell.SelectModuleCommand.Execute("device-editor");
-        shell.OpenDeviceLiveControlsCommand.Execute(httpDevice);
+        Assert.Equal("payment-terminal", shell.Workspace.SelectedDashboardSimulator?.Id);
+        shell.SelectModuleCommand.Execute("simulator-editor");
+        shell.OpenSimulatorLiveControlsCommand.Execute(httpSimulator);
         Assert.True(shell.IsLiveControlsSelected);
-        Assert.Equal("payment-terminal", shell.Workspace.SelectedDashboardDevice?.Id);
-        shell.SelectModuleCommand.Execute("device-editor");
+        Assert.Equal("payment-terminal", shell.Workspace.SelectedDashboardSimulator?.Id);
+        shell.SelectModuleCommand.Execute("simulator-editor");
         Dispatcher.UIThread.RunJobs();
-        StudioDashboardDeviceViewModel currentHttpDevice = shell.Workspace.DashboardDevices.Single(device => device.Id == "payment-terminal");
-        Button httpStart = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "▶ Start") && Equals(button.CommandParameter, currentHttpDevice));
-        Assert.Same(shell.Workspace.ToggleDeviceCommand, httpStart.Command);
+        StudioDashboardSimulatorViewModel currentHttpSimulator = shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "payment-terminal");
+        Button httpStart = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "▶ Start") && Equals(button.CommandParameter, currentHttpSimulator));
+        Assert.Same(shell.Workspace.ToggleSimulatorCommand, httpStart.Command);
         Assert.True(httpStart.IsEnabled);
-        PumpUntilComplete(shell.Workspace.ToggleDeviceCommand.ExecuteAsync(currentHttpDevice));
-        Assert.True(shell.Workspace.DashboardDevices.Single(device => device.Id == "payment-terminal").IsRunning);
-        Assert.False(shell.Workspace.DashboardDevices.Single(device => device.Id == "cash-acceptor").IsRunning);
-        Assert.StartsWith("http://127.0.0.1:", shell.Workspace.DashboardDevices.Single(device => device.Id == "payment-terminal").Endpoint, StringComparison.Ordinal);
-        Button httpStop = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "■ Stop") && Equals(button.CommandParameter, shell.Workspace.DashboardDevices.Single(device => device.Id == "payment-terminal")));
-        PumpUntilComplete(shell.Workspace.ToggleDeviceCommand.ExecuteAsync(httpStop.CommandParameter));
-        Assert.False(shell.Workspace.DashboardDevices.Single(device => device.Id == "payment-terminal").IsRunning);
-        Assert.Equal(0, shell.Workspace.DashboardRunningDeviceCount);
+        PumpUntilComplete(shell.Workspace.ToggleSimulatorCommand.ExecuteAsync(currentHttpSimulator));
+        Assert.True(shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "payment-terminal").IsRunning);
+        Assert.False(shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "cash-acceptor").IsRunning);
+        Assert.StartsWith("http://127.0.0.1:", shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "payment-terminal").Endpoint, StringComparison.Ordinal);
+        Button httpStop = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "■ Stop") && Equals(button.CommandParameter, shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "payment-terminal")));
+        PumpUntilComplete(shell.Workspace.ToggleSimulatorCommand.ExecuteAsync(httpStop.CommandParameter));
+        Assert.False(shell.Workspace.DashboardSimulators.Single(Simulator => Simulator.Id == "payment-terminal").IsRunning);
+        Assert.Equal(0, shell.Workspace.DashboardRunningSimulatorCount);
         shell.SelectModuleCommand.Execute("http");
         Assert.True(shell.IsHttpEditorSelected);
         window.Close();
@@ -369,7 +369,7 @@ public sealed class AvaloniaDashboardRenderTests
         ListBox workflow = window.GetVisualDescendants().OfType<ListBox>()
             .Single(list => ReferenceEquals(list.ItemsSource, shell.Scenario.Steps));
         Assert.Equal(4, workflow.ItemCount);
-        Assert.True(shell.Scenario.SelectedStep!.Settings.Single(setting => setting.Name == "deviceId").IsStringEditor);
+        Assert.True(shell.Scenario.SelectedStep!.Settings.Single(setting => setting.Name == "simulatorId").IsStringEditor);
         Assert.True(shell.Scenario.SelectedStep.Settings.Single(setting => setting.Name == "timeoutMs").IsIntegerEditor);
         foreach (string commandName in new[] { "Open", "New", "Save", "Validate", "Run scenario" })
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, commandName) && button.Command is not null);
@@ -384,8 +384,8 @@ public sealed class AvaloniaDashboardRenderTests
         }
 
         StudioScenarioStepViewModel originalStep = shell.Scenario.Steps[0];
-        originalStep.Id = "await-cash-device-edited";
-        Assert.Contains("await-cash-device-edited", shell.Scenario.ScenarioJson, StringComparison.Ordinal);
+        originalStep.Id = "await-cash-Simulator-edited";
+        Assert.Contains("await-cash-Simulator-edited", shell.Scenario.ScenarioJson, StringComparison.Ordinal);
         Assert.Contains("preserve-me", shell.Scenario.ScenarioJson, StringComparison.Ordinal);
         string lastValidJson = shell.Scenario.ScenarioJson;
         originalStep.Settings.Single(setting => setting.Name == "timeoutMs").ValueJson = "{invalid";
@@ -706,7 +706,7 @@ public sealed class AvaloniaDashboardRenderTests
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Logs & Traces"));
         ListBox trace = window.GetVisualDescendants().OfType<ListBox>().Single(list => list.Name == "TraceList");
         Assert.Equal(shell.Workspace.VisibleTrafficCount, trace.ItemCount);
-        Assert.Contains(shell.Workspace.TrafficDeviceOptions, option => option != "All devices");
+        Assert.Contains(shell.Workspace.TrafficSimulatorOptions, option => option != "All Simulators");
         Assert.Contains(shell.Workspace.TrafficMessageTypeOptions, option => option != "All types");
         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Export trace") && ReferenceEquals(button.Command, shell.Workspace.ExportTrafficCommand));
         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Clear display") && ReferenceEquals(button.Command, shell.Workspace.ClearDisplayedTrafficCommand));
@@ -724,7 +724,7 @@ public sealed class AvaloniaDashboardRenderTests
         }
 
         int allRecords = shell.Workspace.VisibleTrafficCount;
-        shell.Workspace.SelectedTrafficDevice = shell.Workspace.TrafficDeviceOptions.First(option => option != "All devices");
+        shell.Workspace.SelectedTrafficSimulator = shell.Workspace.TrafficSimulatorOptions.First(option => option != "All Simulators");
         Assert.InRange(shell.Workspace.VisibleTrafficCount, 1, allRecords);
         string selectedType = shell.Workspace.VisibleTraffic[0].Kind;
         shell.Workspace.SelectedTrafficMessageType = selectedType;
@@ -786,8 +786,8 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "＋ Add fault") && ReferenceEquals(button.Command, shell.Workspace.AddFaultDefinitionCommand));
 
             PumpUntilComplete(shell.Workspace.ActivateRuntimeFaultCommand.ExecuteAsync(fault));
-            Assert.True(shell.Workspace.SelectedDevice!.Faults.Single(item => item.Id == fault.Id).Enabled,
-                $"{shell.Workspace.Status} Device={shell.Workspace.SelectedDevice.Id}; selected={string.Join(',', shell.Workspace.SelectedDevice.Faults.Select(item => $"{item.Id}:{item.Enabled}"))}; session={string.Join(',', shell.Workspace.Session!.Devices.Single().Faults.Select(item => $"{item.Id}:{item.Enabled}"))}");
+            Assert.True(shell.Workspace.SelectedSimulator!.Faults.Single(item => item.Id == fault.Id).Enabled,
+                $"{shell.Workspace.Status} Simulator={shell.Workspace.SelectedSimulator.Id}; selected={string.Join(',', shell.Workspace.SelectedSimulator.Faults.Select(item => $"{item.Id}:{item.Enabled}"))}; session={string.Join(',', shell.Workspace.Session!.Simulators.Single().Faults.Select(item => $"{item.Id}:{item.Enabled}"))}");
             Assert.False(JsonNode.Parse(shell.Workspace.SelectedProfile!.Json)!["faults"]!.AsArray()
                 .Single(item => item!["id"]!.GetValue<string>() == fault.Id)!["enabled"]!.GetValue<bool>());
             Assert.Equal(1, shell.Workspace.ActiveRuntimeFaultCount);
@@ -802,7 +802,7 @@ public sealed class AvaloniaDashboardRenderTests
             }
 
             PumpUntilComplete(shell.Workspace.ClearRuntimeFaultCommand.ExecuteAsync(fault));
-            Assert.False(shell.Workspace.SelectedDevice!.Faults.Single(item => item.Id == fault.Id).Enabled);
+            Assert.False(shell.Workspace.SelectedSimulator!.Faults.Single(item => item.Id == fault.Id).Enabled);
             Assert.False(JsonNode.Parse(shell.Workspace.SelectedProfile!.Json)!["faults"]!.AsArray()
                 .Single(item => item!["id"]!.GetValue<string>() == fault.Id)!["enabled"]!.GetValue<bool>());
             Assert.Contains("saved profile definition was retained", shell.Workspace.Status, StringComparison.OrdinalIgnoreCase);
@@ -940,7 +940,7 @@ public sealed class AvaloniaDashboardRenderTests
                 Theme = "Light",
                 DefaultWorkspaceLocation = Path.Combine(directory, "workspace.json"),
                 RecentWorkspaces = ["/tmp/workspace.json", "/tmp/workspace.json"],
-                RecentDeviceProfiles = ["payment-terminal.json"],
+                RecentSimulatorProfiles = ["payment-terminal.json"],
                 PluginDiscoveryDirectories = [Path.Combine(directory, "plugins")],
                 PreferredVirtualPortProvider = "virtualport.existing",
                 DefaultSimulationTimeoutSeconds = 90,
@@ -1070,7 +1070,7 @@ public sealed class AvaloniaDashboardRenderTests
 
     /// <summary>Exercises live variable, event and fault operations against an active production simulation.</summary>
     [AvaloniaFact]
-    public async Task ProductionLiveControlsOperateOnActiveDeviceAndCapturePng()
+    public async Task ProductionLiveControlsOperateOnActiveSimulatorAndCapturePng()
     {
         using IHost host = StudioComposition.CreateHost();
         await host.StartAsync().ConfigureAwait(true);
@@ -1102,14 +1102,14 @@ public sealed class AvaloniaDashboardRenderTests
         MainWindow window = new(shell) { Width = 1536, Height = 1024 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
-        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Live Device Controls"));
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Live Simulator Controls"));
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "No active simulation"));
         Button startSimulation = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Start simulation"));
         Assert.Same(shell.Workspace.StartCommand, startSimulation.Command);
         PumpUntilComplete(shell.Workspace.StartCommand.ExecuteAsync(null));
         Assert.True(shell.Workspace.IsRunning);
-        Assert.Equal("cash-acceptor", shell.Workspace.SelectedDevice?.Id);
-        Assert.Equal("Enabled", shell.Workspace.SelectedDevice?.State);
+        Assert.Equal("cash-acceptor", shell.Workspace.SelectedSimulator?.Id);
+        Assert.Equal("Enabled", shell.Workspace.SelectedSimulator?.State);
         Assert.Equal("InsertBanknote", shell.Workspace.SelectedEventId);
         StudioLiveEventParameterViewModel denomination = Assert.Single(shell.Workspace.LiveEventParameters);
         Assert.Equal("50", denomination.AllowedValues[3]);
@@ -1119,58 +1119,58 @@ public sealed class AvaloniaDashboardRenderTests
         PumpUntilComplete(shell.Workspace.TriggerEventCommand.ExecuteAsync(null));
         Assert.Contains("Triggered event 'InsertBanknote'", shell.Workspace.Status, StringComparison.Ordinal);
         Assert.True(shell.Workspace.LiveEventParameters.Count > 0,
-            $"Live event inputs cleared after dispatch: selectedDevice={shell.Workspace.SelectedDevice?.Id ?? "<none>"}, event={shell.Workspace.SelectedEventId ?? "<none>"}, sessionDevices={string.Join(",", shell.Workspace.Session?.Devices.Select(item => item.Id) ?? [])}, profileEvents={string.Join(",", shell.Workspace.DeviceEvents.Select(item => item.Id))}, status={shell.Workspace.Status}");
+            $"Live event inputs cleared after dispatch: selectedSimulator={shell.Workspace.SelectedSimulator?.Id ?? "<none>"}, event={shell.Workspace.SelectedEventId ?? "<none>"}, sessionSimulators={string.Join(",", shell.Workspace.Session?.Simulators.Select(item => item.Id) ?? [])}, profileEvents={string.Join(",", shell.Workspace.SimulatorEvents.Select(item => item.Id))}, status={shell.Workspace.Status}");
         Assert.Equal("50", Assert.Single(shell.Workspace.LiveEventParameters).Value);
-        Assert.Equal(150, shell.Workspace.SelectedDevice!.Variables["totalAccepted"].GetInt32());
-        Assert.Equal(3, shell.Workspace.SelectedDevice.Variables["banknoteCount"].GetInt32());
+        Assert.Equal(150, shell.Workspace.SelectedSimulator!.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(3, shell.Workspace.SelectedSimulator.Variables["banknoteCount"].GetInt32());
 
         shell.Workspace.VariableName = "totalAccepted";
         shell.Workspace.VariableValueJson = "150";
         Button setVariable = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Set variable"));
         Assert.Same(shell.Workspace.SetVariableCommand, setVariable.Command);
         PumpUntilComplete(shell.Workspace.SetVariableCommand.ExecuteAsync(null));
-        Assert.Equal(150, shell.Workspace.SelectedDevice!.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(150, shell.Workspace.SelectedSimulator!.Variables["totalAccepted"].GetInt32());
 
-        StudioFaultSnapshot fault = Assert.Single(shell.Workspace.SelectedDevice.Faults);
+        StudioFaultSnapshot fault = Assert.Single(shell.Workspace.SelectedSimulator.Faults);
         Assert.False(fault.Enabled);
         Button toggleFault = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Toggle"));
         Assert.Same(shell.Workspace.ToggleFaultCommand, toggleFault.Command);
         PumpUntilComplete(shell.Workspace.ToggleFaultCommand.ExecuteAsync(fault));
-        Assert.True(Assert.Single(shell.Workspace.SelectedDevice!.Faults).Enabled);
+        Assert.True(Assert.Single(shell.Workspace.SelectedSimulator!.Faults).Enabled);
         Button clearFaults = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Clear active faults"));
-        Assert.Same(shell.Workspace.ClearSelectedDeviceFaultsCommand, clearFaults.Command);
-        PumpUntilComplete(shell.Workspace.ClearSelectedDeviceFaultsCommand.ExecuteAsync(null));
-        Assert.False(Assert.Single(shell.Workspace.SelectedDevice!.Faults).Enabled);
+        Assert.Same(shell.Workspace.ClearSelectedSimulatorFaultsCommand, clearFaults.Command);
+        PumpUntilComplete(shell.Workspace.ClearSelectedSimulatorFaultsCommand.ExecuteAsync(null));
+        Assert.False(Assert.Single(shell.Workspace.SelectedSimulator!.Faults).Enabled);
         Assert.True(shell.Workspace.IsRunning);
-        Assert.Equal("cash-acceptor", shell.Workspace.SelectedLiveDeviceId);
-        Assert.True(shell.Workspace.HasSelectedDeviceEvents);
+        Assert.Equal("cash-acceptor", shell.Workspace.SelectedLiveSimulatorId);
+        Assert.True(shell.Workspace.HasSelectedSimulatorEvents);
         Assert.True(executeEvent.IsEnabled);
         Assert.True(setVariable.IsEnabled);
         Assert.True(clearFaults.IsEnabled);
 
         Dispatcher.UIThread.RunJobs();
         Assert.True(shell.Workspace.IsRunning);
-        Assert.True(shell.Workspace.HasSelectedDeviceEvents);
+        Assert.True(shell.Workspace.HasSelectedSimulatorEvents);
         Assert.True(executeEvent.IsEnabled);
         Assert.True(setVariable.IsEnabled);
         Assert.True(clearFaults.IsEnabled);
-        Assert.Equal("cash-acceptor", shell.Workspace.SelectedDevice?.Id);
-        Assert.Equal("cash-acceptor", shell.Workspace.SelectedLiveDeviceId);
-        ComboBox liveDeviceSelector = window.GetVisualDescendants().OfType<ComboBox>()
-            .Single(comboBox => comboBox.Name == "LiveDeviceSelector");
-        Assert.Equal("cash-acceptor", (liveDeviceSelector.SelectedItem as StudioRuntimeDeviceOption)?.Id);
-        StudioRuntimeDeviceOption paymentOption = shell.Workspace.RuntimeDeviceOptions.Single(option => option.Id == "payment-terminal");
-        liveDeviceSelector.SelectedItem = paymentOption;
+        Assert.Equal("cash-acceptor", shell.Workspace.SelectedSimulator?.Id);
+        Assert.Equal("cash-acceptor", shell.Workspace.SelectedLiveSimulatorId);
+        ComboBox liveSimulatorSelector = window.GetVisualDescendants().OfType<ComboBox>()
+            .Single(comboBox => comboBox.Name == "LiveSimulatorSelector");
+        Assert.Equal("cash-acceptor", (liveSimulatorSelector.SelectedItem as StudioRuntimeSimulatorOption)?.Id);
+        StudioRuntimeSimulatorOption paymentOption = shell.Workspace.RuntimeSimulatorOptions.Single(option => option.Id == "payment-terminal");
+        liveSimulatorSelector.SelectedItem = paymentOption;
         Dispatcher.UIThread.RunJobs();
-        string paymentEndpoint = shell.Workspace.Session!.Devices.Single(device => device.Id == "payment-terminal").Endpoint;
-        Assert.Equal("payment-terminal", shell.Workspace.SelectedDevice?.Id);
-        Assert.Equal(paymentEndpoint, shell.Workspace.SelectedDevice?.Endpoint);
-        Assert.Equal(paymentEndpoint, window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "LiveDeviceEndpoint").Text);
-        liveDeviceSelector.SelectedItem = shell.Workspace.RuntimeDeviceOptions.Single(option => option.Id == "cash-acceptor");
+        string paymentEndpoint = shell.Workspace.Session!.Simulators.Single(Simulator => Simulator.Id == "payment-terminal").Endpoint;
+        Assert.Equal("payment-terminal", shell.Workspace.SelectedSimulator?.Id);
+        Assert.Equal(paymentEndpoint, shell.Workspace.SelectedSimulator?.Endpoint);
+        Assert.Equal(paymentEndpoint, window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "LiveSimulatorEndpoint").Text);
+        liveSimulatorSelector.SelectedItem = shell.Workspace.RuntimeSimulatorOptions.Single(option => option.Id == "cash-acceptor");
         Dispatcher.UIThread.RunJobs();
-        string cashEndpoint = shell.Workspace.Session.Devices.Single(device => device.Id == "cash-acceptor").Endpoint;
-        Assert.Equal("cash-acceptor", shell.Workspace.SelectedDevice?.Id);
-        Assert.Equal(cashEndpoint, window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "LiveDeviceEndpoint").Text);
+        string cashEndpoint = shell.Workspace.Session.Simulators.Single(Simulator => Simulator.Id == "cash-acceptor").Endpoint;
+        Assert.Equal("cash-acceptor", shell.Workspace.SelectedSimulator?.Id);
+        Assert.Equal(cashEndpoint, window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "LiveSimulatorEndpoint").Text);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         Assert.True(executeEvent.IsEnabled);
         Assert.Equal(global::Avalonia.Media.Color.Parse("#1478F2"),
@@ -1178,7 +1178,7 @@ public sealed class AvaloniaDashboardRenderTests
         Assert.True(setVariable.IsEnabled);
         Assert.True(clearFaults.IsEnabled);
         using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
-            throw new InvalidOperationException("The production Live Device Controls route did not produce a rendered frame.");
+            throw new InvalidOperationException("The production Live Simulator Controls route did not produce a rendered frame.");
         Assert.Equal(new PixelSize(1536, 1024), frame.PixelSize);
         string output = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "live-controls-headless.png");
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -1198,7 +1198,7 @@ public sealed class AvaloniaDashboardRenderTests
         string workspace = Path.Combine(FindRepositoryRoot(), "profiles", "simulator.json");
         PumpUntilComplete(shell.Workspace.LoadAsync(workspace));
         shell.Workspace.SelectedProfile = shell.Workspace.Profiles.Single(profile => profile.Reference == "cash-acceptor.json");
-        shell.Workspace.SelectedDevice = new StudioDeviceSnapshot("cash-acceptor", "Cash Acceptor", "Enabled", "COM10",
+        shell.Workspace.SelectedSimulator = new StudioSimulatorSnapshot("cash-acceptor", "Cash Acceptor", "Enabled", "COM10",
             ImmutableDictionary<string, JsonElement>.Empty, ImmutableArray.Create("InsertBanknote"), ImmutableArray<StudioFaultSnapshot>.Empty);
 
         StudioLiveEventParameterViewModel parameter = Assert.Single(shell.Workspace.LiveEventParameters);
@@ -1777,12 +1777,12 @@ public sealed class AvaloniaDashboardRenderTests
             frame.Save(output, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
 
-        StudioDeviceEventViewModel eventForActionEdit = shell.Workspace.DeviceEvents[0];
-        shell.Workspace.SelectedDeviceEvent = eventForActionEdit;
+        StudioSimulatorEventViewModel eventForActionEdit = shell.Workspace.SimulatorEvents[0];
+        shell.Workspace.SelectedSimulatorEvent = eventForActionEdit;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("InsertBanknote", eventForActionEdit.Id);
         Button clearEventRequiredState = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ClearEventRequiredStateButton");
-        Assert.Same(shell.Workspace.ClearDeviceEventRequiredStateCommand, clearEventRequiredState.Command);
+        Assert.Same(shell.Workspace.ClearSimulatorEventRequiredStateCommand, clearEventRequiredState.Command);
         Assert.True(clearEventRequiredState.Command!.CanExecute(null));
         clearEventRequiredState.Command.Execute(null);
         Dispatcher.UIThread.RunJobs();
@@ -1841,12 +1841,12 @@ public sealed class AvaloniaDashboardRenderTests
         denomination.RemoveAllowedValueCommand.Execute(additionalAllowedValue);
         Assert.DoesNotContain("750", eventForActionEdit.ParametersJson, StringComparison.Ordinal);
         Button addEventParameter = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Add parameter"));
-        Assert.Same(shell.Workspace.AddDeviceEventParameterCommand, addEventParameter.Command);
+        Assert.Same(shell.Workspace.AddSimulatorEventParameterCommand, addEventParameter.Command);
         addEventParameter.Command!.Execute(addEventParameter.CommandParameter);
         StudioEventParameterViewModel newParameter = eventForActionEdit.Parameters[^1];
         Dispatcher.UIThread.RunJobs();
-        Button removeEventParameter = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "RemoveDeviceEventParameterButton" && ReferenceEquals(button.CommandParameter, newParameter));
-        Assert.Same(shell.Workspace.RemoveDeviceEventParameterCommand, removeEventParameter.Command);
+        Button removeEventParameter = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "RemoveSimulatorEventParameterButton" && ReferenceEquals(button.CommandParameter, newParameter));
+        Assert.Same(shell.Workspace.RemoveSimulatorEventParameterCommand, removeEventParameter.Command);
         removeEventParameter.Command!.Execute(removeEventParameter.CommandParameter);
         Assert.Single(eventForActionEdit.Parameters);
         Assert.Same(denomination, eventForActionEdit.Parameters[0]);
@@ -1867,15 +1867,15 @@ public sealed class AvaloniaDashboardRenderTests
         Dispatcher.UIThread.RunJobs();
 
         int actionCountBeforeCallback = eventForActionEdit.Actions.Count;
-        shell.Workspace.AddDeviceEventActionCommand.Execute(null);
+        shell.Workspace.AddSimulatorEventActionCommand.Execute(null);
         StudioRuleActionViewModel callbackAction = eventForActionEdit.Actions[^1];
         Dispatcher.UIThread.RunJobs();
         ComboBox callbackTypeSelector = window.GetVisualDescendants().OfType<ComboBox>()
-            .Single(comboBox => comboBox.Name == "DeviceEventActionTypeSelector" && ReferenceEquals(comboBox.DataContext, callbackAction));
+            .Single(comboBox => comboBox.Name == "SimulatorEventActionTypeSelector" && ReferenceEquals(comboBox.DataContext, callbackAction));
         callbackTypeSelector.SelectedItem = "callback";
         Dispatcher.UIThread.RunJobs();
-        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "DeviceEventActionTargetEditor" && ReferenceEquals(textBox.DataContext, callbackAction)).Text = "audit.record";
-        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "DeviceEventActionValueEditor" && ReferenceEquals(textBox.DataContext, callbackAction)).Text = "{\"event\":\"insert\"}";
+        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SimulatorEventActionTargetEditor" && ReferenceEquals(textBox.DataContext, callbackAction)).Text = "audit.record";
+        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SimulatorEventActionValueEditor" && ReferenceEquals(textBox.DataContext, callbackAction)).Text = "{\"event\":\"insert\"}";
         using (JsonDocument callbackEventProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
         {
             JsonElement savedCallback = callbackEventProfile.RootElement.GetProperty("events").EnumerateArray()
@@ -1885,61 +1885,61 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.Equal("insert", savedCallback.GetProperty("body").GetProperty("event").GetString());
         }
         Button removeCallbackAction = window.GetVisualDescendants().OfType<Button>()
-            .Single(button => button.Name == "RemoveDeviceEventActionButton" && ReferenceEquals(button.CommandParameter, callbackAction));
+            .Single(button => button.Name == "RemoveSimulatorEventActionButton" && ReferenceEquals(button.CommandParameter, callbackAction));
         removeCallbackAction.Command!.Execute(callbackAction);
         Assert.Equal(actionCountBeforeCallback, eventForActionEdit.Actions.Count);
 
-        shell.Workspace.AddDeviceEventActionCommand.Execute(null);
+        shell.Workspace.AddSimulatorEventActionCommand.Execute(null);
         StudioRuleActionViewModel scheduledAction = eventForActionEdit.Actions[^1];
         Dispatcher.UIThread.RunJobs();
         ComboBox scheduledTypeSelector = window.GetVisualDescendants().OfType<ComboBox>()
-            .Single(comboBox => comboBox.Name == "DeviceEventActionTypeSelector" && ReferenceEquals(comboBox.DataContext, scheduledAction));
+            .Single(comboBox => comboBox.Name == "SimulatorEventActionTypeSelector" && ReferenceEquals(comboBox.DataContext, scheduledAction));
         scheduledTypeSelector.SelectedItem = "scheduleEvent";
         Dispatcher.UIThread.RunJobs();
         Assert.True(window.GetVisualDescendants().OfType<TextBox>()
-            .Single(textBox => textBox.Name == "DeviceEventActionTargetEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).IsVisible);
+            .Single(textBox => textBox.Name == "SimulatorEventActionTargetEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).IsVisible);
         Assert.True(window.GetVisualDescendants().OfType<TextBox>()
-            .Single(textBox => textBox.Name == "DeviceEventActionDelayEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).IsVisible);
-        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "DeviceEventActionTargetEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).Text = "JamDevice";
-        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "DeviceEventActionValueEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).Text = "{}";
-        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "DeviceEventActionDelayEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).Text = "500";
+            .Single(textBox => textBox.Name == "SimulatorEventActionDelayEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).IsVisible);
+        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SimulatorEventActionTargetEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).Text = "JamSimulator";
+        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SimulatorEventActionValueEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).Text = "{}";
+        window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SimulatorEventActionDelayEditor" && ReferenceEquals(textBox.DataContext, scheduledAction)).Text = "500";
         using (JsonDocument scheduledActionProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
         {
             JsonElement savedScheduledAction = scheduledActionProfile.RootElement.GetProperty("events").EnumerateArray()
                 .Single(item => item.GetProperty("id").GetString() == eventForActionEdit.Id).GetProperty("actions").EnumerateArray()
                 .Single(item => item.GetProperty("type").GetString() == "scheduleEvent");
-            Assert.Equal("JamDevice", savedScheduledAction.GetProperty("event").GetString());
+            Assert.Equal("JamSimulator", savedScheduledAction.GetProperty("event").GetString());
             Assert.Equal(500, savedScheduledAction.GetProperty("delayMs").GetInt32());
             Assert.Equal(JsonValueKind.Object, savedScheduledAction.GetProperty("parameters").ValueKind);
         }
-        shell.Workspace.RemoveDeviceEventActionCommand.Execute(scheduledAction);
+        shell.Workspace.RemoveSimulatorEventActionCommand.Execute(scheduledAction);
         Assert.Equal(actionCountBeforeCallback, eventForActionEdit.Actions.Count);
 
         int originalActionCount = eventForActionEdit.Actions.Count;
         Button addEventAction = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Add action"));
-        Assert.Same(shell.Workspace.AddDeviceEventActionCommand, addEventAction.Command);
+        Assert.Same(shell.Workspace.AddSimulatorEventActionCommand, addEventAction.Command);
         addEventAction.Command!.Execute(addEventAction.CommandParameter);
         StudioRuleActionViewModel addedAction = eventForActionEdit.Actions[^1];
         Dispatcher.UIThread.RunJobs();
         ComboBox eventActionTypeSelector = window.GetVisualDescendants().OfType<ComboBox>()
-            .Single(comboBox => comboBox.Name == "DeviceEventActionTypeSelector" && ReferenceEquals(comboBox.DataContext, addedAction));
+            .Single(comboBox => comboBox.Name == "SimulatorEventActionTypeSelector" && ReferenceEquals(comboBox.DataContext, addedAction));
         Assert.Contains("setState", Assert.IsAssignableFrom<IReadOnlyList<string>>(eventActionTypeSelector.ItemsSource));
         eventActionTypeSelector.SelectedItem = "setState";
         Dispatcher.UIThread.RunJobs();
         ComboBox eventActionStateSelector = window.GetVisualDescendants().OfType<ComboBox>()
-            .Single(comboBox => comboBox.Name == "DeviceEventActionStateSelector" && ReferenceEquals(comboBox.DataContext, addedAction));
+            .Single(comboBox => comboBox.Name == "SimulatorEventActionStateSelector" && ReferenceEquals(comboBox.DataContext, addedAction));
         Assert.True(eventActionStateSelector.IsVisible);
         Assert.Equal(shell.Workspace.BehaviorStateNames, eventActionStateSelector.ItemsSource);
         eventActionStateSelector.SelectedItem = "Enabled";
         Assert.Equal("Enabled", addedAction.StateName);
-        shell.Workspace.AddDeviceEventActionCommand.Execute(null);
+        shell.Workspace.AddSimulatorEventActionCommand.Execute(null);
         StudioRuleActionViewModel actionToRemove = eventForActionEdit.Actions[^1];
         Dispatcher.UIThread.RunJobs();
-        Assert.False(shell.Workspace.MoveDeviceEventActionUpCommand.CanExecute(eventForActionEdit.Actions[0]));
-        Assert.False(shell.Workspace.MoveDeviceEventActionDownCommand.CanExecute(actionToRemove));
-        Assert.True(shell.Workspace.MoveDeviceEventActionUpCommand.CanExecute(addedAction));
-        Button moveEventActionUp = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "MoveDeviceEventActionUpButton" && ReferenceEquals(button.CommandParameter, addedAction));
-        Assert.Same(shell.Workspace.MoveDeviceEventActionUpCommand, moveEventActionUp.Command);
+        Assert.False(shell.Workspace.MoveSimulatorEventActionUpCommand.CanExecute(eventForActionEdit.Actions[0]));
+        Assert.False(shell.Workspace.MoveSimulatorEventActionDownCommand.CanExecute(actionToRemove));
+        Assert.True(shell.Workspace.MoveSimulatorEventActionUpCommand.CanExecute(addedAction));
+        Button moveEventActionUp = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "MoveSimulatorEventActionUpButton" && ReferenceEquals(button.CommandParameter, addedAction));
+        Assert.Same(shell.Workspace.MoveSimulatorEventActionUpCommand, moveEventActionUp.Command);
         moveEventActionUp.Command!.Execute(moveEventActionUp.CommandParameter);
         Assert.Equal(originalActionCount - 1, eventForActionEdit.Actions.IndexOf(addedAction));
         using (JsonDocument reorderedEvent = JsonDocument.Parse(shell.Workspace.ProfileJson))
@@ -1948,16 +1948,16 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.Equal("setState", savedEvent.GetProperty("actions")[originalActionCount - 1].GetProperty("type").GetString());
         }
         Dispatcher.UIThread.RunJobs();
-        Button moveEventActionDown = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "MoveDeviceEventActionDownButton" && ReferenceEquals(button.CommandParameter, addedAction));
-        Assert.Same(shell.Workspace.MoveDeviceEventActionDownCommand, moveEventActionDown.Command);
+        Button moveEventActionDown = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "MoveSimulatorEventActionDownButton" && ReferenceEquals(button.CommandParameter, addedAction));
+        Assert.Same(shell.Workspace.MoveSimulatorEventActionDownCommand, moveEventActionDown.Command);
         moveEventActionDown.Command!.Execute(moveEventActionDown.CommandParameter);
         Assert.Equal(originalActionCount, eventForActionEdit.Actions.IndexOf(addedAction));
-        Button removeEventAction = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "RemoveDeviceEventActionButton" && ReferenceEquals(button.CommandParameter, actionToRemove));
-        Assert.Same(shell.Workspace.RemoveDeviceEventActionCommand, removeEventAction.Command);
+        Button removeEventAction = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "RemoveSimulatorEventActionButton" && ReferenceEquals(button.CommandParameter, actionToRemove));
+        Assert.Same(shell.Workspace.RemoveSimulatorEventActionCommand, removeEventAction.Command);
         removeEventAction.Command!.Execute(removeEventAction.CommandParameter);
         Assert.Equal(originalActionCount + 1, eventForActionEdit.Actions.Count);
         Assert.Contains(addedAction, eventForActionEdit.Actions);
-        Assert.False(shell.Workspace.MoveDeviceEventActionDownCommand.CanExecute(addedAction));
+        Assert.False(shell.Workspace.MoveSimulatorEventActionDownCommand.CanExecute(addedAction));
 
         int stateCount = shell.Workspace.BehaviorStates.Count;
         int transitionCount = shell.Workspace.StateTransitions.Count;
@@ -1992,9 +1992,9 @@ public sealed class AvaloniaDashboardRenderTests
         addTransition.Command!.Execute(addTransition.CommandParameter);
         Assert.Equal(transitionsAfterStateAdded + 1, shell.Workspace.StateTransitions.Count);
         Assert.True(transitionsAfterStateAdded >= transitionCount);
-        StudioDeviceEventViewModel transitionEvent = Assert.IsType<StudioDeviceEventViewModel>(shell.Workspace.SelectedDeviceEvent);
-        Assert.Contains(shell.Workspace.DeviceEvents, item => ReferenceEquals(item, transitionEvent));
-        StudioBehaviorTransitionViewModel createdTransition = Assert.Single(shell.Workspace.StateTransitions, item => ReferenceEquals(item.DeviceEvent, transitionEvent));
+        StudioSimulatorEventViewModel transitionEvent = Assert.IsType<StudioSimulatorEventViewModel>(shell.Workspace.SelectedSimulatorEvent);
+        Assert.Contains(shell.Workspace.SimulatorEvents, item => ReferenceEquals(item, transitionEvent));
+        StudioBehaviorTransitionViewModel createdTransition = Assert.Single(shell.Workspace.StateTransitions, item => ReferenceEquals(item.SimulatorEvent, transitionEvent));
         Assert.Same(transitionEvent.Actions.Single(action => action.Type == "setState"), createdTransition.Action);
         ListBox transitionList = window.GetVisualDescendants().OfType<ListBox>().Single(list => list.Name == "StateTransitionsList");
         transitionList.ScrollIntoView(createdTransition);
@@ -2002,9 +2002,9 @@ public sealed class AvaloniaDashboardRenderTests
         Button deleteTransition = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "DeleteStateTransitionRowButton" && ReferenceEquals(button.CommandParameter, createdTransition));
         Assert.Same(shell.Workspace.DeleteStateTransitionCommand, deleteTransition.Command);
         deleteTransition.Command!.Execute(createdTransition);
-        Assert.Contains(transitionEvent, shell.Workspace.DeviceEvents);
+        Assert.Contains(transitionEvent, shell.Workspace.SimulatorEvents);
         Assert.DoesNotContain(transitionEvent.Actions, action => action.Type == "setState");
-        Assert.DoesNotContain(shell.Workspace.StateTransitions, item => ReferenceEquals(item.DeviceEvent, transitionEvent));
+        Assert.DoesNotContain(shell.Workspace.StateTransitions, item => ReferenceEquals(item.SimulatorEvent, transitionEvent));
         Assert.Contains("event remains configured", shell.Workspace.BehaviorDesignerStatus, StringComparison.Ordinal);
         StudioRuleViewModel enabledRule = shell.Workspace.Rules.Single(rule => rule.Id == "enable");
         StudioBehaviorTransitionViewModel ruleTransition = Assert.Single(shell.Workspace.StateTransitions, item => ReferenceEquals(item.Rule, enabledRule));
@@ -2234,7 +2234,7 @@ public sealed class AvaloniaDashboardRenderTests
         {
             string workspacePath = Path.Combine(temporaryRoot, "workspace.json");
             string profilePath = Path.Combine(temporaryRoot, "serial.json");
-            File.WriteAllText(workspacePath, """{"schemaVersion":"1.0","name":"Session test","settings":{},"devices":[{"profile":"serial.json","enabled":true}]}""");
+            File.WriteAllText(workspacePath, """{"schemaVersion":"1.0","name":"Session test","settings":{},"simulators":[{"profile":"serial.json","enabled":true}]}""");
             File.WriteAllText(profilePath, """{"schemaVersion":"1.0","id":"serial-test","name":"Serial Test","futureRoot":{"preserve":true},"transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","baudRate":9600,"dataBits":8,"parity":"None","stopBits":"One","handshake":"None","futureSetting":"keep"}}}""");
 
             using IHost host = StudioComposition.CreateHost();
@@ -2287,7 +2287,7 @@ public sealed class AvaloniaDashboardRenderTests
         await using (session.ConfigureAwait(false))
         {
             AvaloniaStudioEditorPresenterCatalog catalog = new(
-                [new FallbackContribution(new StudioEditorDescriptor("studio.editor.fallback", "Fallback", "device-profile"))], []);
+                [new FallbackContribution(new StudioEditorDescriptor("studio.editor.fallback", "Fallback", "simulator-profile"))], []);
             Window window = new()
             {
                 Width = 900,
@@ -2630,7 +2630,7 @@ public sealed class AvaloniaDashboardRenderTests
 
     private sealed class SchemaFallbackContribution(string? schemaJson = null) : IStudioEditorSchemaContribution
     {
-        public StudioEditorDescriptor Descriptor { get; } = new("studio.editor.schema", "Schema fallback", "device-profile");
+        public StudioEditorDescriptor Descriptor { get; } = new("studio.editor.schema", "Schema fallback", "simulator-profile");
         public string DocumentSchemaJson { get; } = schemaJson ?? """
             {"type":"object","properties":{"name":{"type":"string","description":"Friendly name","minLength":2},"count":{"type":"integer","minimum":5,"maximum":10,"default":6},"enabled":{"type":"boolean","default":true},"mode":{"type":"integer","enum":[1,2],"default":2},"transport":{"type":"object","properties":{"timeout":{"type":"integer","minimum":1,"default":20}},"required":["timeout"]},"tags":{"type":"array","minItems":1,"maxItems":3,"uniqueItems":true,"items":{"type":"string","minLength":2}}},"required":["name"]}
             """;
@@ -2677,7 +2677,7 @@ public sealed class AvaloniaDashboardRenderTests
             cancellationToken.ThrowIfCancellationRequested();
             LoadedDirectory = directory;
             LoadedPluginIds = inspectedPluginIds.ToArray();
-            _plugins.Add(new PluginDescriptor("sample.plugin", new Version(1, 0), new Version(1, 0)));
+            _plugins.Add(new PluginDescriptor("sample.plugin", new Version(1, 0), new Version(2, 0)));
             return Task.CompletedTask;
         }
     }

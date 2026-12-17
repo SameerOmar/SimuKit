@@ -20,9 +20,9 @@ public sealed class TestingSdkTests
         string profilePath = Path.Combine(Path.GetDirectoryName(composition.WorkspacePath)!, "profiles", "payment-terminal.json");
         string original = await File.ReadAllTextAsync(profilePath).ConfigureAwait(true);
         SimuKitHostBuilder builder = composition.CreateBuilder()
-            .ConfigureDevice("payment-terminal", device => device.SetVariable("totalProcessed", 10));
+            .ConfigureSimulator("payment-terminal", Simulator => Simulator.SetVariable("totalProcessed", 10));
         await using SimuKitHost host = await builder.StartAsync().ConfigureAwait(true);
-        SimuKitTestDevice terminal = host.GetDevice("payment-terminal");
+        SimuKitTestSimulator terminal = host.GetSimulator("payment-terminal");
         using HttpClient client = new HttpClient { BaseAddress = new Uri(terminal.Endpoint.Address), Timeout = TimeSpan.FromSeconds(5) };
         using HttpResponseMessage response = await client.PostAsJsonAsync("api/payments", new
         {
@@ -40,15 +40,15 @@ public sealed class TestingSdkTests
 
     /// <summary>Loads a single JSON profile without requiring a hand-authored workspace file.</summary>
     [Fact]
-    public async Task SingleDeviceProfileStartsThroughTemporaryValidatedWorkspace()
+    public async Task SingleSimulatorProfileStartsThroughTemporaryValidatedWorkspace()
     {
         using TestComposition composition = TestComposition.Create();
         SimuKitHostBuilder builder = SimuKitHost.CreateBuilder()
             .AddDefaultPlugins()
-            .LoadDevice(composition.PaymentProfilePath)
-            .ConfigureDevice("payment-terminal", device => device.SetVariable("totalProcessed", 5));
+            .LoadSimulator(composition.PaymentProfilePath)
+            .ConfigureSimulator("payment-terminal", Simulator => Simulator.SetVariable("totalProcessed", 5));
         await using SimuKitHost host = await builder.StartAsync().ConfigureAwait(true);
-        SimuKitTestDevice terminal = host.GetDevice("payment-terminal");
+        SimuKitTestSimulator terminal = host.GetSimulator("payment-terminal");
         Assert.Equal("http", terminal.Endpoint.Kind);
         terminal.VerifyVariable("totalProcessed", 5);
     }
@@ -63,11 +63,11 @@ public sealed class TestingSdkTests
         try
         {
             hosts.AddRange(await Task.WhenAll(builders.Select(builder => builder.StartAsync().AsTask())).ConfigureAwait(true));
-            string[] addresses = hosts.Select(host => host.GetDevice("payment-terminal").Endpoint.Address).ToArray();
+            string[] addresses = hosts.Select(host => host.GetSimulator("payment-terminal").Endpoint.Address).ToArray();
             Assert.Equal(hosts.Count, addresses.Distinct(StringComparer.Ordinal).Count());
-            (SimuKitHost host, SimuKitTestDevice terminal, HttpStatusCode StatusCode)[] responses = await Task.WhenAll(hosts.Select(async (host, index) =>
+            (SimuKitHost host, SimuKitTestSimulator terminal, HttpStatusCode StatusCode)[] responses = await Task.WhenAll(hosts.Select(async (host, index) =>
             {
-                SimuKitTestDevice terminal = host.GetDevice("payment-terminal");
+                SimuKitTestSimulator terminal = host.GetSimulator("payment-terminal");
                 using HttpClient client = new HttpClient { BaseAddress = new Uri(terminal.Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
                 using HttpResponseMessage response = await client.PostAsJsonAsync("api/payments", new
                 {
@@ -96,7 +96,7 @@ public sealed class TestingSdkTests
         using TestComposition composition = TestComposition.Create();
         SimulationEngineOptions options = new SimulationEngineOptions(traceCapacity: 16);
         await using SimuKitHost host = await composition.CreateBuilder(engineOptions: options).StartAsync().ConfigureAwait(true);
-        SimuKitTestDevice terminal = host.GetDevice("payment-terminal");
+        SimuKitTestSimulator terminal = host.GetSimulator("payment-terminal");
         using HttpClient client = new HttpClient { BaseAddress = new Uri(terminal.Endpoint.Address), Timeout = TimeSpan.FromSeconds(5) };
         for (int index = 0; index < 8; index++)
         {
@@ -118,8 +118,8 @@ public sealed class TestingSdkTests
     {
         using TestComposition composition = TestComposition.Create(includeCash: true);
         await using SimuKitHost host = await composition.CreateBuilder(includeSerialLoom: true).StartAsync().ConfigureAwait(true);
-        SimuKitTestDevice cash = host.GetDevice("cash-acceptor");
-        SimuKitTestDevice terminal = host.GetDevice("payment-terminal");
+        SimuKitTestSimulator cash = host.GetSimulator("cash-acceptor");
+        SimuKitTestSimulator terminal = host.GetSimulator("payment-terminal");
         using SerialPort serial = new SerialPort(cash.Endpoint.Address, 9600, Parity.None, 8, StopBits.One) { ReadTimeout = 5000 };
         serial.Open();
         using CancellationTokenSource deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));

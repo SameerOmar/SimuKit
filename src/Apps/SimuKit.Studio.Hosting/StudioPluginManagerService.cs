@@ -39,7 +39,7 @@ public sealed class StudioPluginManagerService : IStudioPluginManager, IDisposab
     /// <inheritdoc />
     public IReadOnlyList<ExtensionDescriptor> Extensions =>
         Resolver.Describe<ITransportAdapter>().Concat(Resolver.Describe<IProtocolAdapter>())
-            .Concat(Resolver.Describe<IFramingAdapter>()).Concat(Resolver.Describe<IDeviceBehaviorAdapter>())
+            .Concat(Resolver.Describe<IFramingAdapter>()).Concat(Resolver.Describe<ISimulatorBehaviorAdapter>())
             .Concat(Resolver.Describe<IVirtualSerialPortProvider>()).OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
 
     /// <inheritdoc />

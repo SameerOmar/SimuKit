@@ -7,7 +7,7 @@
     <Grid Margin="24,20,24,20" RowDefinitions="Auto,*">
       <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
         <StackPanel>
-          <TextBlock Text="Serial Device Editor" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Serial Simulator Editor" FontSize="28" FontWeight="Bold" />
           <TextBlock Text="Configure physical or virtual serial settings and inspect provider availability."
                      Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
         </StackPanel>
@@ -61,7 +61,7 @@
               <TextBlock Text="Port enumeration, a temporary open test, and verified communication are distinct checks."
                          Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>
-            <TextBlock Text="Select a device profile that uses transport.serial to edit or test serial settings."
+            <TextBlock Text="Select a simulator profile that uses transport.serial to edit or test serial settings."
                        Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
                        IsVisible="{Binding Workspace.IsNotSerialProfile}" />
             <Grid ColumnDefinitions="Auto,*,Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10"

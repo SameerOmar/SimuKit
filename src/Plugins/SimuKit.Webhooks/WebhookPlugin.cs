@@ -8,7 +8,7 @@ namespace SimuKit.Webhooks;
 public sealed class WebhookPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.webhooks", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.webhooks", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)

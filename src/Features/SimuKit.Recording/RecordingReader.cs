@@ -7,6 +7,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Collections.Immutable;
 
@@ -40,7 +41,21 @@ public static class RecordingReader
         {
             using JsonDocument headerJson = JsonDocument.Parse(lines[0], new JsonDocumentOptions { MaxDepth = 16 });
             RejectDuplicateKeys(headerJson.RootElement);
-            RecordingHeader? header = JsonSerializer.Deserialize<RecordingHeader>(lines[0], JsonOptions);
+            JsonObject headerNode = JsonNode.Parse(lines[0]) as JsonObject ?? throw new JsonException("Capture header must be an object.");
+            JsonNode? canonicalSimulatorId = headerNode["SimulatorId"]?.DeepClone() ?? headerNode["simulatorId"]?.DeepClone();
+            JsonNode? legacyDeviceId = headerNode["DeviceId"]?.DeepClone() ?? headerNode["deviceId"]?.DeepClone();
+            bool hasSimulatorId = headerNode.ContainsKey("SimulatorId") || headerNode.ContainsKey("simulatorId");
+            bool hasLegacyDeviceId = headerNode.ContainsKey("DeviceId") || headerNode.ContainsKey("deviceId");
+            if (hasSimulatorId && hasLegacyDeviceId && !JsonNode.DeepEquals(canonicalSimulatorId, legacyDeviceId))
+                return Failure("CAPTURE_SCHEMA", "Capture header contains conflicting 'simulatorId' and legacy 'deviceId' values.", 1);
+            if (hasSimulatorId || hasLegacyDeviceId)
+            {
+                headerNode["SimulatorId"] = canonicalSimulatorId ?? legacyDeviceId;
+                headerNode.Remove("simulatorId");
+                headerNode.Remove("DeviceId");
+                headerNode.Remove("deviceId");
+            }
+            RecordingHeader? header = JsonSerializer.Deserialize<RecordingHeader>(headerNode.ToJsonString(), JsonOptions);
             if (header is null || header.RecordType != "header" || header.SchemaVersion != "1.0" || string.IsNullOrWhiteSpace(header.CaptureId) || header.CaptureId.Length > 64 || string.IsNullOrWhiteSpace(header.TransportId) || header.TransportId.Length > 64) return Failure("CAPTURE_SCHEMA", "Unsupported or invalid capture header.", 1);
             if (header.PayloadMode is not ("raw" or "sanitized")) return Failure("CAPTURE_SCHEMA", "Capture payload mode is invalid.", 1);
             List<RecordingRecord> records = new();

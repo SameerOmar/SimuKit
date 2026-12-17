@@ -4,7 +4,7 @@
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/SameerOmar/SimuKit</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>simukit;device-simulation;integration-testing;plugins</PackageTags>
+    <PackageTags>simukit;simulator;simulation;integration-testing;plugins</PackageTags>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
   </PropertyGroup>
 

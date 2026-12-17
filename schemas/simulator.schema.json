@@ -57,7 +57,7 @@
       },
       "additionalProperties": false
     },
-    "devices": {
+    "simulators": {
       "type": "array",
       "items": {
         "type": "object",
@@ -75,12 +75,25 @@
         ],
         "additionalProperties": false
       }
+    },
+    "devices": {
+      "description": "Legacy workspace property accepted for migration to simulators.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "profile": { "type": "string", "minLength": 1 },
+          "enabled": { "type": "boolean" }
+        },
+        "required": ["profile"],
+        "additionalProperties": false
+      }
     }
   },
-  "required": [
-    "schemaVersion",
-    "name",
-    "devices"
+  "required": ["schemaVersion", "name"],
+  "anyOf": [
+    { "required": ["simulators"] },
+    { "required": ["devices"] }
   ],
   "additionalProperties": false
 }

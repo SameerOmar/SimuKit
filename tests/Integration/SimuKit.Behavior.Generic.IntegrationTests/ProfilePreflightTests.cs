@@ -24,11 +24,11 @@ public sealed class ProfilePreflightTests
     {
         Resolver resolver = new Resolver();
         using JsonDocument settings = JsonDocument.Parse("{}");
-        DeviceDefinition device = new DeviceDefinition("unit", "Unit", new PluginSelection("transport.fake", settings.RootElement),
+        SimulatorDefinition Simulator = new SimulatorDefinition("unit", "Unit", new PluginSelection("transport.fake", settings.RootElement),
             new PluginSelection("protocol.fake", settings.RootElement), new PluginSelection("behavior.generic", settings.RootElement));
-        SimulationDefinition definition = new SimulationDefinition("1.0", "preflight", ImmutableArray.Create(device));
+        SimulationDefinition definition = new SimulationDefinition("1.0", "preflight", ImmutableArray.Create(Simulator));
         using JsonDocument profile = JsonDocument.Parse("""{"behavior":{"initialState":"Missing","states":["Ready"],"variables":{}},"rules":[],"events":[]}""");
-        SimulationBuilder builder = new SimulationBuilder(definition, resolver).WithDeviceProfile("unit", profile.RootElement);
+        SimulationBuilder builder = new SimulationBuilder(definition, resolver).WithSimulatorProfile("unit", profile.RootElement);
 
         SimulationEngineException exception = await Assert.ThrowsAsync<SimulationEngineException>(() => builder.StartAsync().AsTask());
         Assert.Equal("CFG_BEHAVIOR_INVALID", exception.Code);
@@ -43,7 +43,7 @@ public sealed class ProfilePreflightTests
         {
             object adapter = typeof(TContract) == typeof(ITransportAdapter) ? Transport
                 : typeof(TContract) == typeof(IProtocolAdapter) ? new FakeProtocol()
-                : typeof(TContract) == typeof(IDeviceBehaviorAdapter) ? new GenericBehaviorAdapter(context.TimeProvider, context.ReportDiagnostic)
+                : typeof(TContract) == typeof(ISimulatorBehaviorAdapter) ? new GenericBehaviorAdapter(context.TimeProvider, context.ReportDiagnostic)
                 : throw new InvalidOperationException($"Unsupported contract {typeof(TContract)}");
             return (TContract)adapter;
         }

@@ -25,10 +25,15 @@ internal static class ServerEndpoints
         api.MapPost("/sessions", CreateSessionAsync);
         api.MapGet("/sessions/{sessionId:guid}", GetSession);
         api.MapDelete("/sessions/{sessionId:guid}", DeleteSessionAsync);
-        api.MapGet("/sessions/{sessionId:guid}/devices", GetDevices);
-        api.MapPost("/sessions/{sessionId:guid}/devices/{deviceId}/events", TriggerEventAsync);
-        api.MapPatch("/sessions/{sessionId:guid}/devices/{deviceId}/variables", SetVariableAsync);
-        api.MapPost("/sessions/{sessionId:guid}/devices/{deviceId}/faults", SetFaultAsync);
+        api.MapGet("/sessions/{sessionId:guid}/simulators", GetSimulators);
+        api.MapPost("/sessions/{sessionId:guid}/simulators/{simulatorId}/events", TriggerEventAsync);
+        api.MapPatch("/sessions/{sessionId:guid}/simulators/{simulatorId}/variables", SetVariableAsync);
+        api.MapPost("/sessions/{sessionId:guid}/simulators/{simulatorId}/faults", SetFaultAsync);
+        // Compatibility aliases for clients generated against the original v1 collection name.
+        api.MapGet("/sessions/{sessionId:guid}/devices", GetSimulators);
+        api.MapPost("/sessions/{sessionId:guid}/devices/{simulatorId}/events", TriggerEventAsync);
+        api.MapPatch("/sessions/{sessionId:guid}/devices/{simulatorId}/variables", SetVariableAsync);
+        api.MapPost("/sessions/{sessionId:guid}/devices/{simulatorId}/faults", SetFaultAsync);
         api.MapGet("/sessions/{sessionId:guid}/traffic", GetTraffic);
     }
 
@@ -51,40 +56,40 @@ internal static class ServerEndpoints
         return Results.NoContent();
     }
 
-    private static IResult GetDevices(HttpContext context, Guid sessionId, SimulationSessionRegistry sessions)
+    private static IResult GetSimulators(HttpContext context, Guid sessionId, SimulationSessionRegistry sessions)
     {
         ManagedSimulationSession session = sessions.GetOwned(ServerIdentity.GetOwnerId(context), sessionId);
-        return Results.Ok(session.Host.EngineSession.Devices.Select(SimulationSessionRegistry.ToDeviceResponse).ToArray());
+        return Results.Ok(session.Host.EngineSession.Simulators.Select(SimulationSessionRegistry.ToSimulatorResponse).ToArray());
     }
 
-    private static async Task<IResult> TriggerEventAsync(HttpContext context, Guid sessionId, string deviceId, DeviceEventRequest request, SimulationSessionRegistry sessions, SimuKitServerOptions options)
+    private static async Task<IResult> TriggerEventAsync(HttpContext context, Guid sessionId, string simulatorId, SimulatorEventRequest request, SimulationSessionRegistry sessions, SimuKitServerOptions options)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || (request.Parameters?.Count ?? 0) > options.MaximumEventsPerRequest)
             throw new ServerApiException(StatusCodes.Status400BadRequest, "EVENT_INVALID", "The event name or parameter count is invalid.");
         ManagedSimulationSession session = sessions.GetOwned(ServerIdentity.GetOwnerId(context), sessionId);
         ImmutableDictionary<string, JsonElement> parameters = (request.Parameters ?? new Dictionary<string, JsonElement>())
             .ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
-        await session.Host.EngineSession.GetDevice(deviceId)
-            .TriggerEventAsync(new DeviceEvent(request.Name, parameters, source: request.Source ?? "server-api"), context.RequestAborted).ConfigureAwait(false);
+        await session.Host.EngineSession.GetSimulator(simulatorId)
+            .TriggerEventAsync(new SimulatorEvent(request.Name, parameters, source: request.Source ?? "server-api"), context.RequestAborted).ConfigureAwait(false);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> SetVariableAsync(HttpContext context, Guid sessionId, string deviceId, VariableUpdateRequest request, SimulationSessionRegistry sessions, SimuKitServerOptions options)
+    private static async Task<IResult> SetVariableAsync(HttpContext context, Guid sessionId, string simulatorId, VariableUpdateRequest request, SimulationSessionRegistry sessions, SimuKitServerOptions options)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || request.Value.ValueKind == JsonValueKind.Undefined ||
             JsonSerializer.SerializeToUtf8Bytes(request.Value).Length > options.MaximumVariableJsonBytes)
             throw new ServerApiException(StatusCodes.Status400BadRequest, "VARIABLE_UPDATE_INVALID", "The variable update is empty or exceeds its JSON value limit.");
         ManagedSimulationSession session = sessions.GetOwned(ServerIdentity.GetOwnerId(context), sessionId);
-        await session.Host.EngineSession.GetDevice(deviceId).SetVariableAsync(request.Name, request.Value.Clone(), context.RequestAborted).ConfigureAwait(false);
+        await session.Host.EngineSession.GetSimulator(simulatorId).SetVariableAsync(request.Name, request.Value.Clone(), context.RequestAborted).ConfigureAwait(false);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> SetFaultAsync(HttpContext context, Guid sessionId, string deviceId, FaultUpdateRequest request, SimulationSessionRegistry sessions)
+    private static async Task<IResult> SetFaultAsync(HttpContext context, Guid sessionId, string simulatorId, FaultUpdateRequest request, SimulationSessionRegistry sessions)
     {
         if (string.IsNullOrWhiteSpace(request.FaultId))
             throw new ServerApiException(StatusCodes.Status400BadRequest, "FAULT_ID_REQUIRED", "A profile-declared fault identifier is required.");
         ManagedSimulationSession session = sessions.GetOwned(ServerIdentity.GetOwnerId(context), sessionId);
-        await session.Host.EngineSession.GetDevice(deviceId).SetFaultEnabledAsync(request.FaultId, request.Enabled, context.RequestAborted).ConfigureAwait(false);
+        await session.Host.EngineSession.GetSimulator(simulatorId).SetFaultEnabledAsync(request.FaultId, request.Enabled, context.RequestAborted).ConfigureAwait(false);
         return Results.NoContent();
     }
 
@@ -103,7 +108,7 @@ internal static class ServerEndpoints
 
     private static TrafficRecordResponse ToTrafficResponse(EngineTraceRecord record)
     {
-        return new TrafficRecordResponse(record.Sequence, record.Timestamp, record.DeviceId, record.Kind, record.CorrelationId, record.PayloadLength,
+        return new TrafficRecordResponse(record.Sequence, record.Timestamp, record.SimulatorId, record.Kind, record.CorrelationId, record.PayloadLength,
             record.SnapshotRevision, record.Diagnostic?.Code);
     }
 

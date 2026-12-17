@@ -12,26 +12,42 @@ using Xunit;
 
 namespace SimuKit.Configuration.Tests;
 
-/// <summary>Acceptance tests for the workspace and device profile configuration boundary.</summary>
+/// <summary>Acceptance tests for the workspace and Simulator profile configuration boundary.</summary>
 public sealed class ConfigurationLoaderTests
 {
-    /// <summary>Loads the shipped workspace and its referenced device profiles.</summary>
+    /// <summary>Loads the shipped workspace and its referenced Simulator profiles.</summary>
     [Fact]
-    public async Task LoadsSuppliedWorkspaceAndDeviceProfiles()
+    public async Task LoadsSuppliedWorkspaceAndSimulatorProfiles()
     {
         string root = FindRoot();
         ConfigurationLoadResult<WorkspaceConfiguration> result = await new SimulationConfigurationLoader().LoadWorkspaceAsync(Path.Combine(root, "profiles", "simulator.json"));
 
         Assert.True(result.IsValid, string.Join(Environment.NewLine, result.Diagnostics.Select(item => $"{item.Code}: {item.Message} {item.JsonPointer}")));
         Assert.Equal("Kiosk simulation", result.Value!.Definition.Name);
-        Assert.Equal(2, result.Value.Devices.Length);
-        Assert.Equal(new[] { "cash-acceptor", "payment-terminal" }, result.Value.Definition.Devices.Select(device => device.Id));
-        LoadedDeviceProfile cash = result.Value.Devices.Single(device => device.Definition.Id == "cash-acceptor");
+        Assert.Equal(2, result.Value.Simulators.Length);
+        Assert.True(result.Value.SourceDocument.TryGetProperty("simulators", out _));
+        Assert.False(result.Value.SourceDocument.TryGetProperty("devices", out _));
+        Assert.Equal(new[] { "cash-acceptor", "payment-terminal" }, result.Value.Definition.Simulators.Select(Simulator => Simulator.Id));
+        LoadedSimulatorProfile cash = result.Value.Simulators.Single(Simulator => Simulator.Definition.Id == "cash-acceptor");
         Assert.Equal("auto", cash.Definition.Transport.Settings.GetProperty("virtualPort").GetProperty("plugin").GetString());
         string[] expectedProviders = OperatingSystem.IsWindows() ? new[] { "virtualport.serialloom", "virtualport.com0com" } : ["virtualport.socat"];
         Assert.Equal(expectedProviders,
             cash.Definition.Transport.Settings.GetProperty("virtualPort").GetProperty("preferredProviders").EnumerateArray().Select(value => value.GetString()).ToArray());
         Assert.False(cash.SourceDocument.GetProperty("transport").GetProperty("settings").TryGetProperty("virtualPort", out _));
+    }
+
+    /// <summary>Rejects ambiguous workspace aliases instead of silently choosing one collection.</summary>
+    [Fact]
+    public async Task RejectsConflictingLegacyAndCanonicalSimulatorCollections()
+    {
+        using TemporaryWorkspace workspace = new TemporaryWorkspace();
+        await File.WriteAllTextAsync(workspace.WorkspacePath,
+            """{"schemaVersion":"1.0","name":"conflict","simulators":[],"devices":[{"profile":"old.json"}]}""");
+
+        ConfigurationLoadResult<WorkspaceConfiguration> result = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath);
+
+        Assert.Null(result.Value);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "CFG_WORKSPACE_ALIAS_CONFLICT");
     }
 
     /// <summary>Rejects invalid JSON syntax and duplicate property names before schema evaluation.</summary>
@@ -45,7 +61,7 @@ public sealed class ConfigurationLoaderTests
         ConfigurationLoadResult<WorkspaceConfiguration> malformed = await loader.LoadWorkspaceAsync(workspace.WorkspacePath);
         Assert.Contains(malformed.Diagnostics, item => item.Code == "CFG_JSON_INVALID");
 
-        await File.WriteAllTextAsync(workspace.WorkspacePath, "{\"schemaVersion\":\"1.0\",\"schemaVersion\":\"1.0\",\"name\":\"x\",\"devices\":[]}");
+        await File.WriteAllTextAsync(workspace.WorkspacePath, "{\"schemaVersion\":\"1.0\",\"schemaVersion\":\"1.0\",\"name\":\"x\",\"simulators\":[]}");
         ConfigurationLoadResult<WorkspaceConfiguration> duplicate = await loader.LoadWorkspaceAsync(workspace.WorkspacePath);
         Assert.Contains(duplicate.Diagnostics, item => item.Code == "CFG_DUPLICATE_KEY" && item.JsonPointer == "/schemaVersion");
     }
@@ -57,11 +73,11 @@ public sealed class ConfigurationLoaderTests
         using TemporaryWorkspace workspace = new TemporaryWorkspace();
         SimulationConfigurationLoader loader = new SimulationConfigurationLoader();
 
-        await File.WriteAllTextAsync(workspace.WorkspacePath, "{\"schemaVersion\":\"1.0\",\"name\":\"x\",\"devices\":[{\"profile\":\"missing.json\"}]}");
+        await File.WriteAllTextAsync(workspace.WorkspacePath, "{\"schemaVersion\":\"1.0\",\"name\":\"x\",\"simulators\":[{\"profile\":\"missing.json\"}]}");
         ConfigurationLoadResult<WorkspaceConfiguration> missing = await loader.LoadWorkspaceAsync(workspace.WorkspacePath);
         Assert.Contains(missing.Diagnostics, item => item.Code == "CFG_PROFILE_NOT_FOUND");
 
-        await File.WriteAllTextAsync(workspace.WorkspacePath, "{\"schemaVersion\":\"1.0\",\"name\":\"x\",\"devices\":[{\"profile\":\"../outside.json\"}]}");
+        await File.WriteAllTextAsync(workspace.WorkspacePath, "{\"schemaVersion\":\"1.0\",\"name\":\"x\",\"simulators\":[{\"profile\":\"../outside.json\"}]}");
         ConfigurationLoadResult<WorkspaceConfiguration> traversal = await loader.LoadWorkspaceAsync(workspace.WorkspacePath);
         Assert.Contains(traversal.Diagnostics, item => item.Code == "CFG_PATH_TRAVERSAL");
     }
@@ -87,10 +103,10 @@ public sealed class ConfigurationLoaderTests
     {
         using TemporaryWorkspace workspace = new TemporaryWorkspace();
         await File.WriteAllTextAsync(workspace.WorkspacePath, """
-            {"schemaVersion":"1.0","name":"x","devices":[{"profile":"device.json"}]}
+            {"schemaVersion":"1.0","name":"x","simulators":[{"profile":"simulator.json"}]}
             """);
-        await File.WriteAllTextAsync(Path.Combine(workspace.DirectoryPath, "device.json"), """
-            {"schemaVersion":"1.0","id":"device-a","transport":{"plugin":"transport.serial","settings":{"baudRate":"fast"}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}
+        await File.WriteAllTextAsync(Path.Combine(workspace.DirectoryPath, "simulator.json"), """
+            {"schemaVersion":"1.0","id":"Simulator-a","transport":{"plugin":"transport.serial","settings":{"baudRate":"fast"}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}
             """);
         using JsonDocument schema = JsonDocument.Parse("""
             {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"baudRate":{"type":"integer"}},"required":["baudRate"],"additionalProperties":false}
@@ -111,9 +127,9 @@ public sealed class ConfigurationLoaderTests
     public async Task ValidatesPhysicalSerialProfileWithTheShippedSettingsSchema()
     {
         using TemporaryWorkspace workspace = new TemporaryWorkspace();
-        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"serial","devices":[{"profile":"device.json"}]}""");
-        string profilePath = Path.Combine(workspace.DirectoryPath, "device.json");
-        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-device","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}""");
+        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"serial","simulators":[{"profile":"simulator.json"}]}""");
+        string profilePath = Path.Combine(workspace.DirectoryPath, "simulator.json");
+        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}""");
         Uri schemaId = new Uri("urn:simukit:settings:transport-serial:v1");
         using JsonDocument schema = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(FindRoot(), "schemas", "transport-serial-settings.schema.json")));
         ConfigurationLoadOptions options = new ConfigurationLoadOptions(extensionResolver: new TestExtensionResolver(schemaId),
@@ -122,7 +138,7 @@ public sealed class ConfigurationLoaderTests
         ConfigurationLoadResult<WorkspaceConfiguration> accepted = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.True(accepted.IsValid, string.Join(Environment.NewLine, accepted.Diagnostics.Select(item => item.Message)));
 
-        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-device","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":"fast"}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}""");
+        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":"fast"}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}""");
         ConfigurationLoadResult<WorkspaceConfiguration> rejected = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.Contains(rejected.Diagnostics, item => item.Code == "CFG_PLUGIN_SETTINGS");
     }
@@ -132,9 +148,9 @@ public sealed class ConfigurationLoaderTests
     public async Task ValidatesConfigurablePacketProfileAgainstShippedSchema()
     {
         using TemporaryWorkspace workspace = new TemporaryWorkspace();
-        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"packets","devices":[{"profile":"device.json"}]}""");
-        string profilePath = Path.Combine(workspace.DirectoryPath, "device.json");
-        const string validProfile = """{"schemaVersion":"1.0","id":"packet-device","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.packet","settings":{"fields":[{"name":"command","offset":0,"type":"uint8"}],"checksum":{"algorithm":"crc","offset":1,"width":16,"polynomial":40961,"initialValue":65535,"reflectInput":true,"reflectOutput":true,"xorOut":0}}},"behavior":{"plugin":"behavior.generic"}}""";
+        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"packets","simulators":[{"profile":"simulator.json"}]}""");
+        string profilePath = Path.Combine(workspace.DirectoryPath, "simulator.json");
+        const string validProfile = """{"schemaVersion":"1.0","id":"packet-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.packet","settings":{"fields":[{"name":"command","offset":0,"type":"uint8"}],"checksum":{"algorithm":"crc","offset":1,"width":16,"polynomial":40961,"initialValue":65535,"reflectInput":true,"reflectOutput":true,"xorOut":0}}},"behavior":{"plugin":"behavior.generic"}}""";
         await File.WriteAllTextAsync(profilePath, validProfile);
         string root = FindRoot();
         Uri transportId = new Uri("urn:simukit:settings:transport-serial:v1");
@@ -153,14 +169,14 @@ public sealed class ConfigurationLoaderTests
         Assert.Null(invalid.Value);
     }
 
-    /// <summary>Validates length-prefix framing settings structurally before device startup.</summary>
+    /// <summary>Validates length-prefix framing settings structurally before Simulator startup.</summary>
     [Fact]
     public async Task ValidatesLengthPrefixSettingsAgainstShippedSchema()
     {
         using TemporaryWorkspace workspace = new TemporaryWorkspace();
-        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"framing","devices":[{"profile":"device.json"}]}""");
-        string profilePath = Path.Combine(workspace.DirectoryPath, "device.json");
-        const string prefix = """{"schemaVersion":"1.0","id":"framed-device","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"framing":{"plugin":"framing.length-prefix","settings":{"lengthFieldWidth":2,"byteOrder":"littleEndian"}},"behavior":{"plugin":"behavior.generic"}}""";
+        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"framing","simulators":[{"profile":"simulator.json"}]}""");
+        string profilePath = Path.Combine(workspace.DirectoryPath, "simulator.json");
+        const string prefix = """{"schemaVersion":"1.0","id":"framed-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"framing":{"plugin":"framing.length-prefix","settings":{"lengthFieldWidth":2,"byteOrder":"littleEndian"}},"behavior":{"plugin":"behavior.generic"}}""";
         await File.WriteAllTextAsync(profilePath, prefix);
         string root = FindRoot();
         Uri transportId = new Uri("urn:simukit:settings:transport-serial:v1");
@@ -187,7 +203,7 @@ public sealed class ConfigurationLoaderTests
         await File.WriteAllBytesAsync(assemblyPath, []);
         string manifestPath = Path.Combine(workspace.DirectoryPath, "plugin.json");
         string manifest = """
-            {"id":"example.plugin","version":"1.0.0","minimumContractVersion":"1.0.0","entryAssembly":"plugin.dll","entryType":"Example.Plugin"}
+            {"id":"example.plugin","version":"1.0.0","minimumContractVersion":"2.0.0","entryAssembly":"plugin.dll","entryType":"Example.Plugin"}
             """;
         await File.WriteAllTextAsync(manifestPath, manifest);
 
@@ -248,7 +264,7 @@ public sealed class ConfigurationLoaderTests
             string id = typeof(TContract) == typeof(ITransportAdapter) ? "transport.serial" :
                 typeof(TContract) == typeof(IProtocolAdapter) ? packetSchema is null ? "protocol.binary" : "protocol.packet" :
                 typeof(TContract) == typeof(IFramingAdapter) ? framingSchema is null ? "framing.passthrough" : "framing.length-prefix" :
-                typeof(TContract) == typeof(IDeviceBehaviorAdapter) ? "behavior.generic" : "unknown";
+                typeof(TContract) == typeof(ISimulatorBehaviorAdapter) ? "behavior.generic" : "unknown";
             Uri? schema = typeof(TContract) == typeof(ITransportAdapter) ? transportSchema : typeof(TContract) == typeof(IProtocolAdapter) ? packetSchema : typeof(TContract) == typeof(IFramingAdapter) ? framingSchema : null;
             return [new ExtensionDescriptor(typeof(TContract), id, id, new Version(1, 0), schema, supportedPlatforms: ImmutableArray.Create("any"))];
         }

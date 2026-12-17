@@ -14,7 +14,7 @@ public enum SimulationLifecycle
     Created,
     /// <summary>Resources are being acquired and readiness is not yet published.</summary>
     Starting,
-    /// <summary>All enabled devices passed the readiness barrier.</summary>
+    /// <summary>All enabled simulators passed the readiness barrier.</summary>
     Running,
     /// <summary>Ingress is stopping and owned resources are being released.</summary>
     Stopping,

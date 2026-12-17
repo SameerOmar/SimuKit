@@ -56,7 +56,7 @@ internal sealed class TcpTransportAdapter : ITransportAdapter
             _acceptLoop = AcceptClientsAsync(_lifetime.Token);
             IPEndPoint bound = (IPEndPoint)_listener.LocalEndpoint;
             return ValueTask.FromResult(new SimulationEndpoint("tcp", NetworkTransportHelpers.FormatAddress("tcp", bound), ImmutableDictionary<string, string>.Empty
-                .Add("deviceId", context.DeviceId).Add("host", bound.Address.ToString()).Add("port", bound.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                .Add("simulatorId", context.SimulatorId).Add("host", bound.Address.ToString()).Add("port", bound.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         }
         catch
         {

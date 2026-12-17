@@ -13,7 +13,7 @@ public sealed record StudioModuleViewModel(string Id, string Title, string Descr
     /// <summary>Visual section used to organize route entries in the Studio navigation rail.</summary>
     public string NavigationGroup => Id switch
     {
-        "dashboard" or "device-editor" or "serial" or "http" or "workspace" => "WORKSPACE",
+        "dashboard" or "simulator-editor" or "serial" or "http" or "workspace" => "WORKSPACE",
         "protocol" or "rules" or "states" or "events" or "faults" or "scenarios" => "DESIGN & SIMULATE",
         "plugins" or "ports" or "reports" or "traffic" or "settings" => "INSPECT & MANAGE",
         _ => "TOOLS"
@@ -22,7 +22,7 @@ public sealed record StudioModuleViewModel(string Id, string Title, string Descr
     /// <summary>Compact label used to keep route names readable in the fixed-width navigation rail.</summary>
     public string NavigationTitle => Id switch
     {
-        "device-editor" => "Devices",
+        "simulator-editor" => "Simulators",
         "serial" => "Serial editor",
         "http" => "HTTP editor",
         "protocol" => "Protocol designer",

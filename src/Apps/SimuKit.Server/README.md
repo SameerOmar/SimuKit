@@ -1,6 +1,6 @@
 # SimuKit Server
 
-`SimuKit.Server` hosts an authenticated, versioned management API over the existing SimuKit session APIs. It is a composition root; it does not alter Engine, plugin, or transport contracts. Simulation device endpoints stay on their selected transports and are not proxied through the control plane.
+`SimuKit.Server` hosts an authenticated, versioned management API over the existing SimuKit session APIs. It is a composition root; it does not alter Engine, plugin, or transport contracts. Simulation simulator endpoints stay on their selected transports and are not proxied through the control plane.
 
 ## Local loopback run
 
@@ -26,4 +26,4 @@ Session limits and TTLs are finite defaults on `SimuKitServerOptions`. Embed the
 
 Build from the repository root with `docker build -f src/Apps/SimuKit.Server/Dockerfile -t simukit-server .`. Remote container binding needs a mounted TLS certificate and explicit bearer key. `eng/test-server-container.ps1` creates a temporary local development certificate, builds the image, checks authenticated health/plugin/session operations over HTTPS, and removes its container, image, and temporary certificate.
 
-The sample simulated HTTP endpoint is bound independently inside the container. Publish the relevant device port and configure its transport for the target network when remote clients need to reach it. The server does not install drivers or expose OS serial devices implicitly.
+The sample simulated HTTP endpoint is bound independently inside the container. Publish the relevant simulator port and configure its transport for the target network when remote clients need to reach it. The server does not install drivers or expose OS serial simulators implicitly.

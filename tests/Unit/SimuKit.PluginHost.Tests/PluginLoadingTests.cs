@@ -23,7 +23,7 @@ public sealed class PluginLoadingTests
         string pluginRoot = CreatePluginDirectory(includeDependency: true);
         try
         {
-            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
             PluginHostException exception = await Assert.ThrowsAsync<PluginHostException>(
                 () => builder.AddPluginsFromDirectoryAsync(pluginRoot).AsTask()).ConfigureAwait(true);
 
@@ -43,7 +43,7 @@ public sealed class PluginLoadingTests
         try
         {
             PluginTrustPolicy policy = new PluginTrustPolicy(true, trustedPluginIds: [], trustedDirectories: [pluginRoot]);
-            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0), policy));
+            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0), policy));
             PluginHostException exception = await Assert.ThrowsAsync<PluginHostException>(
                 () => builder.AddPluginsFromDirectoryAsync(pluginRoot).AsTask()).ConfigureAwait(true);
 
@@ -97,7 +97,7 @@ public sealed class PluginLoadingTests
         try
         {
             PluginTrustPolicy policy = new PluginTrustPolicy(true, ["fixture.echo"], trustedDirectories: []);
-            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0), policy));
+            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0), policy));
             PluginHostException exception = await Assert.ThrowsAsync<PluginHostException>(
                 () => builder.AddPluginsFromDirectoryAsync(pluginRoot).AsTask()).ConfigureAwait(true);
 
@@ -113,12 +113,12 @@ public sealed class PluginLoadingTests
     [Fact]
     public async Task ManifestCompatibilityIsCheckedBeforeEntryAssemblyAccess()
     {
-        string pluginRoot = CreatePluginDirectory(includeDependency: true, minimumContractVersion: "2.0", maximumContractVersion: "3.0");
+        string pluginRoot = CreatePluginDirectory(includeDependency: true, minimumContractVersion: "3.0", maximumContractVersion: "4.0");
         try
         {
             string entryAssembly = Path.Combine(pluginRoot, "fixture.echo", "SimuKit.HostLoadPlugin.dll");
             File.Delete(entryAssembly);
-            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0), TrustFixture(pluginRoot)));
+            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0), TrustFixture(pluginRoot)));
             PluginHostException exception = await Assert.ThrowsAsync<PluginHostException>(
                 () => builder.AddPluginsFromDirectoryAsync(pluginRoot).AsTask()).ConfigureAwait(true);
 
@@ -137,7 +137,7 @@ public sealed class PluginLoadingTests
         string pluginRoot = CreatePluginDirectory(includeDependency: true, pluginVersion: "1.1");
         try
         {
-            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0), TrustFixture(pluginRoot)));
+            PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0), TrustFixture(pluginRoot)));
             PluginHostException exception = await Assert.ThrowsAsync<PluginHostException>(
                 () => builder.AddPluginsFromDirectoryAsync(pluginRoot).AsTask()).ConfigureAwait(true);
 
@@ -158,7 +158,7 @@ public sealed class PluginLoadingTests
 
     private static async Task LoadTrustedPluginAndAssert(string pluginRoot)
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0), TrustFixture(pluginRoot)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0), TrustFixture(pluginRoot)));
         await builder.AddPluginsFromDirectoryAsync(pluginRoot).ConfigureAwait(true);
         using PluginCatalog catalog = builder.Build();
         using JsonDocument settings = JsonDocument.Parse("{}");
@@ -173,7 +173,7 @@ public sealed class PluginLoadingTests
 
     private static async Task LoadMissingDependencyAndAssert(string pluginRoot)
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0), TrustFixture(pluginRoot)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0), TrustFixture(pluginRoot)));
         PluginHostException exception = await Assert.ThrowsAsync<PluginHostException>(
             () => builder.AddPluginsFromDirectoryAsync(pluginRoot).AsTask()).ConfigureAwait(true);
 
@@ -193,8 +193,8 @@ public sealed class PluginLoadingTests
 
     private static string CreatePluginDirectory(
         bool includeDependency,
-        string minimumContractVersion = "1.0",
-        string maximumContractVersion = "1.0",
+        string minimumContractVersion = "2.0",
+        string maximumContractVersion = "2.0",
         string pluginVersion = "1.0")
     {
         string root = Path.Combine(Path.GetTempPath(), "SimuKit.PluginHost.Tests", Guid.NewGuid().ToString("N"));

@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-//  <copyright file="DeviceModels.cs" company="Excerya">
+//  <copyright file="SimulatorModels.cs" company="Excerya">
 //      Author: Sameer Omar
 //      Copyright (c) Excerya. All rights reserved.
 //  </copyright>
@@ -10,11 +10,11 @@ using System.Text.Json;
 
 namespace SimuKit.Abstractions.Models;
 
-/// <summary>Immutable selection data for a device.</summary>
-public sealed record DeviceDefinition
+/// <summary>Immutable selection data for a simulator.</summary>
+public sealed record SimulatorDefinition
 {
-    /// <summary>Creates a device definition.</summary>
-    public DeviceDefinition(
+    /// <summary>Creates a simulator definition.</summary>
+    public SimulatorDefinition(
         string id,
         string name,
         PluginSelection transport,
@@ -73,7 +73,7 @@ public sealed record DeviceDefinition
         get;
     }
 
-    /// <summary>Whether this device is enabled.</summary>
+    /// <summary>Whether this simulator is enabled.</summary>
     public bool Enabled
     {
         get;
@@ -84,18 +84,18 @@ public sealed record DeviceDefinition
 public sealed record SimulationDefinition
 {
     /// <summary>Creates a simulation definition.</summary>
-    public SimulationDefinition(string schemaVersion, string name, ImmutableArray<DeviceDefinition> devices)
+    public SimulationDefinition(string schemaVersion, string name, ImmutableArray<SimulatorDefinition> simulators)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schemaVersion);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (devices.IsDefault)
+        if (simulators.IsDefault)
         {
-            throw new ArgumentException("Device collection must be initialized.", nameof(devices));
+            throw new ArgumentException("Simulator collection must be initialized.", nameof(simulators));
         }
 
         SchemaVersion = schemaVersion;
         Name = name;
-        Devices = devices;
+        Simulators = simulators;
     }
 
     /// <summary>Workspace profile schema version.</summary>
@@ -110,39 +110,39 @@ public sealed record SimulationDefinition
         get;
     }
 
-    /// <summary>Immutable device definitions.</summary>
-    public ImmutableArray<DeviceDefinition> Devices
+    /// <summary>Immutable simulator definitions.</summary>
+    public ImmutableArray<SimulatorDefinition> Simulators
     {
         get;
     }
 }
 
-/// <summary>Immutable snapshot of device state exposed to adapters and consumers.</summary>
-public sealed class DeviceSnapshot
+/// <summary>Immutable snapshot of simulator state exposed to adapters and consumers.</summary>
+public sealed class SimulatorSnapshot
 {
     /// <summary>Creates a snapshot, cloning all JSON values.</summary>
-    public DeviceSnapshot(
-        string deviceId,
+    public SimulatorSnapshot(
+        string simulatorId,
         string state,
         ImmutableDictionary<string, JsonElement>? variables = null,
         long revision = 0)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulatorId);
         ArgumentException.ThrowIfNullOrWhiteSpace(state);
         if (revision < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(revision));
         }
 
-        DeviceId = deviceId;
+        SimulatorId = simulatorId;
         State = state;
         Variables = (variables ?? ImmutableDictionary<string, JsonElement>.Empty)
             .ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
         Revision = revision;
     }
 
-    /// <summary>Device identifier.</summary>
-    public string DeviceId
+    /// <summary>Simulator identifier.</summary>
+    public string SimulatorId
     {
         get;
     }

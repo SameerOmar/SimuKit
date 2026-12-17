@@ -77,7 +77,7 @@ internal sealed class WebSocketTransportAdapter : ITransportAdapter
             Uri baseUri = new(address);
             string host = baseUri.Host.Contains(':', StringComparison.Ordinal) ? "[" + baseUri.Host + "]" : baseUri.Host;
             string wsAddress = "ws://" + host + ":" + baseUri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + _settings.Path;
-            return new SimulationEndpoint("websocket", wsAddress, ImmutableDictionary<string, string>.Empty.Add("deviceId", context.DeviceId).Add("path", _settings.Path).Add("port", baseUri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            return new SimulationEndpoint("websocket", wsAddress, ImmutableDictionary<string, string>.Empty.Add("simulatorId", context.SimulatorId).Add("path", _settings.Path).Add("port", baseUri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
         catch
         {

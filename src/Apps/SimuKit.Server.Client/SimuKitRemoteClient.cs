@@ -71,28 +71,28 @@ public sealed class SimuKitRemoteClient : IDisposable
         await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Lists sanitized device state and endpoint snapshots.</summary>
-    public Task<IReadOnlyList<DeviceResponse>> GetDevicesAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    /// <summary>Lists sanitized simulator state and endpoint snapshots.</summary>
+    public Task<IReadOnlyList<SimulatorResponse>> GetSimulatorsAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        return GetAsync<IReadOnlyList<DeviceResponse>>($"sessions/{sessionId:D}/devices", cancellationToken);
+        return GetAsync<IReadOnlyList<SimulatorResponse>>($"sessions/{sessionId:D}/simulators", cancellationToken);
     }
 
-    /// <summary>Queues a named external device event.</summary>
-    public Task TriggerEventAsync(Guid sessionId, string deviceId, DeviceEventRequest deviceEvent, CancellationToken cancellationToken = default)
+    /// <summary>Queues a named external simulator event.</summary>
+    public Task TriggerEventAsync(Guid sessionId, string simulatorId, SimulatorEventRequest simulatorEvent, CancellationToken cancellationToken = default)
     {
-        return SendNoContentAsync(HttpMethod.Post, $"sessions/{sessionId:D}/devices/{Escape(deviceId)}/events", deviceEvent, cancellationToken);
+        return SendNoContentAsync(HttpMethod.Post, $"sessions/{sessionId:D}/simulators/{Escape(simulatorId)}/events", simulatorEvent, cancellationToken);
     }
 
     /// <summary>Changes a declared, typed runtime variable.</summary>
-    public Task SetVariableAsync(Guid sessionId, string deviceId, VariableUpdateRequest update, CancellationToken cancellationToken = default)
+    public Task SetVariableAsync(Guid sessionId, string simulatorId, VariableUpdateRequest update, CancellationToken cancellationToken = default)
     {
-        return SendNoContentAsync(HttpMethod.Patch, $"sessions/{sessionId:D}/devices/{Escape(deviceId)}/variables", update, cancellationToken);
+        return SendNoContentAsync(HttpMethod.Patch, $"sessions/{sessionId:D}/simulators/{Escape(simulatorId)}/variables", update, cancellationToken);
     }
 
     /// <summary>Enables or disables a declared profile fault.</summary>
-    public Task SetFaultAsync(Guid sessionId, string deviceId, FaultUpdateRequest update, CancellationToken cancellationToken = default)
+    public Task SetFaultAsync(Guid sessionId, string simulatorId, FaultUpdateRequest update, CancellationToken cancellationToken = default)
     {
-        return SendNoContentAsync(HttpMethod.Post, $"sessions/{sessionId:D}/devices/{Escape(deviceId)}/faults", update, cancellationToken);
+        return SendNoContentAsync(HttpMethod.Post, $"sessions/{sessionId:D}/simulators/{Escape(simulatorId)}/faults", update, cancellationToken);
     }
 
     /// <summary>Reads a bounded metadata-only traffic page.</summary>

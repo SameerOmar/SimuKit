@@ -25,7 +25,7 @@ public enum DiagnosticSeverity
 /// <param name="File">Optional source file path.</param>
 /// <param name="JsonPointer">Optional RFC 6901 pointer into the source document.</param>
 /// <param name="SessionId">Optional session associated with the diagnostic.</param>
-/// <param name="DeviceId">Optional device associated with the diagnostic.</param>
+/// <param name="SimulatorId">Optional simulator associated with the diagnostic.</param>
 /// <param name="CorrelationId">Optional operation correlation identifier.</param>
 public sealed record Diagnostic(
     string Code,
@@ -34,5 +34,5 @@ public sealed record Diagnostic(
     string? File = null,
     string? JsonPointer = null,
     Guid? SessionId = null,
-    string? DeviceId = null,
+    string? SimulatorId = null,
     string? CorrelationId = null);

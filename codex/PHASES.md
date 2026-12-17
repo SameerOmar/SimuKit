@@ -32,7 +32,7 @@ Deliver a reviewable diff, actual build/test commands and outcomes, and update i
 ## P03 — JSON configuration
 Prerequisites: P02. Read architecture docs: 05 (number prefixes).
 
-**Implementation prompt:** Implement versioned workspace/device/manifest loader, structural and semantic validation, plugin settings schemas, override merge, path containment, useful diagnostics.
+**Implementation prompt:** Implement versioned workspace/simulator/manifest loader, structural and semantic validation, plugin settings schemas, override merge, path containment, useful diagnostics.
 
 **Acceptance gate:** Validate supplied fixtures; malformed, duplicate key, invalid reference and traversal cases rejected before startup.
 
@@ -41,7 +41,7 @@ Deliver a reviewable diff, actual build/test commands and outcomes, and update i
 ## P04 — Simulation engine
 Prerequisites: P03. Read architecture docs: 03,04 (number prefixes).
 
-**Implementation prompt:** Implement builder, session/device handles, lifecycle, mailbox, stream framing integration, scheduler/outbox, snapshots, bounded trace, cancellation and rollback.
+**Implementation prompt:** Implement builder, session/simulator handles, lifecycle, mailbox, stream framing integration, scheduler/outbox, snapshots, bounded trace, cancellation and rollback.
 
 **Acceptance gate:** Fake adapters verify readiness, ordering, reset generation, independent state, rollback and deterministic disposal.
 
@@ -104,7 +104,7 @@ Deliver a reviewable diff, actual build/test commands and outcomes, and update i
 ## P11 — Testing SDK
 Prerequisites: P08,P09,P10. Read architecture docs: 07 (number prefixes).
 
-**Implementation prompt:** Implement fluent host/profile API, overrides, device handles, wait/verify/sequence assertions, fixtures and framework-specific adapters, plugin contract tests.
+**Implementation prompt:** Implement fluent host/profile API, overrides, simulator handles, wait/verify/sequence assertions, fixtures and framework-specific adapters, plugin contract tests.
 
 **Acceptance gate:** Serial + HTTP same session, real endpoint tests, parallel sessions, history truncation and clean package consumer.
 
@@ -133,7 +133,7 @@ Prerequisites: P12. Read architecture docs: 09 (number prefixes).
 
 **Implementation prompt:** Implement versioned scenario schema, action registry, waits, event/control/assertion steps, bounded loops and parallel execution.
 
-**Acceptance gate:** Multi-device cash/HTTP workflow, timeout, cancellation, parallel isolation and reports.
+**Acceptance gate:** Multi-simulator cash/HTTP workflow, timeout, cancellation, parallel isolation and reports.
 
 Deliver a reviewable diff, actual build/test commands and outcomes, and update implementation-status.md. Stop at this gate.
 

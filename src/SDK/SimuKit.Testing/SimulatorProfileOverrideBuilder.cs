@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-//  <copyright file="DeviceProfileOverrideBuilder.cs" company="Excerya">
+//  <copyright file="SimulatorProfileOverrideBuilder.cs" company="Excerya">
 //      Author: Sameer Omar
 //      Copyright (c) Excerya. All rights reserved.
 //  </copyright>
@@ -11,12 +11,12 @@ using System.Text.Json.Nodes;
 namespace SimuKit.Testing;
 
 /// <summary>Creates a configuration-only JSON patch without mutating a source profile.</summary>
-public sealed class DeviceProfileOverrideBuilder
+public sealed class SimulatorProfileOverrideBuilder
 {
     private readonly JsonObject _patch = new();
 
     /// <summary>Sets one declared generic-behavior variable in the test session.</summary>
-    public DeviceProfileOverrideBuilder SetVariable<T>(string name, T value)
+    public SimulatorProfileOverrideBuilder SetVariable<T>(string name, T value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         JsonObject behavior = GetOrCreate(_patch, "behavior");
@@ -26,7 +26,7 @@ public sealed class DeviceProfileOverrideBuilder
     }
 
     /// <summary>Sets an opaque transport setting in this test session.</summary>
-    public DeviceProfileOverrideBuilder SetTransportSetting<T>(string name, T value)
+    public SimulatorProfileOverrideBuilder SetTransportSetting<T>(string name, T value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         JsonObject transport = GetOrCreate(_patch, "transport");
@@ -36,7 +36,7 @@ public sealed class DeviceProfileOverrideBuilder
     }
 
     /// <summary>Selects an explicit virtual-port provider and its provider-specific settings.</summary>
-    public DeviceProfileOverrideBuilder SetVirtualPortProvider(string providerId, object? providerSettings = null)
+    public SimulatorProfileOverrideBuilder SetVirtualPortProvider(string providerId, object? providerSettings = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         JsonObject transport = GetOrCreate(_patch, "transport");
@@ -52,7 +52,7 @@ public sealed class DeviceProfileOverrideBuilder
     }
 
     /// <summary>Sets or replaces an arbitrary profile object overlay.</summary>
-    public DeviceProfileOverrideBuilder Apply(JsonElement patch)
+    public SimulatorProfileOverrideBuilder Apply(JsonElement patch)
     {
         if (patch.ValueKind != JsonValueKind.Object)
         {

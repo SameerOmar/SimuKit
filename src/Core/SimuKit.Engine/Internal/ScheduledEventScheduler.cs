@@ -8,7 +8,7 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.Engine.Internal;
 
-/// <summary>Bounds delayed behavior events and dispatches them back through the device actor.</summary>
+/// <summary>Bounds delayed behavior events and dispatches them back through the simulator actor.</summary>
 internal sealed class ScheduledEventScheduler : IAsyncDisposable
 {
     private readonly object _gate = new();
@@ -17,7 +17,7 @@ internal sealed class ScheduledEventScheduler : IAsyncDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SimulationEngineOptions _options;
     private readonly Func<long> _currentGeneration;
-    private readonly Func<DeviceEvent, int, CancellationToken, ValueTask> _dispatch;
+    private readonly Func<SimulatorEvent, int, CancellationToken, ValueTask> _dispatch;
     private readonly Action<string, string?> _report;
     private readonly Action<string, string?> _record;
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -29,7 +29,7 @@ internal sealed class ScheduledEventScheduler : IAsyncDisposable
     public ScheduledEventScheduler(
         SimulationEngineOptions options,
         Func<long> currentGeneration,
-        Func<DeviceEvent, int, CancellationToken, ValueTask> dispatch,
+        Func<SimulatorEvent, int, CancellationToken, ValueTask> dispatch,
         Action<string, string?> report,
         Action<string, string?> record)
     {
@@ -46,19 +46,19 @@ internal sealed class ScheduledEventScheduler : IAsyncDisposable
         await _started.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public ValueTask EnqueueAsync(ScheduledDeviceEvent scheduled, long generation, CancellationToken cancellationToken, int depth)
+    public ValueTask EnqueueAsync(ScheduledSimulatorEvent scheduled, long generation, CancellationToken cancellationToken, int depth)
     {
         ArgumentNullException.ThrowIfNull(scheduled);
         cancellationToken.ThrowIfCancellationRequested();
-        if (Volatile.Read(ref _disposed) != 0) throw new SimulationEngineException("SCHEDULED_EVENT_STOPPED", "Device scheduled-event queue is stopping.");
+        if (Volatile.Read(ref _disposed) != 0) throw new SimulationEngineException("SCHEDULED_EVENT_STOPPED", "Simulator scheduled-event queue is stopping.");
 
         lock (_gate)
         {
-            if (Volatile.Read(ref _disposed) != 0) throw new SimulationEngineException("SCHEDULED_EVENT_STOPPED", "Device scheduled-event queue is stopping.");
+            if (Volatile.Read(ref _disposed) != 0) throw new SimulationEngineException("SCHEDULED_EVENT_STOPPED", "Simulator scheduled-event queue is stopping.");
             if (_queued >= _options.ScheduledEventCapacity)
             {
                 _report("SCHEDULED_EVENT_QUEUE_LIMIT", scheduled.Event.Name);
-                throw new SimulationEngineException("SCHEDULED_EVENT_QUEUE_LIMIT", "Device scheduled-event queue is full.");
+                throw new SimulationEngineException("SCHEDULED_EVENT_QUEUE_LIMIT", "Simulator scheduled-event queue is full.");
             }
 
             long timestampDelta = checked((long)Math.Ceiling(scheduled.Delay.TotalSeconds * _options.TimeProvider.TimestampFrequency));
@@ -168,5 +168,5 @@ internal sealed class ScheduledEventScheduler : IAsyncDisposable
         return false;
     }
 
-    private readonly record struct ScheduledEvent(DeviceEvent Event, long Generation, int Depth);
+    private readonly record struct ScheduledEvent(SimulatorEvent Event, long Generation, int Depth);
 }

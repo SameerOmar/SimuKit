@@ -8,20 +8,20 @@ public sealed class StudioScenarioSettingViewModelTests
 {
     /// <summary>Checks workflow summaries track the target and meaningful configured values.</summary>
     [Fact]
-    public void ScenarioStepSummaryTracksDeviceAndConfiguredDetails()
+    public void ScenarioStepSummaryTracksSimulatorAndConfiguredDetails()
     {
         StudioScenarioStepViewModel step = new("trigger-cash", "event.trigger");
-        StudioScenarioSettingViewModel device = new("deviceId", "\"cash-acceptor\"");
-        step.Settings.Add(device);
+        StudioScenarioSettingViewModel Simulator = new("simulatorId", "\"cash-acceptor\"");
+        step.Settings.Add(Simulator);
         step.Settings.Add(new StudioScenarioSettingViewModel("eventId", "\"InsertBanknote\""));
         step.Settings.Add(new StudioScenarioSettingViewModel("timeoutMs", "2000"));
         step.Settings.Add(new StudioScenarioSettingViewModel("parameters", "{\"denomination\":50}"));
 
-        Assert.Equal("cash-acceptor", step.DeviceLabel);
+        Assert.Equal("cash-acceptor", step.SimulatorLabel);
         Assert.Equal("eventId: InsertBanknote, parameters: {\"denomination\":50}", step.DetailsLabel);
 
-        device.ValueText = "payment-terminal";
-        Assert.Equal("payment-terminal", step.DeviceLabel);
+        Simulator.ValueText = "payment-terminal";
+        Assert.Equal("payment-terminal", step.SimulatorLabel);
     }
 
     /// <summary>Checks supported integer bounds and preserves the last valid JSON for invalid input.</summary>
@@ -47,11 +47,11 @@ public sealed class StudioScenarioSettingViewModelTests
     [Fact]
     public void TextAndChoiceSettingsSynchronizeToJsonStrings()
     {
-        StudioScenarioSettingViewModel device = new("deviceId", "\"cash-acceptor\"");
-        Assert.True(device.IsStringEditor);
-        Assert.Equal("cash-acceptor", device.ValueText);
-        device.ValueText = "payment-terminal";
-        Assert.Equal("\"payment-terminal\"", device.ValueJson);
+        StudioScenarioSettingViewModel Simulator = new("simulatorId", "\"cash-acceptor\"");
+        Assert.True(Simulator.IsStringEditor);
+        Assert.Equal("cash-acceptor", Simulator.ValueText);
+        Simulator.ValueText = "payment-terminal";
+        Assert.Equal("\"payment-terminal\"", Simulator.ValueJson);
 
         StudioScenarioSettingViewModel assertion = new("kind", "\"variable\"");
         Assert.True(assertion.IsChoiceEditor);

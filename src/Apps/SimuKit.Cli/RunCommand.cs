@@ -25,12 +25,12 @@ internal sealed class RunCommand
         SimuKitHost host = await builder.StartAsync(invocation.CancellationToken).ConfigureAwait(false);
         await using (host.ConfigureAwait(false))
         {
-            object endpoints = host.EngineSession.Devices.Select(device => new
+            object endpoints = host.EngineSession.Simulators.Select(simulator => new
             {
-                deviceId = device.Id,
-                kind = device.Endpoint.Kind,
-                address = device.Endpoint.Address,
-                metadata = device.Endpoint.Metadata
+                simulatorId = simulator.Id,
+                kind = simulator.Endpoint.Kind,
+                address = simulator.Endpoint.Address,
+                metadata = simulator.Endpoint.Metadata
             }).ToArray();
             CliOutput.WriteReadiness(invocation,
                 new { sessionId = host.Id, lifecycle = host.EngineSession.Lifecycle.ToString(), endpoints },

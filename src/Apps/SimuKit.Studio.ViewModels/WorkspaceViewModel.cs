@@ -21,7 +21,7 @@ using SimuKit.Testing;
 
 namespace SimuKit.Studio.ViewModels;
 
-/// <summary>Owns workspace editing, validation, runtime lifecycle and live device controls.</summary>
+/// <summary>Owns workspace editing, validation, runtime lifecycle and live simulator controls.</summary>
 public partial class WorkspaceViewModel : ObservableObject
 {
     private string[] _behaviorStateNames = [];
@@ -44,7 +44,7 @@ public partial class WorkspaceViewModel : ObservableObject
     private bool _syncingSerialSelection;
     private bool _syncingHttpSettings;
     private string? _liveEventProjectionId;
-    private string? _lastLiveDeviceId;
+    private string? _lastLiveSimulatorId;
     private readonly Dictionary<string, string> _liveEventParameterValues = new(StringComparer.Ordinal);
     private bool _syncingFaults;
     private readonly StudioProtocolPreviewService? _protocolPreview;
@@ -80,7 +80,7 @@ public partial class WorkspaceViewModel : ObservableObject
         FaultDefinitions.CollectionChanged += FaultDefinitions_CollectionChanged;
         BehaviorStates.CollectionChanged += BehaviorDesigner_CollectionChanged;
         BehaviorVariables.CollectionChanged += BehaviorDesigner_CollectionChanged;
-        DeviceEvents.CollectionChanged += BehaviorDesigner_CollectionChanged;
+        SimulatorEvents.CollectionChanged += BehaviorDesigner_CollectionChanged;
     }
 
     /// <summary>Current editable workspace and its profile snapshots.</summary>
@@ -175,8 +175,8 @@ public partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] private int _serialQueueCapacity = 64;
     /// <summary>Result of the latest physical serial endpoint operation.</summary>
     [ObservableProperty] private string _serialDiagnosticsStatus = "Refresh to enumerate physical serial ports.";
-    /// <summary>HTTP test device selected from the active simulation session.</summary>
-    [ObservableProperty] private string? _httpTestDeviceId;
+    /// <summary>HTTP test simulator selected from the active simulation session.</summary>
+    [ObservableProperty] private string? _httpTestSimulatorId;
     /// <summary>HTTP method for an actual active-simulation request.</summary>
     [ObservableProperty] private string _httpRequestMethod = "GET";
     /// <summary>HTTP path and optional query for the actual active-simulation request.</summary>
@@ -238,7 +238,7 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Declared variable names for rule condition selectors.</summary>
     public IReadOnlyList<string> BehaviorVariableNames => _behaviorVariableNames;
     /// <summary>Graphically editable behavior events.</summary>
-    public ObservableCollection<StudioDeviceEventViewModel> DeviceEvents { get; } = [];
+    public ObservableCollection<StudioSimulatorEventViewModel> SimulatorEvents { get; } = [];
     /// <summary>Typed scalar input editors for the selected runtime event.</summary>
     [ObservableProperty] private ObservableCollection<StudioLiveEventParameterViewModel> _liveEventParameters = [];
     /// <summary>Transitions derived from state-guarded rules and event setState actions.</summary>
@@ -250,7 +250,7 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Currently selected behavior variable.</summary>
     [ObservableProperty] private StudioBehaviorVariableViewModel? _selectedBehaviorVariable;
     /// <summary>Currently selected behavior event.</summary>
-    [ObservableProperty] private StudioDeviceEventViewModel? _selectedDeviceEvent;
+    [ObservableProperty] private StudioSimulatorEventViewModel? _selectedSimulatorEvent;
     /// <summary>Initial runtime state declared by the behavior profile.</summary>
     [ObservableProperty] private string _initialBehaviorState = string.Empty;
     /// <summary>State/event model validation and synchronization feedback.</summary>
@@ -436,21 +436,21 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Current runtime state and traffic snapshot.</summary>
     [ObservableProperty]
     private StudioSessionSnapshot? _session;
-    /// <summary>Current runtime device selected for controls.</summary>
+    /// <summary>Current runtime simulator selected for controls.</summary>
     [ObservableProperty]
-    private StudioDeviceSnapshot? _selectedDevice;
-    /// <summary>Stable selected device key used by selectors while runtime snapshots are replaced.</summary>
-    [ObservableProperty] private string? _selectedLiveDeviceId;
+    private StudioSimulatorSnapshot? _selectedSimulator;
+    /// <summary>Stable selected simulator key used by selectors while runtime snapshots are replaced.</summary>
+    [ObservableProperty] private string? _selectedLiveSimulatorId;
     /// <summary>Stable selector items whose identity does not change with runtime snapshot records.</summary>
-    public ObservableCollection<StudioRuntimeDeviceOption> RuntimeDeviceOptions { get; } = [];
-    /// <summary>Selected stable runtime device selector item.</summary>
-    [ObservableProperty] private StudioRuntimeDeviceOption? _selectedLiveDeviceOption;
-    /// <summary>Device identifier selected by the Fault Injection device chooser.</summary>
+    public ObservableCollection<StudioRuntimeSimulatorOption> RuntimeSimulatorOptions { get; } = [];
+    /// <summary>Selected stable runtime simulator selector item.</summary>
+    [ObservableProperty] private StudioRuntimeSimulatorOption? _selectedLiveSimulatorOption;
+    /// <summary>Simulator identifier selected by the Fault Injection simulator chooser.</summary>
     [ObservableProperty]
-    private string? _faultDeviceId;
+    private string? _faultSimulatorId;
     /// <summary>Current profile/runtime row selected in the Dashboard inventory.</summary>
     [ObservableProperty]
-    private StudioDashboardDeviceViewModel? _selectedDashboardDevice;
+    private StudioDashboardSimulatorViewModel? _selectedDashboardSimulator;
     /// <summary>Profile-declared fault selected for the Dashboard's session-scoped activate/clear controls.</summary>
     [ObservableProperty]
     private StudioFaultDefinitionViewModel? _selectedDashboardFaultDefinition;
@@ -463,10 +463,10 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>JSON value for the live variable editor.</summary>
     [ObservableProperty]
     private string _variableValueJson = "null";
-    /// <summary>Selected event from the active device profile.</summary>
+    /// <summary>Selected event from the active simulator profile.</summary>
     [ObservableProperty]
     private string? _selectedEventId;
-    /// <summary>Traffic monitor filter text matched against device, kind and diagnostic fields.</summary>
+    /// <summary>Traffic monitor filter text matched against simulator, kind and diagnostic fields.</summary>
     [ObservableProperty]
     private string _trafficFilter = string.Empty;
     /// <summary>Pauses updates to the traffic panel while runtime tracing continues bounded in the engine.</summary>
@@ -475,9 +475,9 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Selected trace session, limited to the current runtime session.</summary>
     [ObservableProperty]
     private string _selectedTrafficSession = "All sessions";
-    /// <summary>Selected device filter for trace rows.</summary>
+    /// <summary>Selected simulator filter for trace rows.</summary>
     [ObservableProperty]
-    private string _selectedTrafficDevice = "All devices";
+    private string _selectedTrafficSimulator = "All simulators";
     /// <summary>Selected inferred traffic direction.</summary>
     [ObservableProperty]
     private string _selectedTrafficDirection = "All directions";
@@ -496,13 +496,13 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> TrafficDirectionOptions { get; } = ["All directions", "Receive", "Send", "Runtime"];
     /// <summary>Session selector values currently known to Studio.</summary>
     public IReadOnlyList<string> TrafficSessionOptions => Session is null ? ["All sessions"] : ["All sessions", Session.SessionId.ToString("D")];
-    /// <summary>Device selector values from the active session.</summary>
-    public IReadOnlyList<string> TrafficDeviceOptions => ["All devices", .. (Session?.Devices.Select(device => device.Id) ?? [])];
+    /// <summary>Simulator selector values from the active session.</summary>
+    public IReadOnlyList<string> TrafficSimulatorOptions => ["All simulators", .. (Session?.Simulators.Select(simulator => simulator.Id) ?? [])];
     /// <summary>Trace kind selector values from the active session.</summary>
     public IReadOnlyList<string> TrafficMessageTypeOptions => ["All types", .. (Session?.Trace.Select(record => record.Kind).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>())];
     /// <summary>Whether the trace grid should follow new rows.</summary>
     [ObservableProperty] private bool _trafficAutoScroll = true;
-    [ObservableProperty] private bool _isDeviceLifecycleBusy;
+    [ObservableProperty] private bool _isSimulatorLifecycleBusy;
     /// <summary>Maximum communication history records surfaced in the Studio trace view.</summary>
     [ObservableProperty] private int _trafficHistoryLimit = 2_000;
     /// <summary>Current bounded runtime report rendered as sanitized JSON.</summary>
@@ -521,8 +521,8 @@ public partial class WorkspaceViewModel : ObservableObject
             IEnumerable<StudioTraceSnapshot> rows = TrafficPaused ? _pausedTraffic : Traffic;
             if (!StringComparer.Ordinal.Equals(SelectedTrafficSession, "All sessions") &&
                 !StringComparer.OrdinalIgnoreCase.Equals(SelectedTrafficSession, Session?.SessionId.ToString("D"))) return [];
-            if (!StringComparer.Ordinal.Equals(SelectedTrafficDevice, "All devices"))
-                rows = rows.Where(record => StringComparer.Ordinal.Equals(record.DeviceId, SelectedTrafficDevice));
+            if (!StringComparer.Ordinal.Equals(SelectedTrafficSimulator, "All simulators"))
+                rows = rows.Where(record => StringComparer.Ordinal.Equals(record.SimulatorId, SelectedTrafficSimulator));
             if (!StringComparer.Ordinal.Equals(SelectedTrafficDirection, "All directions"))
                 rows = rows.Where(record => StringComparer.Ordinal.Equals(record.Direction, SelectedTrafficDirection));
             if (!StringComparer.Ordinal.Equals(SelectedTrafficMessageType, "All types"))
@@ -530,7 +530,7 @@ public partial class WorkspaceViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(TrafficFilter))
                 rows = rows.Where(record =>
                     record.Sequence.ToString(CultureInfo.InvariantCulture).Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ||
-                    (record.DeviceId?.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (record.SimulatorId?.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     record.Kind.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ||
                     (record.CorrelationId?.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (record.DiagnosticCode?.Contains(TrafficFilter, StringComparison.OrdinalIgnoreCase) ?? false));
@@ -545,7 +545,7 @@ public partial class WorkspaceViewModel : ObservableObject
             sessionId = Session?.SessionId.ToString("D"),
             SelectedTrafficRecord.Sequence,
             SelectedTrafficRecord.Timestamp,
-            SelectedTrafficRecord.DeviceId,
+            SelectedTrafficRecord.SimulatorId,
             SelectedTrafficRecord.Direction,
             SelectedTrafficRecord.Kind,
             SelectedTrafficRecord.CorrelationId,
@@ -580,20 +580,20 @@ public partial class WorkspaceViewModel : ObservableObject
         .TakeLast(500).ToArray() ?? [];
     /// <summary>Whether the current session has retained any fault-related diagnostics.</summary>
     public bool HasRuntimeFaultHistory => RuntimeFaultHistory.Count > 0;
-    /// <summary>Number of currently active runtime fault instances on the selected device.</summary>
-    public int ActiveRuntimeFaultCount => SelectedDevice?.Faults.Count(fault => fault.Enabled) ?? 0;
-    /// <summary>Whether the selected profile fault is declared and currently inactive in the selected runtime device.</summary>
+    /// <summary>Number of currently active runtime fault instances on the selected simulator.</summary>
+    public int ActiveRuntimeFaultCount => SelectedSimulator?.Faults.Count(fault => fault.Enabled) ?? 0;
+    /// <summary>Whether the selected profile fault is declared and currently inactive in the selected runtime simulator.</summary>
     public bool CanActivateSelectedDashboardFault => IsRunning && SelectedDashboardFaultDefinition is { } fault &&
-        SelectedDevice?.Faults.Any(runtimeFault => StringComparer.Ordinal.Equals(runtimeFault.Id, fault.Id) && !runtimeFault.Enabled) == true;
-    /// <summary>Whether the selected profile fault is active in the selected runtime device.</summary>
+        SelectedSimulator?.Faults.Any(runtimeFault => StringComparer.Ordinal.Equals(runtimeFault.Id, fault.Id) && !runtimeFault.Enabled) == true;
+    /// <summary>Whether the selected profile fault is active in the selected runtime simulator.</summary>
     public bool CanClearSelectedDashboardFault => IsRunning && SelectedDashboardFaultDefinition is { } fault &&
-        SelectedDevice?.Faults.Any(runtimeFault => StringComparer.Ordinal.Equals(runtimeFault.Id, fault.Id) && runtimeFault.Enabled) == true;
+        SelectedSimulator?.Faults.Any(runtimeFault => StringComparer.Ordinal.Equals(runtimeFault.Id, fault.Id) && runtimeFault.Enabled) == true;
     /// <summary>Whether a saved fault definition is selected for Dashboard configuration.</summary>
     public bool HasSelectedDashboardFaultDefinition => SelectedDashboardFaultDefinition is not null;
-    /// <summary>State label from the selected live device, falling back to the configured inventory row.</summary>
-    public string DashboardDeviceStateLabel => SelectedDevice?.State ?? SelectedDashboardDevice?.State ?? "No device selected";
-    /// <summary>Latest selected-device runtime activity or a clear no-session message.</summary>
-    public string DashboardStateActivityLabel => SelectedDevice is null ? "No active session" : SelectedRuntimeLastActivity;
+    /// <summary>State label from the selected live simulator, falling back to the configured inventory row.</summary>
+    public string DashboardSimulatorStateLabel => SelectedSimulator?.State ?? SelectedDashboardSimulator?.State ?? "No simulator selected";
+    /// <summary>Latest selected-simulator runtime activity or a clear no-session message.</summary>
+    public string DashboardStateActivityLabel => SelectedSimulator is null ? "No active session" : SelectedRuntimeLastActivity;
     /// <summary>Imported and locally executed scenario reports retained for the current Studio session.</summary>
     public ObservableCollection<StudioTestReport> TestReports { get; } = [];
     /// <summary>Report selected for inspection or export; empty selects the current runtime summary.</summary>
@@ -669,36 +669,36 @@ public partial class WorkspaceViewModel : ObservableObject
     public bool HasReportTimeline => ReportTimeline.Count > 0;
     /// <summary>Whether the selected report represents the active local session's trace.</summary>
     public bool CanOpenLiveTrace => SelectedTestReport is null && Session is not null;
-    /// <summary>Profile and runtime rows for the dashboard's device inventory.</summary>
-    public ObservableCollection<StudioDashboardDeviceViewModel> DashboardDevices { get; } = [];
-    /// <summary>Number of devices represented by the active runtime snapshot.</summary>
-    public int DashboardRunningDeviceCount => Session?.Devices.Count(device => device.IsRunning) ?? 0;
-    /// <summary>Total configured devices in the workspace.</summary>
-    public int DashboardDeviceCount => DashboardDevices.Count;
-    /// <summary>Number of configured serial device profiles in the workspace.</summary>
-    public int DashboardSerialDeviceCount => DashboardDevices.Count(device => StringComparer.Ordinal.Equals(device.Transport, "Serial"));
-    /// <summary>Number of configured HTTP device profiles in the workspace.</summary>
-    public int DashboardHttpDeviceCount => DashboardDevices.Count(device => StringComparer.Ordinal.Equals(device.Transport, "HTTP"));
-    /// <summary>Whether a profile row is selected in a device inventory.</summary>
-    public bool HasSelectedDashboardDevice => SelectedDashboardDevice is not null;
-    /// <summary>Whether the selected profile currently has a matching active runtime device.</summary>
-    public bool HasSelectedRuntimeDevice => SelectedDashboardDevice is { IsRunning: true } &&
-        StringComparer.Ordinal.Equals(SelectedDashboardDevice.Id, SelectedDevice?.Id);
-    /// <summary>Whether the selected enabled device can be started independently.</summary>
-    public bool CanStartSelectedDevice => !IsDeviceLifecycleBusy && SelectedDashboardDevice is { IsEnabled: true, IsRunning: false } selected &&
-        (Session is null || Session.Devices.Any(device => StringComparer.Ordinal.Equals(device.Id, selected.Id)));
-    /// <summary>Whether the selected device can be stopped independently.</summary>
-    public bool CanStopSelectedDevice => !IsDeviceLifecycleBusy && Session is not null && SelectedDashboardDevice is { IsRunning: true };
-    /// <summary>Whether a configured device row can start or stop its runtime independently.</summary>
-    public bool CanToggleDevice(StudioDashboardDeviceViewModel? device) => !IsDeviceLifecycleBusy && device is not null &&
-        (device.IsRunning || (device.IsEnabled && (Session is null || Session.Devices.Any(runtime => StringComparer.Ordinal.Equals(runtime.Id, device.Id)))));
-    /// <summary>Variables from the selected active device snapshot, sorted by name.</summary>
-    public IReadOnlyList<KeyValuePair<string, JsonElement>> SelectedRuntimeVariables => SelectedDevice?.Variables
+    /// <summary>Profile and runtime rows for the dashboard's simulator inventory.</summary>
+    public ObservableCollection<StudioDashboardSimulatorViewModel> DashboardSimulators { get; } = [];
+    /// <summary>Number of simulators represented by the active runtime snapshot.</summary>
+    public int DashboardRunningSimulatorCount => Session?.Simulators.Count(simulator => simulator.IsRunning) ?? 0;
+    /// <summary>Total configured simulators in the workspace.</summary>
+    public int DashboardSimulatorCount => DashboardSimulators.Count;
+    /// <summary>Number of configured serial simulator profiles in the workspace.</summary>
+    public int DashboardSerialSimulatorCount => DashboardSimulators.Count(simulator => StringComparer.Ordinal.Equals(simulator.Transport, "Serial"));
+    /// <summary>Number of configured HTTP simulator profiles in the workspace.</summary>
+    public int DashboardHttpSimulatorCount => DashboardSimulators.Count(simulator => StringComparer.Ordinal.Equals(simulator.Transport, "HTTP"));
+    /// <summary>Whether a profile row is selected in a simulator inventory.</summary>
+    public bool HasSelectedDashboardSimulator => SelectedDashboardSimulator is not null;
+    /// <summary>Whether the selected profile currently has a matching active runtime simulator.</summary>
+    public bool HasSelectedRuntimeSimulator => SelectedDashboardSimulator is { IsRunning: true } &&
+        StringComparer.Ordinal.Equals(SelectedDashboardSimulator.Id, SelectedSimulator?.Id);
+    /// <summary>Whether the selected enabled simulator can be started independently.</summary>
+    public bool CanStartSelectedSimulator => !IsSimulatorLifecycleBusy && SelectedDashboardSimulator is { IsEnabled: true, IsRunning: false } selected &&
+        (Session is null || Session.Simulators.Any(simulator => StringComparer.Ordinal.Equals(simulator.Id, selected.Id)));
+    /// <summary>Whether the selected simulator can be stopped independently.</summary>
+    public bool CanStopSelectedSimulator => !IsSimulatorLifecycleBusy && Session is not null && SelectedDashboardSimulator is { IsRunning: true };
+    /// <summary>Whether a configured simulator row can start or stop its runtime independently.</summary>
+    public bool CanToggleSimulator(StudioDashboardSimulatorViewModel? simulator) => !IsSimulatorLifecycleBusy && simulator is not null &&
+        (simulator.IsRunning || (simulator.IsEnabled && (Session is null || Session.Simulators.Any(runtime => StringComparer.Ordinal.Equals(runtime.Id, simulator.Id)))));
+    /// <summary>Variables from the selected active simulator snapshot, sorted by name.</summary>
+    public IReadOnlyList<KeyValuePair<string, JsonElement>> SelectedRuntimeVariables => SelectedSimulator?.Variables
         .OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray() ?? [];
     /// <summary>Friendly selected runtime activity summary without packet payloads.</summary>
     public string SelectedRuntimeLastActivity => LiveRecentEvents.FirstOrDefault()?.Kind ?? "No runtime activity";
-    /// <summary>Current session status for the Devices inspector.</summary>
-    public string DeviceManagerSessionLabel => Session is null ? "No active session" : $"Session {Session.SessionId:D} · {Session.Devices.Count(device => device.IsRunning)} of {Session.Devices.Length} device(s) running";
+    /// <summary>Current session status for the Simulators inspector.</summary>
+    public string SimulatorManagerSessionLabel => Session is null ? "No active session" : $"Session {Session.SessionId:D} · {Session.Simulators.Count(simulator => simulator.IsRunning)} of {Session.Simulators.Length} simulator(s) running";
     /// <summary>Non-transport runtime records retained in the current bounded trace snapshot.</summary>
     public int DashboardRuntimeEventCount => Session?.Trace.Count(record => !IsTransportMessageRecord(record)) ?? 0;
     /// <summary>Transport message records retained in the current bounded trace snapshot.</summary>
@@ -710,14 +710,14 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Whether a workspace document is currently open.</summary>
     public bool HasWorkspace => Document is not null;
     /// <summary>Whether an external profile can be imported into the current stopped workspace.</summary>
-    public bool CanImportDeviceProfile => Document is not null && Session is null && !IsDeviceLifecycleBusy;
-    /// <summary>Whether a device profile is selected.</summary>
+    public bool CanImportSimulatorProfile => Document is not null && Session is null && !IsSimulatorLifecycleBusy;
+    /// <summary>Whether a simulator profile is selected.</summary>
     public bool HasSelectedProfile => SelectedProfile is not null;
     /// <summary>Whether workspace validation currently has no diagnostics.</summary>
     public bool HasNoDiagnostics => Diagnostics.Count == 0;
     /// <summary>Workspace display name read from the portable workspace JSON.</summary>
     public string WorkspaceDisplayName => ReadJsonString(WorkspaceJson, "name") ?? (Document is null ? "No workspace" : Path.GetFileNameWithoutExtension(Document.FullPath));
-    /// <summary>Selected profile's portable device name.</summary>
+    /// <summary>Selected profile's portable simulator name.</summary>
     public string SelectedProfileName => ReadJsonString(ProfileJson, "name") ?? ReadJsonString(ProfileJson, "id") ?? SelectedProfile?.Reference ?? "No profile selected";
     /// <summary>Selected profile schema version.</summary>
     public string SelectedProfileSchemaVersion => ReadJsonString(ProfileJson, "schemaVersion") ?? "—";
@@ -752,24 +752,24 @@ public partial class WorkspaceViewModel : ObservableObject
     }
     /// <summary>Whether no runtime session is active.</summary>
     public bool IsNotRunning => Session is null;
-    /// <summary>Whether the selected runtime device declares any faults.</summary>
-    public bool HasRuntimeFaults => SelectedDevice is { Faults.IsDefaultOrEmpty: false };
-    /// <summary>Whether the selected runtime device has no faults to list.</summary>
+    /// <summary>Whether the selected runtime simulator declares any faults.</summary>
+    public bool HasRuntimeFaults => SelectedSimulator is { Faults.IsDefaultOrEmpty: false };
+    /// <summary>Whether the selected runtime simulator has no faults to list.</summary>
     public bool HasNoRuntimeFaults => !HasRuntimeFaults;
-    /// <summary>Whether the selected runtime device declares events that can be triggered.</summary>
-    public IReadOnlyList<string> AvailableLiveEventIds => DeviceEvents.Select(item => item.Id).ToArray();
+    /// <summary>Whether the selected runtime simulator declares events that can be triggered.</summary>
+    public IReadOnlyList<string> AvailableLiveEventIds => SimulatorEvents.Select(item => item.Id).ToArray();
     /// <summary>Friendly lifecycle label for the active session summary.</summary>
     public string RuntimeLifecycleLabel => Session is null ? "Stopped" : "Running";
-    /// <summary>Whether the selected runtime device has configured events available for manual triggering.</summary>
-    public bool HasSelectedDeviceEvents => SelectedDevice is not null && DeviceEvents.Count > 0;
-    /// <summary>Whether the selected runtime device has no events.</summary>
-    public bool HasNoSelectedDeviceEvents => !HasSelectedDeviceEvents;
-    /// <summary>Most recent payload-free activity records for the selected runtime device.</summary>
-    public IReadOnlyList<StudioTraceSnapshot> LiveRecentEvents => SelectedDevice is null || Session is null
-        ? [] : Session.Trace.Where(record => StringComparer.Ordinal.Equals(record.DeviceId, SelectedDevice.Id)).TakeLast(8).Reverse().ToArray();
-    /// <summary>Whether the selected device has runtime activity rows to display.</summary>
+    /// <summary>Whether the selected runtime simulator has configured events available for manual triggering.</summary>
+    public bool HasSelectedSimulatorEvents => SelectedSimulator is not null && SimulatorEvents.Count > 0;
+    /// <summary>Whether the selected runtime simulator has no events.</summary>
+    public bool HasNoSelectedSimulatorEvents => !HasSelectedSimulatorEvents;
+    /// <summary>Most recent payload-free activity records for the selected runtime simulator.</summary>
+    public IReadOnlyList<StudioTraceSnapshot> LiveRecentEvents => SelectedSimulator is null || Session is null
+        ? [] : Session.Trace.Where(record => StringComparer.Ordinal.Equals(record.SimulatorId, SelectedSimulator.Id)).TakeLast(8).Reverse().ToArray();
+    /// <summary>Whether the selected simulator has runtime activity rows to display.</summary>
     public bool HasLiveRecentEvents => LiveRecentEvents.Count > 0;
-    /// <summary>Whether the selected device has no runtime activity rows.</summary>
+    /// <summary>Whether the selected simulator has no runtime activity rows.</summary>
     public bool HasNoLiveRecentEvents => !HasLiveRecentEvents;
     private IReadOnlyList<StudioTraceSnapshot> _pausedTraffic = [];
 
@@ -866,7 +866,7 @@ public partial class WorkspaceViewModel : ObservableObject
     private void NotifyTrafficFilterOptionsChanged()
     {
         OnPropertyChanged(nameof(TrafficSessionOptions));
-        OnPropertyChanged(nameof(TrafficDeviceOptions));
+        OnPropertyChanged(nameof(TrafficSimulatorOptions));
         OnPropertyChanged(nameof(TrafficMessageTypeOptions));
     }
 
@@ -1601,23 +1601,23 @@ public partial class WorkspaceViewModel : ObservableObject
         Profiles.Clear();
         Diagnostics.Clear();
         SelectedProfile = null;
-        Status = "New workspace created. Add device profile references in the JSON editor.";
+        Status = "New workspace created. Add simulator profile references in the JSON editor.";
     }
 
-    /// <summary>Adds a graphical starter device profile to the open workspace without writing until Save.</summary>
+    /// <summary>Adds a graphical starter simulator profile to the open workspace without writing until Save.</summary>
     [RelayCommand]
-    private async Task AddDeviceAsync(CancellationToken cancellationToken)
+    private async Task AddSimulatorAsync(CancellationToken cancellationToken)
     {
-        if (Document is null) { Status = "Open or create a workspace before adding a device."; return; }
-        if (Session is not null) { Status = "Stop the active simulation before changing workspace devices."; return; }
+        if (Document is null) { Status = "Open or create a workspace before adding a simulator."; return; }
+        if (Session is not null) { Status = "Stop the active simulation before changing workspace simulators."; return; }
 
-        StudioNewDeviceRequest? request = await _dialogs.CreateDeviceProfileAsync(cancellationToken).ConfigureAwait(true);
+        StudioNewSimulatorRequest? request = await _dialogs.CreateSimulatorProfileAsync(cancellationToken).ConfigureAwait(true);
         if (request is null) return;
         string name = request.Name.Trim();
         string transport = request.Transport;
         if (name.Length is 0 or > 100 || transport is not ("HTTP" or "Serial"))
         {
-            Status = "Enter a device name up to 100 characters and select HTTP or Serial.";
+            Status = "Enter a simulator name up to 100 characters and select HTTP or Serial.";
             return;
         }
 
@@ -1625,9 +1625,9 @@ public partial class WorkspaceViewModel : ObservableObject
         {
             JsonObject workspace = JsonNode.Parse(WorkspaceJson) as JsonObject
                 ?? throw new InvalidDataException("Workspace JSON must have an object root.");
-            JsonArray devices = workspace["devices"] as JsonArray
-                ?? throw new InvalidDataException("Workspace JSON must declare a devices array.");
-            string stem = CreateDeviceSlug(name);
+            JsonArray simulators = workspace["simulators"] as JsonArray
+                ?? throw new InvalidDataException("Workspace JSON must declare a simulators array.");
+            string stem = CreateSimulatorSlug(name);
             string id = stem;
             int suffix = 2;
             HashSet<string> existingIds = Profiles.Select(GetProfileId).ToHashSet(StringComparer.Ordinal);
@@ -1637,15 +1637,15 @@ public partial class WorkspaceViewModel : ObservableObject
             if (Profiles.Any(profile => StringComparer.OrdinalIgnoreCase.Equals(profile.Reference, reference)))
                 throw new InvalidDataException($"A profile reference named '{reference}' already exists.");
 
-            JsonObject profileJson = CreateDeviceProfile(id, name, transport);
-            JsonObject deviceReference = new() { ["profile"] = reference, ["enabled"] = true };
-            devices.Add(deviceReference);
+            JsonObject profileJson = CreateSimulatorProfile(id, name, transport);
+            JsonObject simulatorReference = new() { ["profile"] = reference, ["enabled"] = true };
+            simulators.Add(simulatorReference);
             WorkspaceProfileDocument profile = new(reference, Path.Combine(Document.Root, reference), profileJson.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             Profiles.Add(profile);
             WorkspaceJson = workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             SelectedProfile = profile;
             ProfileJson = profile.Json;
-            Status = $"Added {transport} device '{name}'. Save the workspace to write its profile.";
+            Status = $"Added {transport} simulator '{name}'. Save the workspace to write its profile.";
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException)
         {
@@ -1653,30 +1653,30 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    /// <summary>Stages an external device profile as a workspace-owned copy and adds its workspace reference.</summary>
-    [RelayCommand(CanExecute = nameof(CanImportDeviceProfile))]
-    private async Task ImportDeviceProfileAsync(CancellationToken cancellationToken)
+    /// <summary>Stages an external simulator profile as a workspace-owned copy and adds its workspace reference.</summary>
+    [RelayCommand(CanExecute = nameof(CanImportSimulatorProfile))]
+    private async Task ImportSimulatorProfileAsync(CancellationToken cancellationToken)
     {
-        if (Document is null) { Status = "Open or create a workspace before importing a device profile."; return; }
-        if (Session is not null) { Status = "Stop the active simulation before importing a device profile."; return; }
-        string? sourcePath = await _dialogs.OpenDeviceProfileAsync(Document.Root, cancellationToken).ConfigureAwait(true);
+        if (Document is null) { Status = "Open or create a workspace before importing a simulator profile."; return; }
+        if (Session is not null) { Status = "Stop the active simulation before importing a simulator profile."; return; }
+        string? sourcePath = await _dialogs.OpenSimulatorProfileAsync(Document.Root, cancellationToken).ConfigureAwait(true);
         if (sourcePath is null) return;
 
         try
         {
-            string json = await _store.ReadDeviceProfileForImportAsync(sourcePath, cancellationToken).ConfigureAwait(true);
+            string json = await _store.ReadSimulatorProfileForImportAsync(sourcePath, cancellationToken).ConfigureAwait(true);
             using JsonDocument profileDocument = JsonDocument.Parse(json);
             string profileId = profileDocument.RootElement.GetProperty("id").GetString()!;
             if (Profiles.Any(profile => StringComparer.Ordinal.Equals(GetProfileId(profile), profileId)))
-                throw new InvalidDataException($"A device with ID '{profileId}' is already in this workspace. Change the imported profile ID before importing it.");
+                throw new InvalidDataException($"A simulator with ID '{profileId}' is already in this workspace. Change the imported profile ID before importing it.");
 
             JsonObject workspace = JsonNode.Parse(WorkspaceJson) as JsonObject
                 ?? throw new InvalidDataException("Workspace JSON must have an object root.");
-            JsonArray devices = workspace["devices"] as JsonArray
-                ?? throw new InvalidDataException("Workspace JSON must declare a devices array.");
+            JsonArray simulators = workspace["simulators"] as JsonArray
+                ?? throw new InvalidDataException("Workspace JSON must declare a simulators array.");
 
-            string stem = CreateDeviceSlug(Path.GetFileNameWithoutExtension(sourcePath));
-            if (stem.Length == 0) stem = CreateDeviceSlug(profileId);
+            string stem = CreateSimulatorSlug(Path.GetFileNameWithoutExtension(sourcePath));
+            if (stem.Length == 0) stem = CreateSimulatorSlug(profileId);
             HashSet<string> references = Profiles.Select(profile => profile.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
             string reference = stem + ".json";
             int suffix = 2;
@@ -1684,7 +1684,7 @@ public partial class WorkspaceViewModel : ObservableObject
                 reference = $"{stem}-{suffix++}.json";
 
             WorkspaceProfileDocument imported = new(reference, Path.Combine(Document.Root, reference), json);
-            devices.Add(new JsonObject { ["profile"] = reference, ["enabled"] = true });
+            simulators.Add(new JsonObject { ["profile"] = reference, ["enabled"] = true });
             Profiles.Add(imported);
             WorkspaceJson = workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             SelectedProfile = imported;
@@ -1693,13 +1693,13 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException)
         {
-            Status = $"Device profile import failed: {exception.Message}";
+            Status = $"Simulator profile import failed: {exception.Message}";
         }
     }
 
-    private static JsonObject CreateDeviceProfile(string id, string name, string transport) => new()
+    private static JsonObject CreateSimulatorProfile(string id, string name, string transport) => new()
     {
-        ["$schema"] = "../schemas/device.schema.json",
+        ["$schema"] = "../schemas/simulator-profile.schema.json",
         ["schemaVersion"] = "1.0",
         ["enabled"] = true,
         ["id"] = id,
@@ -1717,7 +1717,7 @@ public partial class WorkspaceViewModel : ObservableObject
         ["rules"] = new JsonArray()
     };
 
-    private static string CreateDeviceSlug(string name)
+    private static string CreateSimulatorSlug(string name)
     {
         StringBuilder slug = new();
         foreach (char character in name.ToLowerInvariant())
@@ -1726,7 +1726,7 @@ public partial class WorkspaceViewModel : ObservableObject
             else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
         }
         string value = slug.ToString().Trim('-');
-        return value.Length == 0 ? "device" : value;
+        return value.Length == 0 ? "simulator" : value;
     }
 
     /// <summary>Saves workspace and all edited profile documents atomically per file.</summary>
@@ -1765,7 +1765,7 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         List<string> diagnostics = [];
         if (draft.ValueKind != JsonValueKind.Object)
-            return ["A device profile must have a JSON object root."];
+            return ["A simulator profile must have a JSON object root."];
 
         if (!draft.TryGetProperty("transport", out JsonElement transport) || transport.ValueKind != JsonValueKind.Object)
             return ["The profile must declare a transport object."];
@@ -1868,8 +1868,8 @@ public partial class WorkspaceViewModel : ObservableObject
         try
         {
             Session = await _simulation.StartAsync(Document.FullPath, cancellationToken).ConfigureAwait(true);
-            SelectedDevice = Session.Devices.FirstOrDefault();
-            Status = $"Session {Session.SessionId:D} is ready with {Session.Devices.Length} device(s).";
+            SelectedSimulator = Session.Simulators.FirstOrDefault();
+            Status = $"Session {Session.SessionId:D} is ready with {Session.Simulators.Length} simulator(s).";
             _runtimeRefresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _ = RefreshRuntimeAsync(_runtimeRefresh.Token);
         }
@@ -1879,72 +1879,72 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    /// <summary>Starts only the selected configured device, creating a one-device-active session when needed.</summary>
-    [RelayCommand(CanExecute = nameof(CanStartSelectedDevice))]
-    private async Task StartSelectedDeviceAsync(CancellationToken cancellationToken)
+    /// <summary>Starts only the selected configured simulator, creating a one-simulator-active session when needed.</summary>
+    [RelayCommand(CanExecute = nameof(CanStartSelectedSimulator))]
+    private async Task StartSelectedSimulatorAsync(CancellationToken cancellationToken)
     {
-        StudioDashboardDeviceViewModel? selected = SelectedDashboardDevice;
+        StudioDashboardSimulatorViewModel? selected = SelectedDashboardSimulator;
         if (selected is not { IsEnabled: true, IsRunning: false }) return;
-        IsDeviceLifecycleBusy = true;
+        IsSimulatorLifecycleBusy = true;
         try
         {
             if (Session is null)
             {
-                if (Document is null) { Status = "Open a workspace before starting a device."; return; }
+                if (Document is null) { Status = "Open a workspace before starting a simulator."; return; }
                 await ValidateAsync(cancellationToken).ConfigureAwait(true);
                 if (!_lastSaveSucceeded || Diagnostics.Any(diagnostic => diagnostic.Severity == SimuKit.Abstractions.Diagnostics.DiagnosticSeverity.Error)) return;
-                Session = await _simulation.StartDeviceSessionAsync(Document.FullPath, selected.Id, cancellationToken).ConfigureAwait(true);
+                Session = await _simulation.StartSimulatorSessionAsync(Document.FullPath, selected.Id, cancellationToken).ConfigureAwait(true);
                 _runtimeRefresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 _ = RefreshRuntimeAsync(_runtimeRefresh.Token);
             }
             else
             {
-                await _simulation.StartDeviceAsync(selected.Id, cancellationToken).ConfigureAwait(true);
+                await _simulation.StartSimulatorAsync(selected.Id, cancellationToken).ConfigureAwait(true);
                 Session = _simulation.GetSnapshot();
             }
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selected.Id));
-            RefreshDashboardDevices();
-            Status = $"Device '{selected.Name}' started.";
+            SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => StringComparer.Ordinal.Equals(simulator.Id, selected.Id));
+            RefreshDashboardSimulators();
+            Status = $"Simulator '{selected.Name}' started.";
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or SimuKitConfigurationException or OperationCanceledException)
         {
             Status = exception.Message;
         }
-        finally { IsDeviceLifecycleBusy = false; }
+        finally { IsSimulatorLifecycleBusy = false; }
     }
 
-    /// <summary>Stops only the selected device and keeps the rest of the session running.</summary>
-    [RelayCommand(CanExecute = nameof(CanStopSelectedDevice))]
-    private async Task StopSelectedDeviceAsync(CancellationToken cancellationToken)
+    /// <summary>Stops only the selected simulator and keeps the rest of the session running.</summary>
+    [RelayCommand(CanExecute = nameof(CanStopSelectedSimulator))]
+    private async Task StopSelectedSimulatorAsync(CancellationToken cancellationToken)
     {
-        StudioDashboardDeviceViewModel? selected = SelectedDashboardDevice;
+        StudioDashboardSimulatorViewModel? selected = SelectedDashboardSimulator;
         if (selected is not { IsRunning: true }) return;
-        IsDeviceLifecycleBusy = true;
+        IsSimulatorLifecycleBusy = true;
         try
         {
-            await _simulation.StopDeviceAsync(selected.Id, cancellationToken).ConfigureAwait(true);
+            await _simulation.StopSimulatorAsync(selected.Id, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selected.Id));
-            RefreshDashboardDevices();
-            Status = $"Device '{selected.Name}' stopped and its endpoint released.";
+            SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => StringComparer.Ordinal.Equals(simulator.Id, selected.Id));
+            RefreshDashboardSimulators();
+            Status = $"Simulator '{selected.Name}' stopped and its endpoint released.";
         }
         catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException)
         {
             Status = exception.Message;
         }
-        finally { IsDeviceLifecycleBusy = false; }
+        finally { IsSimulatorLifecycleBusy = false; }
     }
 
-    /// <summary>Starts or stops the device represented by an inventory row.</summary>
-    [RelayCommand(CanExecute = nameof(CanToggleDevice))]
-    private async Task ToggleDeviceAsync(StudioDashboardDeviceViewModel? device, CancellationToken cancellationToken)
+    /// <summary>Starts or stops the simulator represented by an inventory row.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleSimulator))]
+    private async Task ToggleSimulatorAsync(StudioDashboardSimulatorViewModel? simulator, CancellationToken cancellationToken)
     {
-        if (device is null) return;
-        SelectedDashboardDevice = DashboardDevices.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, device.Id));
-        if (device.IsRunning)
-            await StopSelectedDeviceAsync(cancellationToken).ConfigureAwait(true);
+        if (simulator is null) return;
+        SelectedDashboardSimulator = DashboardSimulators.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, simulator.Id));
+        if (simulator.IsRunning)
+            await StopSelectedSimulatorAsync(cancellationToken).ConfigureAwait(true);
         else
-            await StartSelectedDeviceAsync(cancellationToken).ConfigureAwait(true);
+            await StartSelectedSimulatorAsync(cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>Stops and disposes the current simulation session.</summary>
@@ -1954,7 +1954,7 @@ public partial class WorkspaceViewModel : ObservableObject
         _runtimeRefresh?.Cancel();
         await _simulation.StopAsync(cancellationToken).ConfigureAwait(true);
         Session = null;
-        SelectedDevice = null;
+        SelectedSimulator = null;
         Status = "Simulation stopped; endpoints and session resources are released.";
     }
 
@@ -1981,19 +1981,19 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task TriggerEventAsync(CancellationToken cancellationToken)
     {
-        if (SelectedDevice is null) return;
-        string? eventId = SelectedEventId ?? SelectedDevice.Events.FirstOrDefault();
+        if (SelectedSimulator is null) return;
+        string? eventId = SelectedEventId ?? SelectedSimulator.Events.FirstOrDefault();
         if (eventId is null) return;
         try
         {
-            string deviceId = SelectedDevice.Id;
+            string simulatorId = SelectedSimulator.Id;
             if (!TryComposeLiveEventParameters(out string parameters, out string? error))
             { Status = error!; return; }
             EventParametersJson = parameters;
-            await _simulation.TriggerEventAsync(deviceId, eventId, EventParametersJson, cancellationToken).ConfigureAwait(true);
+            await _simulation.TriggerEventAsync(simulatorId, eventId, EventParametersJson, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
-            Status = $"Triggered event '{eventId}' on '{deviceId}'.";
+            SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => simulator.Id == simulatorId);
+            Status = $"Triggered event '{eventId}' on '{simulatorId}'.";
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
@@ -2005,13 +2005,13 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task SetVariableAsync(CancellationToken cancellationToken)
     {
-        if (SelectedDevice is null) return;
+        if (SelectedSimulator is null) return;
         try
         {
-            string deviceId = SelectedDevice.Id;
-            await _simulation.SetVariableAsync(deviceId, VariableName, VariableValueJson, cancellationToken).ConfigureAwait(true);
+            string simulatorId = SelectedSimulator.Id;
+            await _simulation.SetVariableAsync(simulatorId, VariableName, VariableValueJson, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
+            SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => simulator.Id == simulatorId);
             Status = $"Updated variable '{VariableName}'.";
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException)
@@ -2020,17 +2020,17 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    /// <summary>Resets a device in the active session and refreshes its displayed state.</summary>
+    /// <summary>Resets a simulator in the active session and refreshes its displayed state.</summary>
     [RelayCommand]
-    private async Task ResetDeviceAsync(string? deviceId, CancellationToken cancellationToken)
+    private async Task ResetSimulatorAsync(string? simulatorId, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(deviceId) || Session is null) return;
+        if (string.IsNullOrWhiteSpace(simulatorId) || Session is null) return;
         try
         {
-            await _simulation.ResetDeviceAsync(deviceId, cancellationToken).ConfigureAwait(true);
+            await _simulation.ResetSimulatorAsync(simulatorId, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
-            Status = $"Reset device '{deviceId}'.";
+            SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => simulator.Id == simulatorId);
+            Status = $"Reset simulator '{simulatorId}'.";
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
@@ -2038,11 +2038,11 @@ public partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    /// <summary>Toggles a declared fault on the selected runtime device.</summary>
+    /// <summary>Toggles a declared fault on the selected runtime simulator.</summary>
     [RelayCommand]
     private async Task ToggleFaultAsync(StudioFaultSnapshot? fault, CancellationToken cancellationToken)
     {
-        if (SelectedDevice is null || fault is null) return;
+        if (SelectedSimulator is null || fault is null) return;
         await SetRuntimeFaultAsync(fault.Id, !fault.Enabled, cancellationToken).ConfigureAwait(true);
     }
 
@@ -2050,7 +2050,7 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task ActivateRuntimeFaultAsync(StudioFaultDefinitionViewModel? fault, CancellationToken cancellationToken)
     {
-        if (SelectedDevice is null || fault is null) return;
+        if (SelectedSimulator is null || fault is null) return;
         await SetRuntimeFaultAsync(fault.Id, true, cancellationToken).ConfigureAwait(true);
     }
 
@@ -2058,32 +2058,32 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task ClearRuntimeFaultAsync(StudioFaultDefinitionViewModel? fault, CancellationToken cancellationToken)
     {
-        if (SelectedDevice is null || fault is null) return;
+        if (SelectedSimulator is null || fault is null) return;
         await SetRuntimeFaultAsync(fault.Id, false, cancellationToken).ConfigureAwait(true);
     }
 
-    /// <summary>Clears every active runtime fault on the selected device without altering profile definitions.</summary>
+    /// <summary>Clears every active runtime fault on the selected simulator without altering profile definitions.</summary>
     [RelayCommand]
-    private async Task ClearSelectedDeviceFaultsAsync(CancellationToken cancellationToken)
+    private async Task ClearSelectedSimulatorFaultsAsync(CancellationToken cancellationToken)
     {
-        if (SelectedDevice is null) return;
-        string[] activeFaultIds = SelectedDevice.Faults.Where(fault => fault.Enabled).Select(fault => fault.Id).ToArray();
+        if (SelectedSimulator is null) return;
+        string[] activeFaultIds = SelectedSimulator.Faults.Where(fault => fault.Enabled).Select(fault => fault.Id).ToArray();
         foreach (string faultId in activeFaultIds)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!await SetRuntimeFaultAsync(faultId, false, cancellationToken).ConfigureAwait(true)) return;
         }
-        if (activeFaultIds.Length == 0) Status = "No active runtime faults on the selected device.";
+        if (activeFaultIds.Length == 0) Status = "No active runtime faults on the selected simulator.";
     }
 
     private async Task<bool> SetRuntimeFaultAsync(string faultId, bool enabled, CancellationToken cancellationToken)
     {
         try
         {
-            string deviceId = SelectedDevice!.Id;
-            await _simulation.SetFaultAsync(deviceId, faultId, enabled, cancellationToken).ConfigureAwait(true);
+            string simulatorId = SelectedSimulator!.Id;
+            await _simulation.SetFaultAsync(simulatorId, faultId, enabled, cancellationToken).ConfigureAwait(true);
             Session = _simulation.GetSnapshot();
-            SelectedDevice = Session?.Devices.FirstOrDefault(device => device.Id == deviceId);
+            SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => simulator.Id == simulatorId);
             Status = enabled
                 ? $"Runtime fault '{faultId}' was activated. The saved profile definition was not changed."
                 : $"Runtime fault '{faultId}' was cleared. Its saved profile definition was retained.";
@@ -2124,7 +2124,7 @@ public partial class WorkspaceViewModel : ObservableObject
         using JsonDocument parsed = JsonDocument.Parse(json);
         ProfileJson = parsed.RootElement.ValueKind == JsonValueKind.Object
             ? JsonSerializer.Serialize(parsed.RootElement, new JsonSerializerOptions { WriteIndented = true })
-            : throw new InvalidDataException("A device profile must remain a JSON object.");
+            : throw new InvalidDataException("A simulator profile must remain a JSON object.");
     }
 
     /// <summary>Copies the current sanitized runtime report as JSON.</summary>
@@ -2139,8 +2139,8 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         StudioSessionSnapshot? session = _simulation?.GetSnapshot() ?? Session;
         if (session is null) return null;
-        IEnumerable<StudioReportDevice> devices = DashboardDevices.Select(device => new StudioReportDevice(device.Id, device.Name, device.Transport));
-        return _reportService.CreateRuntimeReport(session, devices, DateTimeOffset.UtcNow);
+        IEnumerable<StudioReportSimulator> simulators = DashboardSimulators.Select(simulator => new StudioReportSimulator(simulator.Id, simulator.Name, simulator.Transport));
+        return _reportService.CreateRuntimeReport(session, simulators, DateTimeOffset.UtcNow);
     }
 
     /// <summary>Imports a bounded JSON or JUnit XML report as non-executable data.</summary>
@@ -2307,7 +2307,7 @@ public partial class WorkspaceViewModel : ObservableObject
             using JsonDocument profile = JsonDocument.Parse(ProfileJson);
             JsonElement transport = profile.RootElement.GetProperty("transport");
             if (!StringComparer.Ordinal.Equals(transport.GetProperty("plugin").GetString(), "transport.serial"))
-            { SerialDiagnosticsStatus = "Select a serial device profile first."; return; }
+            { SerialDiagnosticsStatus = "Select a serial simulator profile first."; return; }
             JsonElement settings = transport.GetProperty("settings");
             string mode = settings.TryGetProperty("portMode", out JsonElement modeElement) ? modeElement.GetString() ?? "physical" : "physical";
             if (!StringComparer.Ordinal.Equals(mode, "physical"))
@@ -2330,7 +2330,7 @@ public partial class WorkspaceViewModel : ObservableObject
         { SerialDiagnosticsStatus = $"Endpoint test could not run: {exception.Message}"; }
     }
 
-    /// <summary>Sends a real sample request to the selected HTTP device in the active simulation.</summary>
+    /// <summary>Sends a real sample request to the selected HTTP simulator in the active simulation.</summary>
     [RelayCommand]
     private async Task SendHttpRequestAsync(CancellationToken cancellationToken)
     {
@@ -2352,12 +2352,12 @@ public partial class WorkspaceViewModel : ObservableObject
                 using JsonDocument profile = JsonDocument.Parse(ProfileJson);
                 if (profile.RootElement.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String) profileId = id.GetString();
             }
-            StudioDeviceSnapshot? target = Session.Devices.FirstOrDefault(device => device.Id == HttpTestDeviceId && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-                ?? Session.Devices.FirstOrDefault(device => device.Id == profileId && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-                ?? Session.Devices.FirstOrDefault(device => device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+            StudioSimulatorSnapshot? target = Session.Simulators.FirstOrDefault(simulator => simulator.Id == HttpTestSimulatorId && simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                ?? Session.Simulators.FirstOrDefault(simulator => simulator.Id == profileId && simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                ?? Session.Simulators.FirstOrDefault(simulator => simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
             if (target is null)
             {
-                HttpRequestStatus = "No active HTTP device is available in this simulation. No offline evaluation was performed.";
+                HttpRequestStatus = "No active HTTP simulator is available in this simulation. No offline evaluation was performed.";
                 return;
             }
             HttpEndpoint = target.Endpoint;
@@ -2794,7 +2794,7 @@ public partial class WorkspaceViewModel : ObservableObject
         if (SelectedBehaviorState is not { } state) return;
         if (BehaviorStates.Count <= 1) { BehaviorDesignerStatus = "A behavior must retain at least one state."; return; }
         bool referenced = Rules.Any(rule => StringComparer.Ordinal.Equals(rule.TransitionTo, state.Name) || rule.Conditions.Any(condition => condition.Kind == "state" && condition.Name == state.Name)) ||
-            DeviceEvents.Any(ev => ev.RequiredState == state.Name || ev.Actions.Any(action => action.Type == "setState" && action.ValueJson.Trim('"') == state.Name));
+            SimulatorEvents.Any(ev => ev.RequiredState == state.Name || ev.Actions.Any(action => action.Type == "setState" && action.ValueJson.Trim('"') == state.Name));
         if (referenced) { BehaviorDesignerStatus = "Remove this state's rule and event references before deleting it."; return; }
         state.PropertyChanged -= BehaviorState_PropertyChanged;
         BehaviorStates.Remove(state);
@@ -2829,7 +2829,7 @@ public partial class WorkspaceViewModel : ObservableObject
         variable ??= SelectedBehaviorVariable;
         if (variable is null || !BehaviorVariables.Contains(variable)) return;
         if (Rules.Any(rule => rule.Conditions.Any(condition => condition.Kind == "variable" && condition.Name == variable.Name) || rule.Actions.Any(action => action.Variable == variable.Name)) ||
-            DeviceEvents.Any(ev => ev.Actions.Any(action => action.Variable == variable.Name)))
+            SimulatorEvents.Any(ev => ev.Actions.Any(action => action.Variable == variable.Name)))
         { BehaviorDesignerStatus = "Remove this variable's rule and event references before deleting it."; return; }
         variable.PropertyChanged -= BehaviorPart_PropertyChanged; BehaviorVariables.Remove(variable);
         if (ReferenceEquals(SelectedBehaviorVariable, variable)) SelectedBehaviorVariable = null;
@@ -2838,45 +2838,45 @@ public partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>Adds a new manually triggerable behavior event.</summary>
     [RelayCommand]
-    private void AddDeviceEvent()
+    private void AddSimulatorEvent()
     {
-        string id = $"event{DeviceEvents.Count + 1}"; int suffix = 2;
-        while (DeviceEvents.Any(item => StringComparer.Ordinal.Equals(item.Id, id))) id = $"event{DeviceEvents.Count + suffix++}";
-        StudioDeviceEventViewModel ev = new(id, id, string.Empty, "{}", new JsonObject());
-        AttachDeviceEvent(ev); DeviceEvents.Add(ev); SelectedDeviceEvent = ev; CommitBehaviorDesigner();
+        string id = $"event{SimulatorEvents.Count + 1}"; int suffix = 2;
+        while (SimulatorEvents.Any(item => StringComparer.Ordinal.Equals(item.Id, id))) id = $"event{SimulatorEvents.Count + suffix++}";
+        StudioSimulatorEventViewModel ev = new(id, id, string.Empty, "{}", new JsonObject());
+        AttachSimulatorEvent(ev); SimulatorEvents.Add(ev); SelectedSimulatorEvent = ev; CommitBehaviorDesigner();
     }
 
     /// <summary>Deletes the selected event declaration.</summary>
     [RelayCommand]
-    private void DeleteDeviceEvent()
+    private void DeleteSimulatorEvent()
     {
-        if (SelectedDeviceEvent is not { } ev) return;
-        DetachDeviceEvent(ev); DeviceEvents.Remove(ev); SelectedDeviceEvent = DeviceEvents.FirstOrDefault(); CommitBehaviorDesigner();
+        if (SelectedSimulatorEvent is not { } ev) return;
+        DetachSimulatorEvent(ev); SimulatorEvents.Remove(ev); SelectedSimulatorEvent = SimulatorEvents.FirstOrDefault(); CommitBehaviorDesigner();
     }
 
     /// <summary>Clears the selected event's required-state constraint so it can run in any state.</summary>
-    [RelayCommand(CanExecute = nameof(CanClearDeviceEventRequiredState))]
-    private void ClearDeviceEventRequiredState()
+    [RelayCommand(CanExecute = nameof(CanClearSimulatorEventRequiredState))]
+    private void ClearSimulatorEventRequiredState()
     {
-        if (SelectedDeviceEvent is { } ev) ev.RequiredState = string.Empty;
+        if (SelectedSimulatorEvent is { } ev) ev.RequiredState = string.Empty;
     }
 
-    private bool CanClearDeviceEventRequiredState() =>
-        SelectedDeviceEvent is { } ev && !string.IsNullOrWhiteSpace(ev.RequiredState);
+    private bool CanClearSimulatorEventRequiredState() =>
+        SelectedSimulatorEvent is { } ev && !string.IsNullOrWhiteSpace(ev.RequiredState);
 
     /// <summary>Adds a variable assignment action to the selected event.</summary>
     [RelayCommand]
-    private void AddDeviceEventAction()
+    private void AddSimulatorEventAction()
     {
-        if (SelectedDeviceEvent is null) return;
-        SelectedDeviceEvent.Actions.Add(new StudioRuleActionViewModel("setVariable", string.Empty, "null", string.Empty, string.Empty, new JsonObject()));
+        if (SelectedSimulatorEvent is null) return;
+        SelectedSimulatorEvent.Actions.Add(new StudioRuleActionViewModel("setVariable", string.Empty, "null", string.Empty, string.Empty, new JsonObject()));
     }
 
     /// <summary>Adds a graphical event parameter definition.</summary>
     [RelayCommand]
-    private void AddDeviceEventParameter()
+    private void AddSimulatorEventParameter()
     {
-        if (SelectedDeviceEvent is not { } ev) return;
+        if (SelectedSimulatorEvent is not { } ev) return;
         string name = $"parameter{ev.Parameters.Count + 1}";
         int suffix = 2;
         while (ev.Parameters.Any(parameter => StringComparer.Ordinal.Equals(parameter.Name, name))) name = $"parameter{ev.Parameters.Count + suffix++}";
@@ -2885,39 +2885,39 @@ public partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>Removes a selected graphical event parameter.</summary>
     [RelayCommand]
-    private void RemoveDeviceEventParameter(StudioEventParameterViewModel? parameter)
+    private void RemoveSimulatorEventParameter(StudioEventParameterViewModel? parameter)
     {
-        if (SelectedDeviceEvent is not { } ev) return;
+        if (SelectedSimulatorEvent is not { } ev) return;
         if (parameter is not null) ev.Parameters.Remove(parameter);
         else if (ev.Parameters.Count > 0) ev.Parameters.RemoveAt(ev.Parameters.Count - 1);
     }
 
     /// <summary>Removes a selected event action, or the final action for legacy callers without a parameter.</summary>
     [RelayCommand]
-    private void RemoveDeviceEventAction(StudioRuleActionViewModel? action)
+    private void RemoveSimulatorEventAction(StudioRuleActionViewModel? action)
     {
-        if (SelectedDeviceEvent is not { } ev) return;
+        if (SelectedSimulatorEvent is not { } ev) return;
         if (action is not null) ev.Actions.Remove(action);
         else if (ev.Actions.Count > 0) ev.Actions.RemoveAt(ev.Actions.Count - 1);
     }
 
     /// <summary>Moves a selected event action one position earlier in execution order.</summary>
-    [RelayCommand(CanExecute = nameof(CanMoveDeviceEventActionUp))]
-    private void MoveDeviceEventActionUp(StudioRuleActionViewModel? action) => MoveDeviceEventAction(action, -1);
+    [RelayCommand(CanExecute = nameof(CanMoveSimulatorEventActionUp))]
+    private void MoveSimulatorEventActionUp(StudioRuleActionViewModel? action) => MoveSimulatorEventAction(action, -1);
 
     /// <summary>Moves a selected event action one position later in execution order.</summary>
-    [RelayCommand(CanExecute = nameof(CanMoveDeviceEventActionDown))]
-    private void MoveDeviceEventActionDown(StudioRuleActionViewModel? action) => MoveDeviceEventAction(action, 1);
+    [RelayCommand(CanExecute = nameof(CanMoveSimulatorEventActionDown))]
+    private void MoveSimulatorEventActionDown(StudioRuleActionViewModel? action) => MoveSimulatorEventAction(action, 1);
 
-    private bool CanMoveDeviceEventActionUp(StudioRuleActionViewModel? action) =>
-        action is not null && SelectedDeviceEvent is { } ev && ev.Actions.IndexOf(action) > 0;
+    private bool CanMoveSimulatorEventActionUp(StudioRuleActionViewModel? action) =>
+        action is not null && SelectedSimulatorEvent is { } ev && ev.Actions.IndexOf(action) > 0;
 
-    private bool CanMoveDeviceEventActionDown(StudioRuleActionViewModel? action) =>
-        action is not null && SelectedDeviceEvent is { } ev && ev.Actions.IndexOf(action) is int index && index >= 0 && index < ev.Actions.Count - 1;
+    private bool CanMoveSimulatorEventActionDown(StudioRuleActionViewModel? action) =>
+        action is not null && SelectedSimulatorEvent is { } ev && ev.Actions.IndexOf(action) is int index && index >= 0 && index < ev.Actions.Count - 1;
 
-    private void MoveDeviceEventAction(StudioRuleActionViewModel? action, int delta)
+    private void MoveSimulatorEventAction(StudioRuleActionViewModel? action, int delta)
     {
-        if (SelectedDeviceEvent is not { } ev || action is null) return;
+        if (SelectedSimulatorEvent is not { } ev || action is null) return;
         int index = ev.Actions.IndexOf(action);
         int target = index + delta;
         if (index < 0 || target < 0 || target >= ev.Actions.Count) return;
@@ -2932,11 +2932,11 @@ public partial class WorkspaceViewModel : ObservableObject
         StudioBehaviorStateViewModel? target = BehaviorStates.FirstOrDefault(state => !ReferenceEquals(state, source));
         if (source is null || target is null) { BehaviorDesignerStatus = "Add at least two states before creating a transition."; return; }
         string id = $"{source.Name}-{target.Name}"; int suffix = 2; string candidate = id;
-        while (DeviceEvents.Any(ev => StringComparer.Ordinal.Equals(ev.Id, candidate))) candidate = $"{id}-{suffix++}";
+        while (SimulatorEvents.Any(ev => StringComparer.Ordinal.Equals(ev.Id, candidate))) candidate = $"{id}-{suffix++}";
         JsonObject action = new() { ["type"] = "setState", ["value"] = target.Name };
-        StudioDeviceEventViewModel ev = new(candidate, candidate, source.Name, "{}", new JsonObject());
+        StudioSimulatorEventViewModel ev = new(candidate, candidate, source.Name, "{}", new JsonObject());
         ev.Actions.Add(new StudioRuleActionViewModel("setState", string.Empty, JsonSerializer.Serialize(target.Name), string.Empty, string.Empty, action));
-        AttachDeviceEvent(ev); DeviceEvents.Add(ev); SelectedDeviceEvent = ev; RebuildStateTransitions(); CommitBehaviorDesigner();
+        AttachSimulatorEvent(ev); SimulatorEvents.Add(ev); SelectedSimulatorEvent = ev; RebuildStateTransitions(); CommitBehaviorDesigner();
     }
 
     /// <summary>Removes the source state change represented by an edge while retaining its rule or event.</summary>
@@ -2950,10 +2950,10 @@ public partial class WorkspaceViewModel : ObservableObject
             BehaviorDesignerStatus = $"Removed the state transition from rule '{rule.Id}'; the rule remains configured.";
             return;
         }
-        if (transition.DeviceEvent is { } deviceEvent && transition.Action is { } action && DeviceEvents.Contains(deviceEvent) && deviceEvent.Actions.Contains(action))
+        if (transition.SimulatorEvent is { } simulatorEvent && transition.Action is { } action && SimulatorEvents.Contains(simulatorEvent) && simulatorEvent.Actions.Contains(action))
         {
-            deviceEvent.Actions.Remove(action);
-            BehaviorDesignerStatus = $"Removed the state transition action from event '{deviceEvent.Id}'; the event remains configured.";
+            simulatorEvent.Actions.Remove(action);
+            BehaviorDesignerStatus = $"Removed the state transition action from event '{simulatorEvent.Id}'; the event remains configured.";
             return;
         }
         BehaviorDesignerStatus = "This transition is no longer present in its source configuration.";
@@ -2966,8 +2966,8 @@ public partial class WorkspaceViewModel : ObservableObject
         if (BehaviorStates.Count == 0 || BehaviorStates.Select(state => state.Name).Distinct(StringComparer.Ordinal).Count() != BehaviorStates.Count)
         { BehaviorDesignerStatus = "State names must be unique and at least one state is required."; return; }
         if (!BehaviorStates.Any(state => state.Name == InitialBehaviorState)) { BehaviorDesignerStatus = "Initial state must name a declared state."; return; }
-        if (DeviceEvents.Select(ev => ev.Id).Distinct(StringComparer.Ordinal).Count() != DeviceEvents.Count) { BehaviorDesignerStatus = "Event identifiers must be unique."; return; }
-        foreach (StudioDeviceEventViewModel ev in DeviceEvents)
+        if (SimulatorEvents.Select(ev => ev.Id).Distinct(StringComparer.Ordinal).Count() != SimulatorEvents.Count) { BehaviorDesignerStatus = "Event identifiers must be unique."; return; }
+        foreach (StudioSimulatorEventViewModel ev in SimulatorEvents)
         {
             if (ev.RequiredState.Length > 0 && !BehaviorStates.Any(state => state.Name == ev.RequiredState)) { BehaviorDesignerStatus = $"Event '{ev.Id}' references an undeclared state."; return; }
             try { using JsonDocument _ = JsonDocument.Parse(ev.ParametersJson); }
@@ -3006,20 +3006,20 @@ public partial class WorkspaceViewModel : ObservableObject
             }
             SelectedBehaviorVariable = BehaviorVariables.FirstOrDefault();
 
-            foreach (StudioDeviceEventViewModel ev in DeviceEvents) DetachDeviceEvent(ev);
-            DeviceEvents.Clear();
+            foreach (StudioSimulatorEventViewModel ev in SimulatorEvents) DetachSimulatorEvent(ev);
+            SimulatorEvents.Clear();
             foreach (JsonObject item in (root["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
             {
-                StudioDeviceEventViewModel ev = new(item["id"]?.GetValue<string>() ?? string.Empty, item["displayName"]?.GetValue<string>() ?? item["id"]?.GetValue<string>() ?? string.Empty,
+                StudioSimulatorEventViewModel ev = new(item["id"]?.GetValue<string>() ?? string.Empty, item["displayName"]?.GetValue<string>() ?? item["id"]?.GetValue<string>() ?? string.Empty,
                     item["requiredState"]?.GetValue<string>() ?? string.Empty, item["parameters"]?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "{}", item);
                 foreach (JsonObject action in (item["actions"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
                     ev.Actions.Add(new(action["type"]?.GetValue<string>() ?? "setVariable", action["variable"]?.GetValue<string>() ?? string.Empty,
                         (action["type"]?.GetValue<string>() == "callback" ? action["body"] : action["type"]?.GetValue<string>() == "scheduleEvent" ? action["parameters"] : action["value"])?.ToJsonString() ?? "null", (action["type"]?.GetValue<string>() == "scheduleEvent" ? action["event"] : action["target"])?.GetValue<string>() ?? string.Empty,
                         action["expression"]?.GetValue<string>() ?? string.Empty, action));
-                AttachDeviceEvent(ev); DeviceEvents.Add(ev);
+                AttachSimulatorEvent(ev); SimulatorEvents.Add(ev);
             }
-            SelectedDeviceEvent = DeviceEvents.FirstOrDefault(); RebuildStateTransitions();
-            BehaviorDesignerStatus = $"Loaded {BehaviorStates.Count} state(s), {BehaviorVariables.Count} variable(s), and {DeviceEvents.Count} event(s).";
+            SelectedSimulatorEvent = SimulatorEvents.FirstOrDefault(); RebuildStateTransitions();
+            BehaviorDesignerStatus = $"Loaded {BehaviorStates.Count} state(s), {BehaviorVariables.Count} variable(s), and {SimulatorEvents.Count} event(s).";
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException)
         { BehaviorDesignerStatus = $"Model was not refreshed; the last valid editor state is retained. {exception.Message}"; }
@@ -3063,7 +3063,7 @@ public partial class WorkspaceViewModel : ObservableObject
                     if (action["type"]?.GetValue<string>() == "setState" && action["value"] is JsonValue state && renamedStates.TryGetValue(state.GetValue<string>(), out string? renamedTarget)) action["value"] = renamedTarget;
             }
             JsonArray events = new();
-            foreach (StudioDeviceEventViewModel ev in DeviceEvents)
+            foreach (StudioSimulatorEventViewModel ev in SimulatorEvents)
             {
                 ev.CommitParametersFromGraphical();
                 if (string.IsNullOrWhiteSpace(ev.Id) || events.OfType<JsonObject>().Any(item => item["id"]?.GetValue<string>() == ev.Id)) throw new InvalidDataException("Event identifiers must be non-empty and unique.");
@@ -3099,7 +3099,7 @@ public partial class WorkspaceViewModel : ObservableObject
             _syncingBehaviorDesigner = true;
             ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             foreach (StudioBehaviorStateViewModel state in BehaviorStates) state.AcceptCurrentName();
-            foreach (StudioDeviceEventViewModel ev in DeviceEvents)
+            foreach (StudioSimulatorEventViewModel ev in SimulatorEvents)
             {
                 if (!string.IsNullOrWhiteSpace(ev.RequiredState)) ev.RequiredState = renamedStates.GetValueOrDefault(ev.RequiredState, ev.RequiredState);
                 foreach (StudioRuleActionViewModel action in ev.Actions.Where(action => action.Type == "setState"))
@@ -3111,7 +3111,7 @@ public partial class WorkspaceViewModel : ObservableObject
             WorkspaceProfileDocument updated = SelectedProfile with { Json = ProfileJson };
             int index = Profiles.IndexOf(SelectedProfile); if (index >= 0) Profiles[index] = updated;
             SelectedProfile = updated; RebuildStateTransitions();
-            BehaviorDesignerStatus = $"Synchronized {BehaviorStates.Count} state(s), {BehaviorVariables.Count} variable(s), and {DeviceEvents.Count} event(s) to profile JSON.";
+            BehaviorDesignerStatus = $"Synchronized {BehaviorStates.Count} state(s), {BehaviorVariables.Count} variable(s), and {SimulatorEvents.Count} event(s) to profile JSON.";
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException or ArgumentException)
         { BehaviorDesignerStatus = $"Model changes are not saved to profile JSON: {exception.Message}"; }
@@ -3120,12 +3120,12 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private void BehaviorDesigner_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        OnPropertyChanged(nameof(BehaviorStates)); OnPropertyChanged(nameof(BehaviorVariables)); OnPropertyChanged(nameof(DeviceEvents));
+        OnPropertyChanged(nameof(BehaviorStates)); OnPropertyChanged(nameof(BehaviorVariables)); OnPropertyChanged(nameof(SimulatorEvents));
         if (!_syncingBehaviorDesigner && (ReferenceEquals(sender, BehaviorStates) || ReferenceEquals(sender, BehaviorVariables))) RefreshBehaviorNameOptions();
         OnPropertyChanged(nameof(AvailableLiveEventIds));
-        OnPropertyChanged(nameof(HasSelectedDeviceEvents)); OnPropertyChanged(nameof(HasNoSelectedDeviceEvents));
-        if (ReferenceEquals(sender, DeviceEvents) && SelectedDevice is not null && SelectedEventId is null && DeviceEvents.Count > 0)
-            SelectedEventId = DeviceEvents[0].Id;
+        OnPropertyChanged(nameof(HasSelectedSimulatorEvents)); OnPropertyChanged(nameof(HasNoSelectedSimulatorEvents));
+        if (ReferenceEquals(sender, SimulatorEvents) && SelectedSimulator is not null && SelectedEventId is null && SimulatorEvents.Count > 0)
+            SelectedEventId = SimulatorEvents[0].Id;
         CommitBehaviorDesigner();
     }
 
@@ -3171,55 +3171,55 @@ public partial class WorkspaceViewModel : ObservableObject
             OnPropertyChanged(nameof(BehaviorVariableNames));
         }
     }
-    private void DeviceEvent_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void SimulatorEvent_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (sender is StudioDeviceEventViewModel { IsSynchronizingParameters: true }) return;
-        if (e.PropertyName == nameof(StudioDeviceEventViewModel.RequiredState)) ClearDeviceEventRequiredStateCommand.NotifyCanExecuteChanged();
+        if (sender is StudioSimulatorEventViewModel { IsSynchronizingParameters: true }) return;
+        if (e.PropertyName == nameof(StudioSimulatorEventViewModel.RequiredState)) ClearSimulatorEventRequiredStateCommand.NotifyCanExecuteChanged();
         CommitBehaviorDesigner();
     }
-    private void DeviceEventActions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void SimulatorEventActions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.OldItems is not null) foreach (StudioRuleActionViewModel item in e.OldItems) item.PropertyChanged -= DeviceEvent_PropertyChanged;
-        if (e.NewItems is not null) foreach (StudioRuleActionViewModel item in e.NewItems) item.PropertyChanged += DeviceEvent_PropertyChanged;
-        MoveDeviceEventActionUpCommand.NotifyCanExecuteChanged();
-        MoveDeviceEventActionDownCommand.NotifyCanExecuteChanged();
+        if (e.OldItems is not null) foreach (StudioRuleActionViewModel item in e.OldItems) item.PropertyChanged -= SimulatorEvent_PropertyChanged;
+        if (e.NewItems is not null) foreach (StudioRuleActionViewModel item in e.NewItems) item.PropertyChanged += SimulatorEvent_PropertyChanged;
+        MoveSimulatorEventActionUpCommand.NotifyCanExecuteChanged();
+        MoveSimulatorEventActionDownCommand.NotifyCanExecuteChanged();
         CommitBehaviorDesigner();
     }
 
-    partial void OnSelectedDeviceEventChanged(StudioDeviceEventViewModel? oldValue, StudioDeviceEventViewModel? newValue)
+    partial void OnSelectedSimulatorEventChanged(StudioSimulatorEventViewModel? oldValue, StudioSimulatorEventViewModel? newValue)
     {
-        ClearDeviceEventRequiredStateCommand.NotifyCanExecuteChanged();
-        MoveDeviceEventActionUpCommand.NotifyCanExecuteChanged();
-        MoveDeviceEventActionDownCommand.NotifyCanExecuteChanged();
+        ClearSimulatorEventRequiredStateCommand.NotifyCanExecuteChanged();
+        MoveSimulatorEventActionUpCommand.NotifyCanExecuteChanged();
+        MoveSimulatorEventActionDownCommand.NotifyCanExecuteChanged();
     }
 
-    private void AttachDeviceEvent(StudioDeviceEventViewModel ev)
+    private void AttachSimulatorEvent(StudioSimulatorEventViewModel ev)
     {
-        ev.PropertyChanged += DeviceEvent_PropertyChanged; ev.Actions.CollectionChanged += DeviceEventActions_CollectionChanged;
-        ev.Parameters.CollectionChanged += DeviceEventParameters_CollectionChanged;
-        foreach (StudioRuleActionViewModel action in ev.Actions) action.PropertyChanged += DeviceEvent_PropertyChanged;
-        foreach (StudioEventParameterViewModel parameter in ev.Parameters) parameter.PropertyChanged += DeviceEventParameter_PropertyChanged;
+        ev.PropertyChanged += SimulatorEvent_PropertyChanged; ev.Actions.CollectionChanged += SimulatorEventActions_CollectionChanged;
+        ev.Parameters.CollectionChanged += SimulatorEventParameters_CollectionChanged;
+        foreach (StudioRuleActionViewModel action in ev.Actions) action.PropertyChanged += SimulatorEvent_PropertyChanged;
+        foreach (StudioEventParameterViewModel parameter in ev.Parameters) parameter.PropertyChanged += SimulatorEventParameter_PropertyChanged;
     }
-    private void DetachDeviceEvent(StudioDeviceEventViewModel ev)
+    private void DetachSimulatorEvent(StudioSimulatorEventViewModel ev)
     {
-        ev.PropertyChanged -= DeviceEvent_PropertyChanged; ev.Actions.CollectionChanged -= DeviceEventActions_CollectionChanged;
-        ev.Parameters.CollectionChanged -= DeviceEventParameters_CollectionChanged;
-        foreach (StudioRuleActionViewModel action in ev.Actions) action.PropertyChanged -= DeviceEvent_PropertyChanged;
-        foreach (StudioEventParameterViewModel parameter in ev.Parameters) parameter.PropertyChanged -= DeviceEventParameter_PropertyChanged;
+        ev.PropertyChanged -= SimulatorEvent_PropertyChanged; ev.Actions.CollectionChanged -= SimulatorEventActions_CollectionChanged;
+        ev.Parameters.CollectionChanged -= SimulatorEventParameters_CollectionChanged;
+        foreach (StudioRuleActionViewModel action in ev.Actions) action.PropertyChanged -= SimulatorEvent_PropertyChanged;
+        foreach (StudioEventParameterViewModel parameter in ev.Parameters) parameter.PropertyChanged -= SimulatorEventParameter_PropertyChanged;
     }
 
-    private void DeviceEventParameters_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void SimulatorEventParameters_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (sender is not ObservableCollection<StudioEventParameterViewModel> parameters) return;
-        StudioDeviceEventViewModel? owner = DeviceEvents.FirstOrDefault(ev => ReferenceEquals(ev.Parameters, parameters));
+        StudioSimulatorEventViewModel? owner = SimulatorEvents.FirstOrDefault(ev => ReferenceEquals(ev.Parameters, parameters));
         if (owner is null) return;
-        if (e.OldItems is not null) foreach (StudioEventParameterViewModel item in e.OldItems) item.PropertyChanged -= DeviceEventParameter_PropertyChanged;
-        if (e.NewItems is not null) foreach (StudioEventParameterViewModel item in e.NewItems) item.PropertyChanged += DeviceEventParameter_PropertyChanged;
+        if (e.OldItems is not null) foreach (StudioEventParameterViewModel item in e.OldItems) item.PropertyChanged -= SimulatorEventParameter_PropertyChanged;
+        if (e.NewItems is not null) foreach (StudioEventParameterViewModel item in e.NewItems) item.PropertyChanged += SimulatorEventParameter_PropertyChanged;
         if (owner.IsSynchronizingParameters) return;
         CommitBehaviorDesigner();
     }
 
-    private void DeviceEventParameter_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitBehaviorDesigner();
+    private void SimulatorEventParameter_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => CommitBehaviorDesigner();
 
     private void RebuildStateTransitions()
     {
@@ -3228,7 +3228,7 @@ public partial class WorkspaceViewModel : ObservableObject
         Dictionary<(StudioBehaviorStateViewModel Source, StudioBehaviorStateViewModel Target), int> lanes = [];
         HashSet<(string Trigger, StudioBehaviorStateViewModel Target)> labeledTransitions = [];
         Dictionary<StudioBehaviorStateViewModel, int> labelLanes = [];
-        void AddTransition(string trigger, StudioBehaviorStateViewModel source, StudioBehaviorStateViewModel target, StudioRuleViewModel? rule = null, StudioDeviceEventViewModel? deviceEvent = null, StudioRuleActionViewModel? action = null)
+        void AddTransition(string trigger, StudioBehaviorStateViewModel source, StudioBehaviorStateViewModel target, StudioRuleViewModel? rule = null, StudioSimulatorEventViewModel? simulatorEvent = null, StudioRuleActionViewModel? action = null)
         {
             (StudioBehaviorStateViewModel Source, StudioBehaviorStateViewModel Target) key = (source, target);
             int lane = lanes.GetValueOrDefault(key);
@@ -3236,7 +3236,7 @@ public partial class WorkspaceViewModel : ObservableObject
             bool showLabel = labeledTransitions.Add((trigger, target));
             int labelLane = labelLanes.GetValueOrDefault(target);
             labelLanes[target] = labelLane + 1;
-            StateTransitions.Add(new(trigger, source, target, lane, showLabel, labelLane, rule, deviceEvent, action));
+            StateTransitions.Add(new(trigger, source, target, lane, showLabel, labelLane, rule, simulatorEvent, action));
         }
         foreach (StudioRuleViewModel rule in Rules)
         {
@@ -3247,14 +3247,14 @@ public partial class WorkspaceViewModel : ObservableObject
                 foreach (StudioBehaviorStateViewModel anyState in BehaviorStates)
                     AddTransition($"{rule.Id} · any state", anyState, unguardedTarget, rule: rule);
         }
-        foreach (StudioDeviceEventViewModel ev in DeviceEvents)
+        foreach (StudioSimulatorEventViewModel ev in SimulatorEvents)
         {
             foreach (StudioRuleActionViewModel action in ev.Actions.Where(action => action.Type == "setState"))
             {
                 string targetName = JsonNode.Parse(action.ValueJson)?.GetValue<string>() ?? string.Empty;
                 if (!states.TryGetValue(targetName, out StudioBehaviorStateViewModel? target)) continue;
-                if (states.TryGetValue(ev.RequiredState, out StudioBehaviorStateViewModel? source)) AddTransition(ev.Id, source, target, deviceEvent: ev, action: action);
-                else foreach (StudioBehaviorStateViewModel anyState in BehaviorStates) AddTransition($"{ev.Id} · any state", anyState, target, deviceEvent: ev, action: action);
+                if (states.TryGetValue(ev.RequiredState, out StudioBehaviorStateViewModel? source)) AddTransition(ev.Id, source, target, simulatorEvent: ev, action: action);
+                else foreach (StudioBehaviorStateViewModel anyState in BehaviorStates) AddTransition($"{ev.Id} · any state", anyState, target, simulatorEvent: ev, action: action);
             }
         }
     }
@@ -3530,7 +3530,7 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
         using JsonDocument profile = JsonDocument.Parse(ProfileJson);
-        if (profile.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("A device profile must be a JSON object.");
+        if (profile.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("A simulator profile must be a JSON object.");
         using JsonDocument updatedValue = JsonDocument.Parse(value.GetRawText());
         System.Text.Json.Nodes.JsonObject root = System.Text.Json.Nodes.JsonNode.Parse(profile.RootElement.GetRawText()) as System.Text.Json.Nodes.JsonObject ?? new();
         root[propertyName] = System.Text.Json.Nodes.JsonNode.Parse(updatedValue.RootElement.GetRawText());
@@ -3585,14 +3585,14 @@ public partial class WorkspaceViewModel : ObservableObject
         SyncHttpTargetToSelectedProfile();
         if (value is null) return;
         string profileId = GetProfileId(value);
-        SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, profileId));
+        SelectedDashboardSimulator = DashboardSimulators.FirstOrDefault(simulator => StringComparer.Ordinal.Equals(simulator.Id, profileId));
     }
 
     partial void OnDocumentChanged(WorkspaceDocument? value)
     {
         OnPropertyChanged(nameof(HasWorkspace));
-        OnPropertyChanged(nameof(CanImportDeviceProfile));
-        ImportDeviceProfileCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanImportSimulatorProfile));
+        ImportSimulatorProfileCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnWorkspaceJsonChanged(string value) => OnPropertyChanged(nameof(WorkspaceDisplayName));
@@ -3876,32 +3876,32 @@ public partial class WorkspaceViewModel : ObservableObject
         finally { _syncingProtocolFields = false; }
     }
 
-    partial void OnSelectedDashboardDeviceChanged(StudioDashboardDeviceViewModel? value)
+    partial void OnSelectedDashboardSimulatorChanged(StudioDashboardSimulatorViewModel? value)
     {
-        OnPropertyChanged(nameof(HasSelectedDashboardDevice));
-        OnPropertyChanged(nameof(HasSelectedRuntimeDevice));
-        OnPropertyChanged(nameof(CanStartSelectedDevice));
-        OnPropertyChanged(nameof(CanStopSelectedDevice));
-        StartSelectedDeviceCommand.NotifyCanExecuteChanged();
-        StopSelectedDeviceCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasSelectedDashboardSimulator));
+        OnPropertyChanged(nameof(HasSelectedRuntimeSimulator));
+        OnPropertyChanged(nameof(CanStartSelectedSimulator));
+        OnPropertyChanged(nameof(CanStopSelectedSimulator));
+        StartSelectedSimulatorCommand.NotifyCanExecuteChanged();
+        StopSelectedSimulatorCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRuntimeVariables));
         OnPropertyChanged(nameof(SelectedRuntimeLastActivity));
-        OnPropertyChanged(nameof(DashboardDeviceStateLabel));
+        OnPropertyChanged(nameof(DashboardSimulatorStateLabel));
         OnPropertyChanged(nameof(DashboardStateActivityLabel));
         if (value is null) return;
         SelectedProfile = Profiles.FirstOrDefault(profile => StringComparer.Ordinal.Equals(GetProfileId(profile), value.Id));
-        SelectedDevice = Session?.Devices.FirstOrDefault(device => device.IsRunning && StringComparer.Ordinal.Equals(device.Id, value.Id));
+        SelectedSimulator = Session?.Simulators.FirstOrDefault(simulator => simulator.IsRunning && StringComparer.Ordinal.Equals(simulator.Id, value.Id));
     }
 
-    partial void OnIsDeviceLifecycleBusyChanged(bool value)
+    partial void OnIsSimulatorLifecycleBusyChanged(bool value)
     {
-        OnPropertyChanged(nameof(CanStartSelectedDevice));
-        OnPropertyChanged(nameof(CanStopSelectedDevice));
-        StartSelectedDeviceCommand.NotifyCanExecuteChanged();
-        StopSelectedDeviceCommand.NotifyCanExecuteChanged();
-        ToggleDeviceCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(CanImportDeviceProfile));
-        ImportDeviceProfileCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanStartSelectedSimulator));
+        OnPropertyChanged(nameof(CanStopSelectedSimulator));
+        StartSelectedSimulatorCommand.NotifyCanExecuteChanged();
+        StopSelectedSimulatorCommand.NotifyCanExecuteChanged();
+        ToggleSimulatorCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanImportSimulatorProfile));
+        ImportSimulatorProfileCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedDashboardFaultDefinitionChanged(StudioFaultDefinitionViewModel? value)
@@ -3911,15 +3911,15 @@ public partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
     }
 
-    partial void OnSelectedDeviceChanged(StudioDeviceSnapshot? value)
+    partial void OnSelectedSimulatorChanged(StudioSimulatorSnapshot? value)
     {
-        if (value is null && SelectedDashboardDevice is not { IsRunning: false } &&
-            Session is { Devices.IsDefaultOrEmpty: false } activeSession && activeSession.Devices.Any(item => item.IsRunning))
+        if (value is null && SelectedDashboardSimulator is not { IsRunning: false } &&
+            Session is { Simulators.IsDefaultOrEmpty: false } activeSession && activeSession.Simulators.Any(item => item.IsRunning))
         {
-            string? retainedId = activeSession.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, SelectedLiveDeviceId))
-                ? SelectedLiveDeviceId : activeSession.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
-                    ? _lastLiveDeviceId : activeSession.Devices.First(item => item.IsRunning).Id;
-            SelectedDevice = activeSession.Devices.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
+            string? retainedId = activeSession.Simulators.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, SelectedLiveSimulatorId))
+                ? SelectedLiveSimulatorId : activeSession.Simulators.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, _lastLiveSimulatorId))
+                    ? _lastLiveSimulatorId : activeSession.Simulators.First(item => item.IsRunning).Id;
+            SelectedSimulator = activeSession.Simulators.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
             return;
         }
         OnPropertyChanged(nameof(HasRuntimeFaults));
@@ -3927,60 +3927,60 @@ public partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveRuntimeFaultCount));
         OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
         OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
-        OnPropertyChanged(nameof(HasSelectedDeviceEvents));
-        OnPropertyChanged(nameof(HasNoSelectedDeviceEvents));
+        OnPropertyChanged(nameof(HasSelectedSimulatorEvents));
+        OnPropertyChanged(nameof(HasNoSelectedSimulatorEvents));
         OnPropertyChanged(nameof(LiveRecentEvents));
         OnPropertyChanged(nameof(HasLiveRecentEvents));
         OnPropertyChanged(nameof(HasNoLiveRecentEvents));
-        OnPropertyChanged(nameof(HasSelectedRuntimeDevice));
+        OnPropertyChanged(nameof(HasSelectedRuntimeSimulator));
         OnPropertyChanged(nameof(SelectedRuntimeVariables));
         OnPropertyChanged(nameof(SelectedRuntimeLastActivity));
-        OnPropertyChanged(nameof(DashboardDeviceStateLabel));
+        OnPropertyChanged(nameof(DashboardSimulatorStateLabel));
         OnPropertyChanged(nameof(DashboardStateActivityLabel));
         if (value is null) return;
-        _lastLiveDeviceId = value.Id;
-        if (!StringComparer.Ordinal.Equals(SelectedLiveDeviceId, value.Id)) SelectedLiveDeviceId = value.Id;
-        StudioRuntimeDeviceOption? option = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value.Id));
-        if (option is not null && !Equals(SelectedLiveDeviceOption, option)) SelectedLiveDeviceOption = option;
-        if (!StringComparer.Ordinal.Equals(FaultDeviceId, value.Id)) FaultDeviceId = value.Id;
-        SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, value.Id));
-        SelectedEventId = value.Events.FirstOrDefault() ?? DeviceEvents.FirstOrDefault()?.Id;
+        _lastLiveSimulatorId = value.Id;
+        if (!StringComparer.Ordinal.Equals(SelectedLiveSimulatorId, value.Id)) SelectedLiveSimulatorId = value.Id;
+        StudioRuntimeSimulatorOption? option = RuntimeSimulatorOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value.Id));
+        if (option is not null && !Equals(SelectedLiveSimulatorOption, option)) SelectedLiveSimulatorOption = option;
+        if (!StringComparer.Ordinal.Equals(FaultSimulatorId, value.Id)) FaultSimulatorId = value.Id;
+        SelectedDashboardSimulator = DashboardSimulators.FirstOrDefault(simulator => StringComparer.Ordinal.Equals(simulator.Id, value.Id));
+        SelectedEventId = value.Events.FirstOrDefault() ?? SimulatorEvents.FirstOrDefault()?.Id;
     }
 
-    partial void OnSelectedLiveDeviceIdChanged(string? value)
+    partial void OnSelectedLiveSimulatorIdChanged(string? value)
     {
-        if (value is null && Session is { Devices.IsDefaultOrEmpty: false } session && session.Devices.Any(item => item.IsRunning))
+        if (value is null && Session is { Simulators.IsDefaultOrEmpty: false } session && session.Simulators.Any(item => item.IsRunning))
         {
-            string? retainedId = session.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, _lastLiveDeviceId))
-                ? _lastLiveDeviceId : session.Devices.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, SelectedDevice?.Id))
-                    ? SelectedDevice?.Id : session.Devices.First(item => item.IsRunning).Id;
-            _lastLiveDeviceId = retainedId;
-            SelectedLiveDeviceId = retainedId;
+            string? retainedId = session.Simulators.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, _lastLiveSimulatorId))
+                ? _lastLiveSimulatorId : session.Simulators.Any(item => item.IsRunning && StringComparer.Ordinal.Equals(item.Id, SelectedSimulator?.Id))
+                    ? SelectedSimulator?.Id : session.Simulators.First(item => item.IsRunning).Id;
+            _lastLiveSimulatorId = retainedId;
+            SelectedLiveSimulatorId = retainedId;
             return;
         }
         if (value is null || Session is null) return;
-        _lastLiveDeviceId = value;
-        StudioDeviceSnapshot? device = Session.Devices.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value));
-        if (device is { IsRunning: true } && !ReferenceEquals(SelectedDevice, device)) SelectedDevice = device;
+        _lastLiveSimulatorId = value;
+        StudioSimulatorSnapshot? simulator = Session.Simulators.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, value));
+        if (simulator is { IsRunning: true } && !ReferenceEquals(SelectedSimulator, simulator)) SelectedSimulator = simulator;
     }
 
-    partial void OnSelectedLiveDeviceOptionChanged(StudioRuntimeDeviceOption? value)
+    partial void OnSelectedLiveSimulatorOptionChanged(StudioRuntimeSimulatorOption? value)
     {
-        if (value is null && Session is { Devices.IsDefaultOrEmpty: false })
+        if (value is null && Session is { Simulators.IsDefaultOrEmpty: false })
         {
-            string? retainedId = SelectedLiveDeviceId ?? _lastLiveDeviceId ?? Session.Devices.FirstOrDefault(item => item.IsRunning)?.Id;
-            SelectedLiveDeviceOption = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
+            string? retainedId = SelectedLiveSimulatorId ?? _lastLiveSimulatorId ?? Session.Simulators.FirstOrDefault(item => item.IsRunning)?.Id;
+            SelectedLiveSimulatorOption = RuntimeSimulatorOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, retainedId));
             return;
         }
         if (value is null) return;
-        SelectedLiveDeviceId = value.Id;
+        SelectedLiveSimulatorId = value.Id;
     }
 
     partial void OnSelectedEventIdChanged(string? value)
     {
-        if (value is null && SelectedDevice is not null && DeviceEvents.Count > 0)
+        if (value is null && SelectedSimulator is not null && SimulatorEvents.Count > 0)
         {
-            SelectedEventId = DeviceEvents[0].Id;
+            SelectedEventId = SimulatorEvents[0].Id;
             return;
         }
         RefreshLiveEventParameters();
@@ -3994,9 +3994,9 @@ public partial class WorkspaceViewModel : ObservableObject
         foreach (StudioLiveEventParameterViewModel item in LiveEventParameters) item.PropertyChanged -= LiveEventParameterChanged;
         ObservableCollection<StudioLiveEventParameterViewModel> editors = [];
         _liveEventProjectionId = SelectedEventId;
-        if (SelectedDevice is null || SelectedEventId is null)
+        if (SelectedSimulator is null || SelectedEventId is null)
         { LiveEventParameters = editors; EventParametersJson = "{}"; return; }
-        StudioDeviceEventViewModel? selected = DeviceEvents.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, SelectedEventId));
+        StudioSimulatorEventViewModel? selected = SimulatorEvents.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, SelectedEventId));
         if (selected is null) { LiveEventParameters = editors; EventParametersJson = "{}"; return; }
         foreach (StudioEventParameterViewModel parameter in selected.Parameters)
         {
@@ -4079,24 +4079,24 @@ public partial class WorkspaceViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(IsRunning));
         OnPropertyChanged(nameof(IsNotRunning));
-        OnPropertyChanged(nameof(CanImportDeviceProfile));
-        ImportDeviceProfileCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanImportSimulatorProfile));
+        ImportSimulatorProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
         OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
         OnPropertyChanged(nameof(RuntimeLifecycleLabel));
-        OnPropertyChanged(nameof(DashboardDeviceStateLabel));
+        OnPropertyChanged(nameof(DashboardSimulatorStateLabel));
         OnPropertyChanged(nameof(DashboardStateActivityLabel));
         OnPropertyChanged(nameof(LiveRecentEvents));
         OnPropertyChanged(nameof(HasLiveRecentEvents));
         OnPropertyChanged(nameof(HasNoLiveRecentEvents));
         if (value is null)
         {
-            FaultDeviceId = null;
-            _lastLiveDeviceId = null;
-            SelectedLiveDeviceId = null;
-            SelectedLiveDeviceOption = null;
-            RuntimeDeviceOptions.Clear();
-            HttpTestDeviceId = null;
+            FaultSimulatorId = null;
+            _lastLiveSimulatorId = null;
+            SelectedLiveSimulatorId = null;
+            SelectedLiveSimulatorOption = null;
+            RuntimeSimulatorOptions.Clear();
+            HttpTestSimulatorId = null;
             HttpEndpoint = string.Empty;
             SelectedEventId = null;
         }
@@ -4105,37 +4105,37 @@ public partial class WorkspaceViewModel : ObservableObject
             SyncHttpTargetToSelectedProfile();
         }
         else if (SelectedProfile is null &&
-                 !value.Devices.Any(device => device.Id == HttpTestDeviceId && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+                 !value.Simulators.Any(simulator => simulator.Id == HttpTestSimulatorId && simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
         {
-            StudioDeviceSnapshot? httpDevice = value.Devices.FirstOrDefault(device => device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
-            HttpTestDeviceId = httpDevice?.Id;
-            HttpEndpoint = httpDevice?.Endpoint ?? string.Empty;
+            StudioSimulatorSnapshot? httpSimulator = value.Simulators.FirstOrDefault(simulator => simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+            HttpTestSimulatorId = httpSimulator?.Id;
+            HttpEndpoint = httpSimulator?.Endpoint ?? string.Empty;
         }
         if (value is not null)
         {
-            StudioRuntimeDeviceOption[] options = value.Devices.Where(device => device.IsRunning)
-                .Select(device => new StudioRuntimeDeviceOption(device.Id, device.Name)).ToArray();
-            if (!RuntimeDeviceOptions.SequenceEqual(options))
+            StudioRuntimeSimulatorOption[] options = value.Simulators.Where(simulator => simulator.IsRunning)
+                .Select(simulator => new StudioRuntimeSimulatorOption(simulator.Id, simulator.Name)).ToArray();
+            if (!RuntimeSimulatorOptions.SequenceEqual(options))
             {
-                RuntimeDeviceOptions.Clear();
-                foreach (StudioRuntimeDeviceOption option in options) RuntimeDeviceOptions.Add(option);
+                RuntimeSimulatorOptions.Clear();
+                foreach (StudioRuntimeSimulatorOption option in options) RuntimeSimulatorOptions.Add(option);
             }
-            string? selectedFaultDevice = value.Devices.Any(device => device.IsRunning && device.Id == SelectedLiveDeviceId)
-                ? SelectedLiveDeviceId : value.Devices.Any(device => device.IsRunning && device.Id == _lastLiveDeviceId)
-                    ? _lastLiveDeviceId : value.Devices.Any(device => device.IsRunning && device.Id == FaultDeviceId)
-                    ? FaultDeviceId : value.Devices.FirstOrDefault(device => device.IsRunning)?.Id;
-            FaultDeviceId = selectedFaultDevice;
-            _lastLiveDeviceId = selectedFaultDevice;
-            SelectedLiveDeviceId = selectedFaultDevice;
-            SelectedLiveDeviceOption = RuntimeDeviceOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, selectedFaultDevice));
-            SelectedDevice = value.Devices.FirstOrDefault(device => device.IsRunning && device.Id == selectedFaultDevice);
+            string? selectedFaultSimulator = value.Simulators.Any(simulator => simulator.IsRunning && simulator.Id == SelectedLiveSimulatorId)
+                ? SelectedLiveSimulatorId : value.Simulators.Any(simulator => simulator.IsRunning && simulator.Id == _lastLiveSimulatorId)
+                    ? _lastLiveSimulatorId : value.Simulators.Any(simulator => simulator.IsRunning && simulator.Id == FaultSimulatorId)
+                    ? FaultSimulatorId : value.Simulators.FirstOrDefault(simulator => simulator.IsRunning)?.Id;
+            FaultSimulatorId = selectedFaultSimulator;
+            _lastLiveSimulatorId = selectedFaultSimulator;
+            SelectedLiveSimulatorId = selectedFaultSimulator;
+            SelectedLiveSimulatorOption = RuntimeSimulatorOptions.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, selectedFaultSimulator));
+            SelectedSimulator = value.Simulators.FirstOrDefault(simulator => simulator.IsRunning && simulator.Id == selectedFaultSimulator);
         }
-        RefreshDashboardDevices();
-        OnPropertyChanged(nameof(DashboardRunningDeviceCount));
-        OnPropertyChanged(nameof(DashboardDeviceCount));
-        OnPropertyChanged(nameof(DashboardSerialDeviceCount));
-        OnPropertyChanged(nameof(DashboardHttpDeviceCount));
-        OnPropertyChanged(nameof(DeviceManagerSessionLabel));
+        RefreshDashboardSimulators();
+        OnPropertyChanged(nameof(DashboardRunningSimulatorCount));
+        OnPropertyChanged(nameof(DashboardSimulatorCount));
+        OnPropertyChanged(nameof(DashboardSerialSimulatorCount));
+        OnPropertyChanged(nameof(DashboardHttpSimulatorCount));
+        OnPropertyChanged(nameof(SimulatorManagerSessionLabel));
         OnPropertyChanged(nameof(DashboardRuntimeEventCount));
         OnPropertyChanged(nameof(DashboardMessageCount));
         NotifyTrafficChanged();
@@ -4147,16 +4147,16 @@ public partial class WorkspaceViewModel : ObservableObject
         NotifyReportMetricsChanged();
     }
 
-    partial void OnFaultDeviceIdChanged(string? value)
+    partial void OnFaultSimulatorIdChanged(string? value)
     {
         if (value is null || Session is null) return;
-        StudioDeviceSnapshot? device = Session.Devices.FirstOrDefault(item => item.IsRunning && item.Id == value);
-        if (device is not null && !ReferenceEquals(SelectedDevice, device)) SelectedDevice = device;
+        StudioSimulatorSnapshot? simulator = Session.Simulators.FirstOrDefault(item => item.IsRunning && item.Id == value);
+        if (simulator is not null && !ReferenceEquals(SelectedSimulator, simulator)) SelectedSimulator = simulator;
     }
 
-    partial void OnHttpTestDeviceIdChanged(string? value)
+    partial void OnHttpTestSimulatorIdChanged(string? value)
     {
-        HttpEndpoint = Session?.Devices.FirstOrDefault(device => device.Id == value && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))?.Endpoint ?? string.Empty;
+        HttpEndpoint = Session?.Simulators.FirstOrDefault(simulator => simulator.Id == value && simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))?.Endpoint ?? string.Empty;
     }
 
     private void SyncHttpTargetToSelectedProfile()
@@ -4164,14 +4164,14 @@ public partial class WorkspaceViewModel : ObservableObject
         if (Session is null || SelectedProfile is null) return;
         if (!IsHttpProfile)
         {
-            HttpTestDeviceId = null;
+            HttpTestSimulatorId = null;
             return;
         }
 
         string profileId = GetProfileId(SelectedProfile);
-        StudioDeviceSnapshot? target = Session.Devices.FirstOrDefault(device =>
-            StringComparer.Ordinal.Equals(device.Id, profileId) && device.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
-        HttpTestDeviceId = target?.Id;
+        StudioSimulatorSnapshot? target = Session.Simulators.FirstOrDefault(simulator =>
+            StringComparer.Ordinal.Equals(simulator.Id, profileId) && simulator.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+        HttpTestSimulatorId = target?.Id;
     }
 
     partial void OnHttpBindHostChanged(string value) => OnPropertyChanged(nameof(HttpEffectiveEndpointPreview));
@@ -4189,7 +4189,7 @@ public partial class WorkspaceViewModel : ObservableObject
     }
 
     partial void OnSelectedTrafficSessionChanged(string value) => NotifyTrafficChanged();
-    partial void OnSelectedTrafficDeviceChanged(string value) => NotifyTrafficChanged();
+    partial void OnSelectedTrafficSimulatorChanged(string value) => NotifyTrafficChanged();
     partial void OnSelectedTrafficDirectionChanged(string value) => NotifyTrafficChanged();
     partial void OnSelectedTrafficMessageTypeChanged(string value) => NotifyTrafficChanged();
 
@@ -4204,23 +4204,23 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private void Profiles_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        RefreshDashboardDevices();
+        RefreshDashboardSimulators();
     }
 
-    private void RefreshDashboardDevices()
+    private void RefreshDashboardSimulators()
     {
-        StudioDashboardDeviceViewModel[] rows = BuildDashboardDevices().ToArray();
-        if (DashboardDevices.SequenceEqual(rows)) return;
-        string? selectedId = SelectedDashboardDevice?.Id;
-        DashboardDevices.Clear();
-        foreach (StudioDashboardDeviceViewModel row in rows) DashboardDevices.Add(row);
-        ToggleDeviceCommand.NotifyCanExecuteChanged();
+        StudioDashboardSimulatorViewModel[] rows = BuildDashboardSimulators().ToArray();
+        if (DashboardSimulators.SequenceEqual(rows)) return;
+        string? selectedId = SelectedDashboardSimulator?.Id;
+        DashboardSimulators.Clear();
+        foreach (StudioDashboardSimulatorViewModel row in rows) DashboardSimulators.Add(row);
+        ToggleSimulatorCommand.NotifyCanExecuteChanged();
         if (selectedId is not null)
-            SelectedDashboardDevice = DashboardDevices.FirstOrDefault(device => StringComparer.Ordinal.Equals(device.Id, selectedId));
-        OnPropertyChanged(nameof(DashboardDeviceCount));
-        OnPropertyChanged(nameof(DashboardSerialDeviceCount));
-        OnPropertyChanged(nameof(DashboardHttpDeviceCount));
-        OnPropertyChanged(nameof(DashboardRunningDeviceCount));
+            SelectedDashboardSimulator = DashboardSimulators.FirstOrDefault(simulator => StringComparer.Ordinal.Equals(simulator.Id, selectedId));
+        OnPropertyChanged(nameof(DashboardSimulatorCount));
+        OnPropertyChanged(nameof(DashboardSerialSimulatorCount));
+        OnPropertyChanged(nameof(DashboardHttpSimulatorCount));
+        OnPropertyChanged(nameof(DashboardRunningSimulatorCount));
     }
 
     private void NotifyReportMetricsChanged()
@@ -4238,11 +4238,11 @@ public partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(CanOpenLiveTrace));
     }
 
-    private IReadOnlyList<StudioDashboardDeviceViewModel> BuildDashboardDevices()
+    private IReadOnlyList<StudioDashboardSimulatorViewModel> BuildDashboardSimulators()
     {
-        Dictionary<string, StudioDeviceSnapshot> activeDevices = Session?.Devices.ToDictionary(device => device.Id, StringComparer.Ordinal)
-            ?? new Dictionary<string, StudioDeviceSnapshot>(StringComparer.Ordinal);
-        List<StudioDashboardDeviceViewModel> rows = new(Profiles.Count);
+        Dictionary<string, StudioSimulatorSnapshot> activeSimulators = Session?.Simulators.ToDictionary(simulator => simulator.Id, StringComparer.Ordinal)
+            ?? new Dictionary<string, StudioSimulatorSnapshot>(StringComparer.Ordinal);
+        List<StudioDashboardSimulatorViewModel> rows = new(Profiles.Count);
         foreach (WorkspaceProfileDocument profile in Profiles)
         {
             string id = GetProfileId(profile);
@@ -4263,9 +4263,9 @@ public partial class WorkspaceViewModel : ObservableObject
             }
             catch (JsonException) { }
 
-            bool running = activeDevices.TryGetValue(id, out StudioDeviceSnapshot? runtime);
+            bool running = activeSimulators.TryGetValue(id, out StudioSimulatorSnapshot? runtime);
             running = runtime?.IsRunning == true;
-            rows.Add(new StudioDashboardDeviceViewModel(id, runtime?.Name ?? name, transport,
+            rows.Add(new StudioDashboardSimulatorViewModel(id, runtime?.Name ?? name, transport,
                 running ? runtime!.Endpoint : "Not allocated", running ? "Running" : enabled ? "Stopped" : "Disabled", running, enabled));
         }
         return rows;

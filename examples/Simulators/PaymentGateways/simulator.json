@@ -9,7 +9,7 @@
   "plugins": {
     "loadExternalPlugins": false
   },
-  "devices": [
+  "simulators": [
     {
       "profile": "profiles/adyen.json",
       "enabled": true

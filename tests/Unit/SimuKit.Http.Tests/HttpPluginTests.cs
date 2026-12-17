@@ -31,7 +31,7 @@ public sealed class HttpPluginTests
         Assert.ThrowsAny<ArgumentException>(() => HttpSettings.Parse(settings.RootElement));
     }
 
-    /// <summary>Ends an idle HTTP receive stream cleanly when its owning device is canceled.</summary>
+    /// <summary>Ends an idle HTTP receive stream cleanly when its owning Simulator is canceled.</summary>
     [Fact]
     public async Task HttpReceiveCancellationCompletesChannelWithoutThrowing()
     {

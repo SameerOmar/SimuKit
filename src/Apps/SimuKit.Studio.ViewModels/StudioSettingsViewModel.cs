@@ -52,7 +52,7 @@ public partial class StudioSettingsViewModel : ObservableObject
     /// <summary>Last persisted recent workspace paths.</summary>
     [ObservableProperty] private string _recentWorkspacesText = "No recent workspaces";
     /// <summary>Last persisted recently selected profile references.</summary>
-    [ObservableProperty] private string _recentDeviceProfilesText = "No recent device profiles";
+    [ObservableProperty] private string _recentSimulatorProfilesText = "No recent simulator profiles";
     /// <summary>Current saved window size.</summary>
     [ObservableProperty] private double _windowWidth = 1536;
     /// <summary>Current saved window size.</summary>
@@ -86,7 +86,7 @@ public partial class StudioSettingsViewModel : ObservableObject
                 CommunicationHistoryLimit = CommunicationHistoryLimit,
                 TrafficAutoScroll = TrafficAutoScroll,
                 RecentWorkspaces = AddRecent(_workspace.Document?.FullPath, old.RecentWorkspaces, 20),
-                RecentDeviceProfiles = AddRecent(_workspace.SelectedProfile?.Reference, old.RecentDeviceProfiles, 50),
+                RecentSimulatorProfiles = AddRecent(_workspace.SelectedProfile?.Reference, old.RecentSimulatorProfiles, 50),
                 WindowWidth = WindowWidth,
                 WindowHeight = WindowHeight
             });
@@ -135,7 +135,7 @@ public partial class StudioSettingsViewModel : ObservableObject
         CommunicationHistoryLimit = settings.CommunicationHistoryLimit;
         TrafficAutoScroll = settings.TrafficAutoScroll;
         RecentWorkspacesText = settings.RecentWorkspaces.Length == 0 ? "No recent workspaces" : string.Join(Environment.NewLine, settings.RecentWorkspaces);
-        RecentDeviceProfilesText = settings.RecentDeviceProfiles.Length == 0 ? "No recent device profiles" : string.Join(Environment.NewLine, settings.RecentDeviceProfiles);
+        RecentSimulatorProfilesText = settings.RecentSimulatorProfiles.Length == 0 ? "No recent simulator profiles" : string.Join(Environment.NewLine, settings.RecentSimulatorProfiles);
         WindowWidth = settings.WindowWidth;
         WindowHeight = settings.WindowHeight;
     }

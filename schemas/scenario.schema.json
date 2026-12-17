@@ -27,7 +27,7 @@
           "type": "object",
           "additionalProperties": false,
           "oneOf": [
-            { "required": ["deviceId", "state"], "properties": { "deviceId": { "type": "string" }, "state": { "type": "string" } } },
+            { "required": ["simulatorId", "state"], "properties": { "simulatorId": { "type": "string" }, "state": { "type": "string" } } },
             { "required": ["variable", "equals"], "properties": { "variable": { "type": "string" }, "equals": {} } }
           ]
         }

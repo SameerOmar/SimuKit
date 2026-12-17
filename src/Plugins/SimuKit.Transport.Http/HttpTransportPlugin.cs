@@ -31,7 +31,7 @@ namespace SimuKit.Transport.Http;
 public sealed class HttpTransportPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.transport.http", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.transport.http", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
@@ -137,7 +137,7 @@ internal sealed class HttpTransportAdapter : ITransportAdapter
             _application = application;
             _callbackWorker = ProcessCallbacksAsync(_lifetime.Token);
             return new SimulationEndpoint("http", address.TrimEnd('/') + "/", ImmutableDictionary<string, string>.Empty
-                .Add("deviceId", context.DeviceId).Add("host", _settings.Address.ToString()).Add("port", new Uri(address).Port.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                .Add("simulatorId", context.SimulatorId).Add("host", _settings.Address.ToString()).Add("port", new Uri(address).Port.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
         catch
         {
@@ -311,7 +311,7 @@ internal sealed class HttpTransportAdapter : ITransportAdapter
             TransportEnvelope request = new TransportEnvelope("http", body, correlationId: correlationId, timestamp: _timeProvider.GetUtcNow(), metadata: metadata);
             if (!_requests.Writer.TryWrite(request))
             {
-                _report(new Diagnostic("HTTP_QUEUE_LIMIT", DiagnosticSeverity.Warning, "HTTP request was rejected because the bounded device ingress queue is full.", CorrelationId: correlationId));
+                _report(new Diagnostic("HTTP_QUEUE_LIMIT", DiagnosticSeverity.Warning, "HTTP request was rejected because the bounded simulator ingress queue is full.", CorrelationId: correlationId));
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 return;
             }

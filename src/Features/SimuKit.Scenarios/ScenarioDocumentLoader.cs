@@ -9,6 +9,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Json.Schema;
 using SimuKit.Abstractions.Diagnostics;
 
@@ -39,7 +40,16 @@ public sealed class ScenarioDocumentLoader
                 return new ScenarioLoadResult(null, duplicateDiagnostics.ToImmutableArray());
             }
 
-            EvaluationResults evaluation = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions
+            JsonObject normalized = JsonNode.Parse(document.RootElement.GetRawText()) as JsonObject
+                ?? throw new JsonException("Scenario must be an object.");
+            if (NormalizeScenarioSteps(normalized["steps"] as JsonArray) is { } conflict)
+            {
+                return Invalid(new Diagnostic("SCENARIO_SIMULATOR_ALIAS_CONFLICT", DiagnosticSeverity.Error,
+                    "A scenario step contains conflicting 'simulatorId' and legacy 'deviceId'. Keep 'simulatorId' and merge the values.", source, conflict));
+            }
+
+            using JsonDocument canonicalDocument = JsonDocument.Parse(normalized.ToJsonString());
+            EvaluationResults evaluation = Schema.Value.Evaluate(canonicalDocument.RootElement, new EvaluationOptions
             {
                 OutputFormat = OutputFormat.List,
                 RequireFormatValidation = true,
@@ -50,7 +60,7 @@ public sealed class ScenarioDocumentLoader
                 return new ScenarioLoadResult(null, CollectSchemaDiagnostics(evaluation, source).ToImmutableArray());
             }
 
-            JsonElement root = document.RootElement;
+            JsonElement root = canonicalDocument.RootElement;
             ImmutableDictionary<string, JsonElement> variables = root.TryGetProperty("variables", out JsonElement values)
                 ? values.EnumerateObject().ToImmutableDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal)
                 : ImmutableDictionary<string, JsonElement>.Empty.WithComparers(StringComparer.Ordinal);
@@ -70,6 +80,46 @@ public sealed class ScenarioDocumentLoader
         {
             return Invalid(new Diagnostic("SCENARIO_DOCUMENT_INVALID", DiagnosticSeverity.Error, "Scenario document contains invalid structural values.", source));
         }
+    }
+
+    private static string? NormalizeScenarioSteps(JsonArray? steps)
+    {
+        if (steps is null) return null;
+        for (int index = 0; index < steps.Count; index++)
+        {
+            if (steps[index] is not JsonObject step) continue;
+            string pointer = $"/steps/{index}";
+            if (step["condition"] is JsonObject condition && NormalizeSimulatorId(condition, pointer + "/condition") is { } conditionConflict)
+                return conditionConflict;
+
+            string? action = step["action"]?.GetValue<string>();
+            JsonObject? settings = step["settings"] as JsonObject;
+            if (action is not null && ScenarioActionIds.All.Contains(action, StringComparer.Ordinal) && settings is not null &&
+                NormalizeSimulatorId(settings, pointer + "/settings") is { } settingsConflict)
+                return settingsConflict;
+
+            if (action == ScenarioActionIds.Loop && settings?["steps"] is JsonArray nested && NormalizeScenarioSteps(nested) is { } nestedConflict)
+                return nestedConflict;
+            if (action == ScenarioActionIds.Parallel && settings?["branches"] is JsonArray branches)
+            {
+                for (int branchIndex = 0; branchIndex < branches.Count; branchIndex++)
+                    if (branches[branchIndex] is JsonArray branch && NormalizeScenarioSteps(branch) is { } branchConflict)
+                        return $"{pointer}/settings/branches/{branchIndex}{branchConflict.TrimStart('/')}";
+            }
+        }
+
+        return null;
+    }
+
+    private static string? NormalizeSimulatorId(JsonObject value, string pointer)
+    {
+        bool hasCanonical = value.ContainsKey("simulatorId");
+        bool hasLegacy = value.ContainsKey("deviceId");
+        if (hasCanonical && hasLegacy && !JsonNode.DeepEquals(value["simulatorId"], value["deviceId"])) return pointer + "/deviceId";
+        if (!hasLegacy) return null;
+        value["simulatorId"] ??= value["deviceId"]?.DeepClone();
+        value.Remove("deviceId");
+        return null;
     }
 
     /// <summary>Loads a scenario file only from the explicit workspace root.</summary>

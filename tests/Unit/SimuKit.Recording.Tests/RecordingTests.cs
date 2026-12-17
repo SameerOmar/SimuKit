@@ -124,6 +124,7 @@ public sealed class RecordingTests
         using FileStream stream = File.OpenRead(Path.Combine(root, "profiles", "recordings", "replay-smoke.jsonl"));
         RecordingLoadResult loaded = await RecordingReader.LoadAsync(stream).ConfigureAwait(true);
         Assert.True(loaded.IsValid);
+        Assert.Equal("cash-acceptor", loaded.Document!.Header.SimulatorId);
         ReplaySession replay = new(loaded.Document!, "fixture-connection", ReplayMatchMode.ExactSequence);
         Stopwatch stopwatch = Stopwatch.StartNew();
         byte[] response = (await replay.ExchangeAsync("PING"u8.ToArray()).ConfigureAwait(true)).ToArray();

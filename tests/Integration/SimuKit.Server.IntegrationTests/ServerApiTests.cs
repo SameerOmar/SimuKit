@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SimuKit.Server.IntegrationTests;
 
-/// <summary>Exercises real Kestrel authorization, quotas, lifecycle and separate device endpoints.</summary>
+/// <summary>Exercises real Kestrel authorization, quotas, lifecycle and separate Simulator endpoints.</summary>
 public sealed class ServerApiTests
 {
     /// <summary>Protects identity-scoped session reads and stops from another API owner.</summary>
@@ -113,18 +113,18 @@ public sealed class ServerApiTests
 
     /// <summary>Exercises the remote client and verifies control and simulated HTTP ports are distinct.</summary>
     [Fact]
-    public async Task ManagementAndSimulatedDeviceUseDistinctEndpointsAndRemoteClientWorks()
+    public async Task ManagementAndSimulatedSimulatorUseDistinctEndpointsAndRemoteClientWorks()
     {
         using ServerFixture fixture = new();
         await fixture.StartAsync().ConfigureAwait(true);
         using SimuKitRemoteClient remote = new(fixture.OwnerA, new SimuKitRemoteClientOptions(fixture.OwnerA.BaseAddress!, "test-token-a"));
         SessionResponse session = await remote.CreateSessionAsync("demo").ConfigureAwait(true);
-        DeviceResponse[] devices = (await remote.GetDevicesAsync(session.Id).ConfigureAwait(true)).ToArray();
-        DeviceResponse device = Assert.Single(devices);
-        Uri endpoint = new(device.EndpointAddress);
+        SimulatorResponse[] Simulators = (await remote.GetSimulatorsAsync(session.Id).ConfigureAwait(true)).ToArray();
+        SimulatorResponse Simulator = Assert.Single(Simulators);
+        Uri endpoint = new(Simulator.EndpointAddress);
         Assert.NotEqual(fixture.OwnerA.BaseAddress!.Port, endpoint.Port);
-        using HttpClient simulatedDevice = new();
-        using HttpResponseMessage status = await simulatedDevice.GetAsync(new Uri(endpoint, "api/status")).ConfigureAwait(true);
+        using HttpClient simulatedSimulator = new();
+        using HttpResponseMessage status = await simulatedSimulator.GetAsync(new Uri(endpoint, "api/status")).ConfigureAwait(true);
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         TrafficResponse trace = await remote.GetTrafficAsync(session.Id).ConfigureAwait(true);
         Assert.True(trace.LatestSequence >= trace.FirstAvailableSequence - 1);

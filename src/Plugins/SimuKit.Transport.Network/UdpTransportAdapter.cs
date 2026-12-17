@@ -53,7 +53,7 @@ internal sealed class UdpTransportAdapter : ITransportAdapter
             IPEndPoint bound = (IPEndPoint)_client.Client.LocalEndPoint!;
             _receiveLoop = ReceiveLoopAsync(_lifetime.Token);
             return ValueTask.FromResult(new SimulationEndpoint("udp", NetworkTransportHelpers.FormatAddress("udp", bound), ImmutableDictionary<string, string>.Empty
-                .Add("deviceId", context.DeviceId).Add("host", bound.Address.ToString()).Add("port", bound.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                .Add("simulatorId", context.SimulatorId).Add("host", bound.Address.ToString()).Add("port", bound.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         }
         catch
         {

@@ -8,7 +8,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
           <TextBlock Text="Profiles &amp; Workspace" FontSize="28" FontWeight="Bold" />
-          <TextBlock Text="Open a workspace, inspect its device profiles, validate changes, and save portable configuration."
+          <TextBlock Text="Open a workspace, inspect its simulator profiles, validate changes, and save portable configuration."
                      Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
@@ -28,7 +28,7 @@
         </Border>
         <Border Grid.Column="1" Classes="panel" Padding="14,12">
           <StackPanel Spacing="4">
-            <TextBlock Text="Device profiles" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="Simulator profiles" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBlock Text="{Binding Workspace.Profiles.Count}" FontSize="20" FontWeight="Bold" />
           </StackPanel>
         </Border>
@@ -63,7 +63,7 @@
                       <StackPanel Spacing="3">
                         <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Text="Device profile" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Grid.Column="1" Text="Simulator profile" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <TextBlock Grid.Column="2" Text="Loaded" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource SuccessBrush}" />
                       <Button Grid.Column="3" Content="Edit" Margin="4,0" x:CompileBindings="False"
                               Command="{Binding $parent[Window].DataContext.EditWorkspaceProfileCommand}"
@@ -90,7 +90,7 @@
             <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9">
               <StackPanel Spacing="3">
                 <TextBlock Text="JSON editor" FontSize="18" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Workspace.SelectedProfile.Reference, FallbackValue='Select a device profile'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding Workspace.SelectedProfile.Reference, FallbackValue='Select a simulator profile'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <TextBox Name="ProfileJsonEditor" Text="{Binding Workspace.ProfileJson, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"

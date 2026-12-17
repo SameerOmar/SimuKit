@@ -7,5 +7,5 @@
 
 namespace SimuKit.Server.Contracts;
 
-/// <summary>Public session lifecycle and published device endpoint view.</summary>
-public sealed record SessionResponse(Guid Id, string Lifecycle, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, IReadOnlyList<DeviceResponse> Devices);
+/// <summary>Public session lifecycle and published simulator endpoint view.</summary>
+public sealed record SessionResponse(Guid Id, string Lifecycle, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, IReadOnlyList<SimulatorResponse> Simulators);

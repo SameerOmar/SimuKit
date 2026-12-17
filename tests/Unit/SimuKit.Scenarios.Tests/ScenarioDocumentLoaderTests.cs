@@ -50,6 +50,30 @@ public sealed class ScenarioDocumentLoaderTests
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "SCENARIO_DUPLICATE_KEY");
     }
 
+    /// <summary>Normalizes legacy deviceId fields for built-in scenario actions.</summary>
+    [Fact]
+    public void LoadJsonAcceptsLegacyDeviceIdAndFreezesCanonicalSimulatorId()
+    {
+        const string legacy = "{\"schemaVersion\":\"1.0\",\"id\":\"sample\",\"timeoutMs\":1000,\"stepBudget\":10,\"steps\":[{\"id\":\"wait\",\"action\":\"wait.state\",\"settings\":{\"deviceId\":\"cash\",\"state\":\"Ready\"}}]}";
+
+        ScenarioLoadResult result = new ScenarioDocumentLoader().LoadJson(Encoding.UTF8.GetBytes(legacy));
+
+        Assert.True(result.IsValid, string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message)));
+        Assert.Equal("cash", result.Definition!.Steps[0].Settings.GetProperty("simulatorId").GetString());
+    }
+
+    /// <summary>Rejects scenario settings that provide conflicting canonical and legacy identifiers.</summary>
+    [Fact]
+    public void LoadJsonRejectsConflictingSimulatorIdAliases()
+    {
+        const string conflict = "{\"schemaVersion\":\"1.0\",\"id\":\"sample\",\"timeoutMs\":1000,\"stepBudget\":10,\"steps\":[{\"id\":\"wait\",\"action\":\"wait.state\",\"settings\":{\"deviceId\":\"old\",\"simulatorId\":\"new\",\"state\":\"Ready\"}}]}";
+
+        ScenarioLoadResult result = new ScenarioDocumentLoader().LoadJson(Encoding.UTF8.GetBytes(conflict));
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "SCENARIO_SIMULATOR_ALIAS_CONFLICT");
+    }
+
     /// <summary>Enforces the scenario document size limit.</summary>
     [Fact]
     public void LoadJsonRejectsOversizedInput()

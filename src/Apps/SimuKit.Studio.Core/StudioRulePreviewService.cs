@@ -64,10 +64,10 @@ public sealed class StudioRulePreviewService(IExtensionResolver resolver, TimePr
 
         List<Diagnostic> reported = [];
         ExtensionContext context = new(resolver, timeProvider, reported.Add);
-        IDeviceBehaviorAdapter adapter = resolver.Create<IDeviceBehaviorAdapter>(pluginId, settings, context);
+        ISimulatorBehaviorAdapter adapter = resolver.Create<ISimulatorBehaviorAdapter>(pluginId, settings, context);
         try
         {
-            if (adapter is IDeviceProfileValidator validator)
+            if (adapter is ISimulatorProfileValidator validator)
             {
                 IReadOnlyList<Diagnostic> diagnostics = validator.ValidateProfile(root);
                 Diagnostic? error = diagnostics.FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
@@ -76,9 +76,9 @@ public sealed class StudioRulePreviewService(IExtensionResolver resolver, TimePr
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            await adapter.InitializeAsync(new DeviceContext("studio-rule-preview", settings, timeProvider), cancellationToken).ConfigureAwait(false);
-            DeviceActionPlan plan = await adapter.HandleMessageAsync(message,
-                new DeviceSnapshot("studio-rule-preview", state, variables.ToImmutable()), cancellationToken).ConfigureAwait(false);
+            await adapter.InitializeAsync(new SimulatorContext("studio-rule-preview", settings, timeProvider), cancellationToken).ConfigureAwait(false);
+            SimulatorActionPlan plan = await adapter.HandleMessageAsync(message,
+                new SimulatorSnapshot("studio-rule-preview", state, variables.ToImmutable()), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             bool matched = (!plan.Diagnostics.IsDefault && plan.Diagnostics.Any(item => item.Code == "BEHAVIOR_RULE_MATCHED")) ||
                            reported.Any(item => item.Code == "BEHAVIOR_RULE_MATCHED");

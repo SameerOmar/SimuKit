@@ -19,7 +19,7 @@ public sealed class VirtualPortProvidersPlugin : ISimulatorPlugin
     private static readonly Uri SocatSchema = new("urn:simukit:settings:virtualport-socat:v1");
 
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.providers", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.providers", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
@@ -35,7 +35,7 @@ public sealed class VirtualPortProvidersPlugin : ISimulatorPlugin
 public sealed class ExistingVirtualPortPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.existing", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.existing", new Version(1, 0), new Version(2, 0));
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
     {
@@ -47,7 +47,7 @@ public sealed class ExistingVirtualPortPlugin : ISimulatorPlugin
 public sealed class SerialLoomVirtualPortPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.serialloom", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.serialloom", new Version(1, 0), new Version(2, 0));
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
     {
@@ -59,7 +59,7 @@ public sealed class SerialLoomVirtualPortPlugin : ISimulatorPlugin
 public sealed class SocatVirtualPortPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.socat", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.virtualport.socat", new Version(1, 0), new Version(2, 0));
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
     {

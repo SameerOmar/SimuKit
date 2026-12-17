@@ -5,19 +5,19 @@
 await using var simulator = await SimuKitHost.CreateBuilder()
     .AddDefaultPlugins()
     .AddPlugin<SerialLoomPlugin>()
-    .LoadDevice("profiles/cash-acceptor.json")
-    .LoadDevice("profiles/payment-terminal.json")
-    .ConfigureDevice("payment-terminal", d => d.SetVariable("paymentApproved", true))
+    .LoadSimulator("profiles/cash-acceptor.json")
+    .LoadSimulator("profiles/payment-terminal.json")
+    .ConfigureSimulator("payment-terminal", simulator => simulator.SetVariable("paymentApproved", true))
     .StartAsync(cancellationToken);
-var cash = simulator.GetDevice("cash-acceptor");
-var terminal = simulator.GetDevice("payment-terminal");
+var cash = simulator.GetSimulator("cash-acceptor");
+var terminal = simulator.GetSimulator("payment-terminal");
 // Start application with cash.Endpoint.SerialPortName and terminal.Endpoint.BaseUrl.
 await cash.WaitForRuleAsync("enable", timeout, cancellationToken);
 await cash.TriggerEventAsync("InsertBanknote", new { denomination = 50 }, cancellationToken);
 cash.VerifyRuleMatched("enable", Times.Once());
 cash.VerifyVariable("totalAccepted", 50);
 ```
-Example above presumes client has already enabled cash acceptor before triggering event; in actual tests await enable rule before event. Implement SDK as framework-neutral host builder plus device handle. Framework-specific helpers integrate fixture disposal and test output, not core assertions. AddDefaultPlugins is composition-root extension in distribution package, not in core. Explicit plugin registration optional with trusted dynamic discovery. Expose session ID, endpoints, snapshots, event commands, reset, fault controls and trace cursors. Typed endpoint helpers live in corresponding plugin/testing extensions; generic endpoint uses kind/address metadata. Start returns only ready session. Failed assertions include expected/actual, rule ID, state and sanitized trace tail. Times supports once, exactly, at least, never. Verify is snapshot assertion; WaitFor is async with timeout and atomic history/subscription. Sequence assertions specify direction, correlation/device and ordered subsequence vs exact sequence. Distinguish rule match, response scheduled and send completion. If history truncated, report inconclusive instead of false never. Test-specific override leaves source JSON unchanged.
+Example above presumes client has already enabled cash acceptor before triggering event; in actual tests await enable rule before event. Implement SDK as framework-neutral host builder plus simulator handle. Framework-specific helpers integrate fixture disposal and test output, not core assertions. AddDefaultPlugins is composition-root extension in distribution package, not in core. Explicit plugin registration optional with trusted dynamic discovery. Expose session ID, endpoints, snapshots, event commands, reset, fault controls and trace cursors. Typed endpoint helpers live in corresponding plugin/testing extensions; generic endpoint uses kind/address metadata. Start returns only ready session. Failed assertions include expected/actual, rule ID, state and sanitized trace tail. Times supports once, exactly, at least, never. Verify is snapshot assertion; WaitFor is async with timeout and atomic history/subscription. Sequence assertions specify direction, correlation/simulator and ordered subsequence vs exact sequence. Distinguish rule match, response scheduled and send completion. If history truncated, report inconclusive instead of false never. Test-specific override leaves source JSON unchanged.
 
 ## Example HTTP end-to-end test
 ```csharp
@@ -25,8 +25,8 @@ Example above presumes client has already enabled cash acceptor before triggerin
 public async Task Payment_Uses_Real_Http_Endpoint()
 {
     await using var sim = await SimuKitHost.CreateBuilder()
-        .AddDefaultPlugins().LoadDevice("profiles/payment-terminal.json").StartAsync();
-    var terminal = sim.GetDevice("payment-terminal");
+        .AddDefaultPlugins().LoadSimulator("profiles/payment-terminal.json").StartAsync();
+    var terminal = sim.GetSimulator("payment-terminal");
     using var http = new HttpClient { BaseAddress = new Uri(terminal.Endpoint.Address) };
     using var response = await http.PostAsJsonAsync("/api/payments", new { amount = 100 });
     response.EnsureSuccessStatusCode();

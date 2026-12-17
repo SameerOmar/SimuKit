@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../schemas/device.schema.json",
+  "$schema": "../../../../schemas/simulator-profile.schema.json",
   "schemaVersion": "1.0",
   "id": "stripe",
   "name": "Stripe Simulator",

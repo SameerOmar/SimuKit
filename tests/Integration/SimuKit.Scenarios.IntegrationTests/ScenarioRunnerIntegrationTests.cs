@@ -16,25 +16,25 @@ namespace SimuKit.Scenarios.IntegrationTests;
 
 #pragma warning disable CA2007 // xUnit test methods use the test framework synchronization context.
 
-/// <summary>Exercises scenario execution against real in-process SimuKit devices.</summary>
+/// <summary>Exercises scenario execution against real in-process SimuKit Simulators.</summary>
 public sealed class ScenarioRunnerIntegrationTests
 {
     /// <summary>Executes an event, assertion, and fault control and verifies the report.</summary>
     [Fact]
-    public async Task ScenarioControlsCashDeviceAndReportsOutcomes()
+    public async Task ScenarioControlsCashSimulatorAndReportsOutcomes()
     {
         string root = CreateWorkspace(out string workspacePath);
         try
         {
             await using SimuKitHost host = await SimuKitHost.CreateBuilder().AddDefaultPlugins().LoadWorkspace(workspacePath).WithWorkspaceRoot(root).StartAsync();
-            ScenarioDefinition definition = Load("""{"schemaVersion":"1.0","id":"cash-workflow","timeoutMs":5000,"stepBudget":20,"steps":[{"id":"insert","action":"event.trigger","settings":{"deviceId":"cash-acceptor","eventId":"InsertBanknote","parameters":{"denomination":50}}},{"id":"verify","action":"assert","settings":{"kind":"variable","deviceId":"cash-acceptor","name":"totalAccepted","expected":50}},{"id":"toggle","action":"fault.set","settings":{"deviceId":"cash-acceptor","faultId":"initialization-timeout"}},{"id":"delay","action":"delay","settings":{"delayMs":0}}]}""");
+            ScenarioDefinition definition = Load("""{"schemaVersion":"1.0","id":"cash-workflow","timeoutMs":5000,"stepBudget":20,"steps":[{"id":"insert","action":"event.trigger","settings":{"simulatorId":"cash-acceptor","eventId":"InsertBanknote","parameters":{"denomination":50}}},{"id":"verify","action":"assert","settings":{"kind":"variable","simulatorId":"cash-acceptor","name":"totalAccepted","expected":50}},{"id":"toggle","action":"fault.set","settings":{"simulatorId":"cash-acceptor","faultId":"initialization-timeout"}},{"id":"delay","action":"delay","settings":{"delayMs":0}}]}""");
 
             ScenarioRunReport report = await new ScenarioRunner().RunAsync(definition, host);
 
             Assert.Equal(ScenarioRunStatus.Succeeded, report.Status);
             Assert.Equal(4, report.Steps.Length);
             Assert.All(report.Steps, step => Assert.Equal(ScenarioStepStatus.Succeeded, step.Status));
-            Assert.Equal(50, host.GetDevice("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
+            Assert.Equal(50, host.GetSimulator("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
             Assert.DoesNotContain(report.Steps, step => step.FailureCode is not null);
             Assert.True(report.TraceEndSequence >= report.TraceStartSequence);
         }
@@ -46,20 +46,20 @@ public sealed class ScenarioRunnerIntegrationTests
 
     /// <summary>Coordinates a cash event with a real loopback HTTP payment and a rule cursor wait.</summary>
     [Fact]
-    public async Task MultiDeviceCashAndHttpPaymentCompletesWithRuleTrace()
+    public async Task MultiSimulatorCashAndHttpPaymentCompletesWithRuleTrace()
     {
         string root = CreateWorkspace(out string workspacePath);
         try
         {
             await using SimuKitHost host = await SimuKitHost.CreateBuilder().AddDefaultPlugins().LoadWorkspace(workspacePath).WithWorkspaceRoot(root).StartAsync();
             ScenarioActionRegistry registry = ScenarioActionRegistry.CreateBuilder().Add(new ScenarioHttpPaymentAction()).Build();
-            ScenarioDefinition definition = Load("""{"schemaVersion":"1.0","id":"cash-and-http","timeoutMs":10000,"stepBudget":20,"steps":[{"id":"accept-cash","action":"event.trigger","settings":{"deviceId":"cash-acceptor","eventId":"InsertBanknote","parameters":{"denomination":50}}},{"id":"coordinate-payment","action":"parallel","settings":{"merge":"none","branches":[[{"id":"post-payment","action":"test.http.payment","settings":{"amount":50}}],[{"id":"wait-payment-rule","action":"wait.rule","settings":{"deviceId":"payment-terminal","ruleId":"process-payment","timeoutMs":8000}}]]}},{"id":"verify-payment","action":"assert","settings":{"kind":"variable","deviceId":"payment-terminal","name":"totalProcessed","expected":50}}]}""");
+            ScenarioDefinition definition = Load("""{"schemaVersion":"1.0","id":"cash-and-http","timeoutMs":10000,"stepBudget":20,"steps":[{"id":"accept-cash","action":"event.trigger","settings":{"simulatorId":"cash-acceptor","eventId":"InsertBanknote","parameters":{"denomination":50}}},{"id":"coordinate-payment","action":"parallel","settings":{"merge":"none","branches":[[{"id":"post-payment","action":"test.http.payment","settings":{"amount":50}}],[{"id":"wait-payment-rule","action":"wait.rule","settings":{"simulatorId":"payment-terminal","ruleId":"process-payment","timeoutMs":8000}}]]}},{"id":"verify-payment","action":"assert","settings":{"kind":"variable","simulatorId":"payment-terminal","name":"totalProcessed","expected":50}}]}""");
 
             ScenarioRunReport report = await new ScenarioRunner(registry).RunAsync(definition, host);
 
             Assert.Equal(ScenarioRunStatus.Succeeded, report.Status);
-            Assert.Equal(50, host.GetDevice("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
-            Assert.Equal(50, host.GetDevice("payment-terminal").Snapshot.Variables["totalProcessed"].GetInt32());
+            Assert.Equal(50, host.GetSimulator("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
+            Assert.Equal(50, host.GetSimulator("payment-terminal").Snapshot.Variables["totalProcessed"].GetInt32());
             Assert.Contains(report.Steps, step => step.StepId == "wait-payment-rule" && step.Status == ScenarioStepStatus.Succeeded);
         }
         finally
@@ -136,7 +136,7 @@ public sealed class ScenarioRunnerIntegrationTests
         File.WriteAllText(Path.Combine(profiles, "cash-acceptor.json"), cash.ToJsonString());
         File.Copy(FindRepoFile("profiles/payment-terminal.json"), Path.Combine(profiles, "payment-terminal.json"));
         workspacePath = Path.Combine(root, "simulator.json");
-        File.WriteAllText(workspacePath, """{"schemaVersion":"1.0","name":"Scenario integration","plugins":{"loadExternalPlugins":false},"devices":[{"profile":"profiles/cash-acceptor.json"},{"profile":"profiles/payment-terminal.json"}]}""");
+        File.WriteAllText(workspacePath, """{"schemaVersion":"1.0","name":"Scenario integration","plugins":{"loadExternalPlugins":false},"simulators":[{"profile":"profiles/cash-acceptor.json"},{"profile":"profiles/payment-terminal.json"}]}""");
         return root;
     }
 

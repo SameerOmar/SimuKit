@@ -11,7 +11,7 @@ public sealed class StudioTraceExportServiceTests
     public void ExportsMetadataAsJsonCsvAndPlainText()
     {
         StudioTraceExportService service = new();
-        StudioTraceSnapshot[] rows = [new(7, DateTimeOffset.UnixEpoch, "device,\"a\"", "TransportReceived", "corr-1", 4, null)];
+        StudioTraceSnapshot[] rows = [new(7, DateTimeOffset.UnixEpoch, "Simulator,\"a\"", "TransportReceived", "corr-1", 4, null)];
 
         string json = service.ExportJson(rows, Guid.Empty, DateTimeOffset.UnixEpoch);
         string csv = service.ExportCsv(rows, Guid.Empty);
@@ -19,8 +19,8 @@ public sealed class StudioTraceExportServiceTests
 
         Assert.Contains("metadata-only", json, StringComparison.Ordinal);
         using (System.Text.Json.JsonDocument parsed = System.Text.Json.JsonDocument.Parse(json))
-            Assert.Equal("device,\"a\"", parsed.RootElement.GetProperty("records")[0].GetProperty("DeviceId").GetString());
-        Assert.Contains("\"device,\"\"a\"\"\"", csv, StringComparison.Ordinal);
+            Assert.Equal("Simulator,\"a\"", parsed.RootElement.GetProperty("records")[0].GetProperty("SimulatorId").GetString());
+        Assert.Contains("\"Simulator,\"\"a\"\"\"", csv, StringComparison.Ordinal);
         Assert.Contains("Receive", csv, StringComparison.Ordinal);
         Assert.Contains("bytes=4", text, StringComparison.Ordinal);
         Assert.DoesNotContain("hex", text, StringComparison.OrdinalIgnoreCase);

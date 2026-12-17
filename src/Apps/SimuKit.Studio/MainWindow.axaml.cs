@@ -75,10 +75,10 @@ public partial class MainWindow : Window
 
     private void UpdateEditorRoute()
     {
-        if (_viewModel?.IsDevicesSelected == true)
+        if (_viewModel?.IsSimulatorsSelected == true)
         {
             EditorPresenterContent.IsVisible = true;
-            SetEditorContent(new SimuKit.Studio.Views.DevicesView(_viewModel));
+            SetEditorContent(new SimuKit.Studio.Views.SimulatorsView(_viewModel));
             return;
         }
         if (_viewModel?.IsProfilesSelected == true)
@@ -172,7 +172,7 @@ public partial class MainWindow : Window
         {
             SetEditorContent(new TextBlock
             {
-                Text = "Open a workspace and select a device profile to use the Serial editor.",
+                Text = "Open a workspace and select a simulator profile to use the Serial editor.",
                 Margin = new global::Avalonia.Thickness(24),
                 TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
             });

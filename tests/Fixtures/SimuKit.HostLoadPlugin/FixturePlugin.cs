@@ -15,7 +15,7 @@ namespace SimuKit.HostLoadPlugin;
 public sealed class FixturePlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("fixture.echo", new Version(1, 0), new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("fixture.echo", new Version(1, 0), new Version(2, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)

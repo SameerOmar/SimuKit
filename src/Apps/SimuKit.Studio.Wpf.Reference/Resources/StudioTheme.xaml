@@ -288,7 +288,7 @@
             </Trigger>
         </Style.Triggers>
     </Style>
-    <Style x:Key="DeviceCardItem" TargetType="ListBoxItem">
+    <Style x:Key="SimulatorCardItem" TargetType="ListBoxItem">
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Margin" Value="5"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

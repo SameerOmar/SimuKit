@@ -161,7 +161,8 @@ public sealed class PluginCatalogBuilder
         PluginDescriptor descriptor = plugin.Descriptor ?? throw new PluginHostException("PLUGIN_DESCRIPTOR_MISSING", "Plugin did not provide a descriptor.", file: file);
         PluginIdValidator.Validate(descriptor.Id, file);
         if (descriptor.MinimumContractVersion > _options.ContractVersion ||
-            (descriptor.MaximumContractVersion is not null && descriptor.MaximumContractVersion < _options.ContractVersion))
+            (descriptor.MaximumContractVersion is not null && descriptor.MaximumContractVersion < _options.ContractVersion) ||
+            (descriptor.MaximumContractVersion is null && descriptor.MinimumContractVersion.Major != _options.ContractVersion.Major))
         {
             throw new PluginHostException("PLUGIN_VERSION_INCOMPATIBLE", "Plugin does not support the host contract version.", descriptor.Id, file);
         }
@@ -231,7 +232,8 @@ public sealed class PluginCatalogBuilder
     private void EnsureManifestCompatible(PluginManifest manifest, string manifestPath)
     {
         if (manifest.MinimumContractVersion > _options.ContractVersion ||
-            (manifest.MaximumContractVersion is not null && manifest.MaximumContractVersion < _options.ContractVersion))
+            (manifest.MaximumContractVersion is not null && manifest.MaximumContractVersion < _options.ContractVersion) ||
+            (manifest.MaximumContractVersion is null && manifest.MinimumContractVersion.Major != _options.ContractVersion.Major))
         {
             throw new PluginHostException("PLUGIN_VERSION_INCOMPATIBLE", "Manifest does not declare support for the host contract version.", manifest.Id, manifestPath);
         }

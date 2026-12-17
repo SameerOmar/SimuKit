@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-//  <copyright file="SimuKitTestDevice.cs" company="Excerya">
+//  <copyright file="SimuKitTestSimulator.cs" company="Excerya">
 //      Author: Sameer Omar
 //      Copyright (c) Excerya. All rights reserved.
 //  </copyright>
@@ -13,34 +13,34 @@ using SimuKit.Engine;
 
 namespace SimuKit.Testing;
 
-/// <summary>Framework-neutral endpoint, event, wait, and assertion helpers for one device.</summary>
-public sealed class SimuKitTestDevice
+/// <summary>Framework-neutral endpoint, event, wait, and assertion helpers for one simulator.</summary>
+public sealed class SimuKitTestSimulator
 {
     private const string MatchedRuleCode = "BEHAVIOR_RULE_MATCHED";
     private readonly SimuKitHost _host;
-    private readonly SimulationDevice _device;
+    private readonly SimulatorInstance _simulator;
     private readonly long _historyStartSequence;
 
-    internal SimuKitTestDevice(SimuKitHost host, SimulationDevice device, long historyStartSequence)
+    internal SimuKitTestSimulator(SimuKitHost host, SimulatorInstance simulator, long historyStartSequence)
     {
         _host = host;
-        _device = device;
+        _simulator = simulator;
         _historyStartSequence = historyStartSequence;
     }
 
-    /// <summary>Stable profile device ID.</summary>
-    public string Id => _device.Id;
+    /// <summary>Stable profile simulator ID.</summary>
+    public string Id => _simulator.Id;
 
     /// <summary>Published generic endpoint metadata (for example a COM name or HTTP base URL).</summary>
-    public SimulationEndpoint Endpoint => _device.Endpoint;
+    public SimulationEndpoint Endpoint => _simulator.Endpoint;
 
     /// <summary>Current immutable state and variable snapshot.</summary>
-    public DeviceSnapshot Snapshot => _device.Snapshot;
+    public SimulatorSnapshot Snapshot => _simulator.Snapshot;
 
     /// <summary>Triggers a named profile event with JSON-serialized parameters.</summary>
     public ValueTask TriggerEventAsync(string name, CancellationToken cancellationToken = default)
     {
-        return _device.TriggerEventAsync(new DeviceEvent(name), cancellationToken);
+        return _simulator.TriggerEventAsync(new SimulatorEvent(name), cancellationToken);
     }
 
     /// <summary>Triggers a named profile event with JSON-serialized parameters.</summary>
@@ -48,27 +48,27 @@ public sealed class SimuKitTestDevice
     {
         ArgumentNullException.ThrowIfNull(parameters);
         ImmutableDictionary<string, JsonElement> values = JsonSerializer.SerializeToElement(parameters).EnumerateObject().ToImmutableDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
-        return _device.TriggerEventAsync(new DeviceEvent(name, values), cancellationToken);
+        return _simulator.TriggerEventAsync(new SimulatorEvent(name, values), cancellationToken);
     }
 
-    /// <summary>Resets device state and invalidates delayed work from the previous generation.</summary>
+    /// <summary>Resets simulator state and invalidates delayed work from the previous generation.</summary>
     public ValueTask ResetAsync(CancellationToken cancellationToken = default)
     {
-        return _device.ResetAsync(cancellationToken);
+        return _simulator.ResetAsync(cancellationToken);
     }
 
-    /// <summary>Sets a declared device variable through the serialized actor control queue.</summary>
+    /// <summary>Sets a declared simulator variable through the serialized actor control queue.</summary>
     public ValueTask SetVariableAsync<T>(string name, T value, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         JsonElement json = JsonSerializer.SerializeToElement(value);
-        return _device.SetVariableAsync(name, json, cancellationToken);
+        return _simulator.SetVariableAsync(name, json, cancellationToken);
     }
 
-    /// <summary>Enables or disables one fault declared in this device's profile.</summary>
+    /// <summary>Enables or disables one fault declared in this simulator's profile.</summary>
     public ValueTask SetFaultEnabledAsync(string faultId, bool enabled, CancellationToken cancellationToken = default)
     {
-        return _device.SetFaultEnabledAsync(faultId, enabled, cancellationToken);
+        return _simulator.SetFaultEnabledAsync(faultId, enabled, cancellationToken);
     }
 
     /// <summary>Waits for a webhook event to reach the requested delivery status.</summary>
@@ -84,12 +84,12 @@ public sealed class SimuKitTestDevice
         {
             while (true)
             {
-                ImmutableArray<PluginActionHistoryEntry> history = _device.GetPluginActionHistory("action.webhook.enqueue");
+                ImmutableArray<PluginActionHistoryEntry> history = _simulator.GetPluginActionHistory("action.webhook.enqueue");
                 PluginActionHistoryEntry? match = history.LastOrDefault(entry => entry.Sequence > sequence &&
                     StringComparer.Ordinal.Equals(entry.ActionIdName, eventName) && StringComparer.Ordinal.Equals(entry.Status, status));
                 if (match is not null) return match;
                 sequence = history.IsDefaultOrEmpty ? sequence : Math.Max(sequence, history[^1].Sequence);
-                await _device.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, linked.Token).ConfigureAwait(false);
+                await _simulator.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, linked.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -103,19 +103,19 @@ public sealed class SimuKitTestDevice
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
         ArgumentNullException.ThrowIfNull(times);
-        int count = _device.GetPluginActionHistory("action.webhook.enqueue").Count(entry =>
+        int count = _simulator.GetPluginActionHistory("action.webhook.enqueue").Count(entry =>
             StringComparer.Ordinal.Equals(entry.ActionIdName, eventName) && entry.Status is "Delivered" or "DuplicateDelivered");
         if (!times.Matches(count)) throw Failure($"Webhook '{eventName}' expected {times}, actual successful delivery count was {count}.");
     }
 
     /// <summary>Waits for a state reached after the host's readiness barrier.</summary>
-    public ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, CancellationToken cancellationToken = default)
+    public ValueTask<SimulatorSnapshot> WaitForStateAsync(string state, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         return WaitForStateAsync(state, timeout, TimeProvider.System, cancellationToken);
     }
 
     /// <summary>Waits for a state using the supplied clock and the host's readiness barrier.</summary>
-    public async ValueTask<DeviceSnapshot> WaitForStateAsync(string state, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
+    public async ValueTask<SimulatorSnapshot> WaitForStateAsync(string state, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(state);
         ValidateTimeout(timeout);
@@ -127,16 +127,16 @@ public sealed class SimuKitTestDevice
         {
             while (true)
             {
-                if (StringComparer.Ordinal.Equals(_device.Snapshot.State, state))
+                if (StringComparer.Ordinal.Equals(_simulator.Snapshot.State, state))
                 {
-                    return _device.Snapshot;
+                    return _simulator.Snapshot;
                 }
 
                 EngineTraceSnapshot history = _host.GetHistorySince(sequence);
                 sequence = history.LatestSequence;
-                if (StringComparer.Ordinal.Equals(_device.Snapshot.State, state))
+                if (StringComparer.Ordinal.Equals(_simulator.Snapshot.State, state))
                 {
-                    return _device.Snapshot;
+                    return _simulator.Snapshot;
                 }
 
                 await _host.WaitForTraceChangeAsync(sequence, linked.Token).ConfigureAwait(false);
@@ -144,7 +144,7 @@ public sealed class SimuKitTestDevice
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw Failure($"Timed out waiting for device state '{state}'.");
+            throw Failure($"Timed out waiting for simulator state '{state}'.");
         }
     }
 
@@ -231,7 +231,7 @@ public sealed class SimuKitTestDevice
     {
         ArgumentNullException.ThrowIfNull(expected);
         EngineTraceSnapshot history = _host.GetHistorySince(_historyStartSequence);
-        EngineTraceRecord[] actual = history.Records.Where(record => record.Sequence > _historyStartSequence && record.DeviceId == Id).ToArray();
+        EngineTraceRecord[] actual = history.Records.Where(record => record.Sequence > _historyStartSequence && record.SimulatorId == Id).ToArray();
         if (exact)
         {
             if (actual.Length != expected.Count || actual.Where((record, index) => !expected[index].Matches(record)).Any())
@@ -260,8 +260,8 @@ public sealed class SimuKitTestDevice
     private SimulationAssertionException Failure(string message)
     {
         IEnumerable<string> tail = _host.GetTraceSnapshot().Records.TakeLast(12)
-            .Select(record => $"#{record.Sequence} {record.Kind} device={record.DeviceId ?? "-"} diagnostic={record.Diagnostic?.Code ?? "-"}");
-        return new SimulationAssertionException($"{message} Device '{Id}' is in state '{Snapshot.State}'. Trace tail: {string.Join(" | ", tail)}");
+            .Select(record => $"#{record.Sequence} {record.Kind} simulator={record.SimulatorId ?? "-"} diagnostic={record.Diagnostic?.Code ?? "-"}");
+        return new SimulationAssertionException($"{message} Simulator '{Id}' is in state '{Snapshot.State}'. Trace tail: {string.Join(" | ", tail)}");
     }
 
     private static string? ParseRuleId(string message)

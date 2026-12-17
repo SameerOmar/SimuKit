@@ -24,7 +24,7 @@ internal sealed class ScenarioHttpPaymentAction : IScenarioAction
 
     public async ValueTask ExecuteAsync(ScenarioActionContext context, JsonElement settings, CancellationToken cancellationToken)
     {
-        using HttpClient client = new HttpClient { BaseAddress = new Uri(context.Host.GetDevice("payment-terminal").Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
+        using HttpClient client = new HttpClient { BaseAddress = new Uri(context.Host.GetSimulator("payment-terminal").Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
         using HttpResponseMessage response = await client.PostAsJsonAsync("api/payments", new { amount = settings.GetProperty("amount").GetInt32() }, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
     }

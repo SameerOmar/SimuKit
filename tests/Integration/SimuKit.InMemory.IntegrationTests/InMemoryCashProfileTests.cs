@@ -26,13 +26,13 @@ public sealed class InMemoryCashProfileTests
         using JsonDocument profile = JsonDocument.Parse(root.ToJsonString());
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
-        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetDevice("cash-acceptor").Endpoint);
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetSimulator("cash-acceptor").Endpoint);
 
         await client.SendAsync(new byte[] { 0x02, 0x02, 0x03 }, "cash-port", "fault-corrupt").ConfigureAwait(true);
 
         Assert.Equal(new byte[] { 0x07 }, (await ReadNextAsync(client).ConfigureAwait(true)).Payload.ToArray());
-        Assert.Equal("Enabled", session.GetDevice("cash-acceptor").Snapshot.State);
+        Assert.Equal("Enabled", session.GetSimulator("cash-acceptor").Snapshot.State);
         Assert.Contains(session.Trace, entry => entry.Kind == "FaultCorrupted");
         Assert.Equal(1, session.GetReport().TraceCounts["FaultCorrupted"]);
     }
@@ -47,8 +47,8 @@ public sealed class InMemoryCashProfileTests
         using JsonDocument profile = JsonDocument.Parse(root.ToJsonString());
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
-        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetDevice("cash-acceptor").Endpoint);
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetSimulator("cash-acceptor").Endpoint);
         using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         long cursor = session.GetTraceSnapshot().LatestSequence;
 
@@ -59,7 +59,7 @@ public sealed class InMemoryCashProfileTests
             cursor = snapshot.LatestSequence;
         }
 
-        Assert.Equal("Disabled", session.GetDevice("cash-acceptor").Snapshot.State);
+        Assert.Equal("Disabled", session.GetSimulator("cash-acceptor").Snapshot.State);
         Assert.Contains(session.Trace, entry => entry.Kind == "FaultDropped");
     }
 
@@ -74,8 +74,8 @@ public sealed class InMemoryCashProfileTests
         using JsonDocument profile = JsonDocument.Parse(root.ToJsonString());
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
-        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetDevice("cash-acceptor").Endpoint);
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetSimulator("cash-acceptor").Endpoint);
 
         await client.SendAsync(new byte[] { 0x02, 0x03, 0x03 }, "cash-port", "fault-fragment").ConfigureAwait(true);
 
@@ -95,8 +95,8 @@ public sealed class InMemoryCashProfileTests
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
         ManualTimeProvider clock = new ManualTimeProvider();
-        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog, new SimulationEngineOptions(timeProvider: clock)).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetDevice("cash-acceptor").Endpoint);
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog, new SimulationEngineOptions(timeProvider: clock)).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetSimulator("cash-acceptor").Endpoint);
         using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         long cursor = session.GetTraceSnapshot().LatestSequence;
 
@@ -115,7 +115,7 @@ public sealed class InMemoryCashProfileTests
 
     /// <summary>Dispatches a scheduled behavior event through the actor after fake time advances.</summary>
     [Fact]
-    public async Task ScheduledBehaviorEventReentersDeviceActorAfterDelay()
+    public async Task ScheduledBehaviorEventReentersSimulatorActorAfterDelay()
     {
         string profilePath = FindRepositoryFile(Path.Combine("profiles", "cash-acceptor.json"));
         JsonObject root = JsonNode.Parse(await File.ReadAllTextAsync(profilePath).ConfigureAwait(true))!.AsObject();
@@ -126,12 +126,12 @@ public sealed class InMemoryCashProfileTests
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
         ManualTimeProvider clock = new ManualTimeProvider();
         await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog, new SimulationEngineOptions(timeProvider: clock))
-            .WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        SimulationDevice device = session.GetDevice("cash-acceptor");
+            .WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        SimulatorInstance Simulator = session.GetSimulator("cash-acceptor");
         using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         long cursor = session.GetTraceSnapshot().LatestSequence;
 
-        await device.TriggerEventAsync(new DeviceEvent("ScheduleIncrement"), timeout.Token).ConfigureAwait(true);
+        await Simulator.TriggerEventAsync(new SimulatorEvent("ScheduleIncrement"), timeout.Token).ConfigureAwait(true);
         while (!session.Trace.Any(entry => entry.Kind == "BehaviorEventScheduled"))
         {
             EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
@@ -140,17 +140,17 @@ public sealed class InMemoryCashProfileTests
 
         await clock.WaitForTimerAsync().WaitAsync(timeout.Token).ConfigureAwait(true);
         clock.Advance(TimeSpan.FromSeconds(1));
-        while (device.Snapshot.Variables["totalAccepted"].GetInt32() != 1)
+        while (Simulator.Snapshot.Variables["totalAccepted"].GetInt32() != 1)
         {
             EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
             cursor = snapshot.LatestSequence;
         }
 
         Assert.Contains(session.Trace, entry => entry.Kind == "BehaviorEventDispatched" && entry.CorrelationId == "IncrementLater");
-        Assert.Equal(1, device.Snapshot.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(1, Simulator.Snapshot.Variables["totalAccepted"].GetInt32());
     }
 
-    /// <summary>Suppresses scheduled work created before a device reset.</summary>
+    /// <summary>Suppresses scheduled work created before a Simulator reset.</summary>
     [Fact]
     public async Task ResetSuppressesPreviouslyScheduledBehaviorEvent()
     {
@@ -163,19 +163,19 @@ public sealed class InMemoryCashProfileTests
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
         ManualTimeProvider clock = new ManualTimeProvider();
         await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog, new SimulationEngineOptions(timeProvider: clock))
-            .WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        SimulationDevice device = session.GetDevice("cash-acceptor");
+            .WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        SimulatorInstance Simulator = session.GetSimulator("cash-acceptor");
         using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         long cursor = session.GetTraceSnapshot().LatestSequence;
 
-        await device.TriggerEventAsync(new DeviceEvent("ScheduleIncrement"), timeout.Token).ConfigureAwait(true);
+        await Simulator.TriggerEventAsync(new SimulatorEvent("ScheduleIncrement"), timeout.Token).ConfigureAwait(true);
         while (!session.Trace.Any(entry => entry.Kind == "BehaviorEventScheduled"))
         {
             EngineTraceSnapshot snapshot = await session.WaitForTraceChangeAsync(cursor, timeout.Token).ConfigureAwait(true);
             cursor = snapshot.LatestSequence;
         }
 
-        await device.ResetAsync(timeout.Token).ConfigureAwait(true);
+        await Simulator.ResetAsync(timeout.Token).ConfigureAwait(true);
         await clock.WaitForTimerAsync().WaitAsync(timeout.Token).ConfigureAwait(true);
         clock.Advance(TimeSpan.FromSeconds(1));
         while (!session.Trace.Any(entry => entry.Kind == "BehaviorEventSuppressedAfterReset"))
@@ -184,7 +184,7 @@ public sealed class InMemoryCashProfileTests
             cursor = snapshot.LatestSequence;
         }
 
-        Assert.Equal(0, device.Snapshot.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(0, Simulator.Snapshot.Variables["totalAccepted"].GetInt32());
         Assert.DoesNotContain(session.Trace, entry => entry.Kind == "BehaviorEventDispatched" && entry.CorrelationId == "IncrementLater");
     }
 
@@ -198,13 +198,13 @@ public sealed class InMemoryCashProfileTests
         using JsonDocument profile = JsonDocument.Parse(root.ToJsonString());
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
-        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetDevice("cash-acceptor").Endpoint);
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        await using InMemoryTransportClient client = plugins.InMemory.Connect(session.GetSimulator("cash-acceptor").Endpoint);
         DateTimeOffset origin = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
         await client.SendAsync(new byte[] { 0x02, 0x02 }, "time-gap-client", "split", timestamp: origin).ConfigureAwait(true);
         await client.SendAsync(new byte[] { 0x03 }, "time-gap-client", "split", timestamp: origin.AddMilliseconds(1)).ConfigureAwait(true);
         Assert.Equal(new byte[] { 0x06 }, (await ReadNextAsync(client).ConfigureAwait(true)).Payload.ToArray());
-        Assert.Equal("Enabled", session.GetDevice("cash-acceptor").Snapshot.State);
+        Assert.Equal("Enabled", session.GetSimulator("cash-acceptor").Snapshot.State);
     }
 
     /// <summary>Handles split/coalesced serial bytes, fake-time events, and concurrent isolated sessions.</summary>
@@ -219,51 +219,51 @@ public sealed class InMemoryCashProfileTests
         FixedTimeProvider clock = new FixedTimeProvider(new DateTimeOffset(2035, 3, 4, 5, 6, 7, TimeSpan.Zero));
         SimulationDefinition definition = BuildExplicitMemoryDefinition(profile.RootElement);
         SimulationEngineOptions options = new SimulationEngineOptions(timeProvider: clock);
-        await using SimulationSession first = await new SimulationBuilder(definition, plugins.Catalog, options).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        await using SimulationSession second = await new SimulationBuilder(definition, plugins.Catalog, options).WithDeviceProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
-        Assert.NotEqual(first.GetDevice("cash-acceptor").Endpoint.Address, second.GetDevice("cash-acceptor").Endpoint.Address);
-        await using InMemoryTransportClient clientA = plugins.InMemory.Connect(first.GetDevice("cash-acceptor").Endpoint);
-        await using InMemoryTransportClient clientB = plugins.InMemory.Connect(second.GetDevice("cash-acceptor").Endpoint);
+        await using SimulationSession first = await new SimulationBuilder(definition, plugins.Catalog, options).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        await using SimulationSession second = await new SimulationBuilder(definition, plugins.Catalog, options).WithSimulatorProfile("cash-acceptor", profile.RootElement).StartAsync().ConfigureAwait(true);
+        Assert.NotEqual(first.GetSimulator("cash-acceptor").Endpoint.Address, second.GetSimulator("cash-acceptor").Endpoint.Address);
+        await using InMemoryTransportClient clientA = plugins.InMemory.Connect(first.GetSimulator("cash-acceptor").Endpoint);
+        await using InMemoryTransportClient clientB = plugins.InMemory.Connect(second.GetSimulator("cash-acceptor").Endpoint);
 
         // First command is split across two writes; the second write coalesces its tail with the enable frame.
         await clientA.SendAsync(new byte[] { 0x02 }, "cash-port", "split-init").ConfigureAwait(true);
         await clientA.SendAsync(new byte[] { 0x01, 0x03, 0x02, 0x02, 0x03 }, "cash-port", "coalesced-enable").ConfigureAwait(true);
         Assert.Equal(new byte[] { 0x06 }, (await ReadNextAsync(clientA).ConfigureAwait(true)).Payload.ToArray());
         Assert.Equal(new byte[] { 0x06 }, (await ReadNextAsync(clientA).ConfigureAwait(true)).Payload.ToArray());
-        Assert.Equal("Enabled", first.GetDevice("cash-acceptor").Snapshot.State);
-        Assert.Equal("Disabled", second.GetDevice("cash-acceptor").Snapshot.State);
+        Assert.Equal("Enabled", first.GetSimulator("cash-acceptor").Snapshot.State);
+        Assert.Equal("Disabled", second.GetSimulator("cash-acceptor").Snapshot.State);
 
-        await first.GetDevice("cash-acceptor").TriggerEventAsync(new DeviceEvent("InsertBanknote", Parameters(("denomination", "50")), clock.GetUtcNow())).ConfigureAwait(true);
+        await first.GetSimulator("cash-acceptor").TriggerEventAsync(new SimulatorEvent("InsertBanknote", Parameters(("denomination", "50")), clock.GetUtcNow())).ConfigureAwait(true);
         Assert.Equal(new byte[] { 0x02, 0x10, 0x32, 0x03 }, (await ReadNextAsync(clientA).ConfigureAwait(true)).Payload.ToArray());
-        Assert.Equal(1, first.GetDevice("cash-acceptor").Snapshot.Variables["banknoteCount"].GetInt32());
-        Assert.Equal(50, first.GetDevice("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
-        Assert.Equal(0, second.GetDevice("cash-acceptor").Snapshot.Variables["banknoteCount"].GetInt32());
+        Assert.Equal(1, first.GetSimulator("cash-acceptor").Snapshot.Variables["banknoteCount"].GetInt32());
+        Assert.Equal(50, first.GetSimulator("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(0, second.GetSimulator("cash-acceptor").Snapshot.Variables["banknoteCount"].GetInt32());
 
-        await first.GetDevice("cash-acceptor").TriggerEventAsync(new DeviceEvent("ClockProbe", timestamp: clock.GetUtcNow())).ConfigureAwait(true);
+        await first.GetSimulator("cash-acceptor").TriggerEventAsync(new SimulatorEvent("ClockProbe", timestamp: clock.GetUtcNow())).ConfigureAwait(true);
         Assert.Equal("2035-03-04T05:06:07.0000000+00:00", Encoding.UTF8.GetString((await ReadNextAsync(clientA).ConfigureAwait(true)).Payload.AsSpan()));
 
         await clientB.SendAsync(new byte[] { 0x02, 0x01, 0x03, 0x02, 0x02, 0x03 }, "cash-port").ConfigureAwait(true);
         Assert.Equal(new byte[] { 0x06 }, (await ReadNextAsync(clientB).ConfigureAwait(true)).Payload.ToArray());
         Assert.Equal(new byte[] { 0x06 }, (await ReadNextAsync(clientB).ConfigureAwait(true)).Payload.ToArray());
-        Assert.Equal("Enabled", second.GetDevice("cash-acceptor").Snapshot.State);
-        await second.GetDevice("cash-acceptor").TriggerEventAsync(new DeviceEvent("InsertBanknote", Parameters(("denomination", "100")), clock.GetUtcNow())).ConfigureAwait(true);
+        Assert.Equal("Enabled", second.GetSimulator("cash-acceptor").Snapshot.State);
+        await second.GetSimulator("cash-acceptor").TriggerEventAsync(new SimulatorEvent("InsertBanknote", Parameters(("denomination", "100")), clock.GetUtcNow())).ConfigureAwait(true);
         Assert.Equal(new byte[] { 0x02, 0x10, 0x64, 0x03 }, (await ReadNextAsync(clientB).ConfigureAwait(true)).Payload.ToArray());
-        Assert.Equal(1, second.GetDevice("cash-acceptor").Snapshot.Variables["banknoteCount"].GetInt32());
-        Assert.Equal(100, second.GetDevice("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
-        Assert.Equal(50, first.GetDevice("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(1, second.GetSimulator("cash-acceptor").Snapshot.Variables["banknoteCount"].GetInt32());
+        Assert.Equal(100, second.GetSimulator("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
+        Assert.Equal(50, first.GetSimulator("cash-acceptor").Snapshot.Variables["totalAccepted"].GetInt32());
     }
 
     private static SimulationDefinition BuildExplicitMemoryDefinition(JsonElement profile)
     {
         using JsonDocument empty = JsonDocument.Parse("{}");
         JsonElement root = profile;
-        DeviceDefinition device = new DeviceDefinition(
+        SimulatorDefinition Simulator = new SimulatorDefinition(
             root.GetProperty("id").GetString()!, root.GetProperty("name").GetString()!,
             new PluginSelection("transport.memory", empty.RootElement),
             new PluginSelection(root.GetProperty("protocol").GetProperty("plugin").GetString()!, root.GetProperty("protocol").TryGetProperty("settings", out JsonElement protocolSettings) ? protocolSettings : empty.RootElement),
             new PluginSelection(root.GetProperty("behavior").GetProperty("plugin").GetString()!, root.GetProperty("behavior").TryGetProperty("settings", out JsonElement behaviorSettings) ? behaviorSettings : empty.RootElement),
             root.TryGetProperty("framing", out JsonElement framing) ? new PluginSelection(framing.GetProperty("plugin").GetString()!, framing.GetProperty("settings")) : null);
-        return new SimulationDefinition("1.0", "cash-memory-override", ImmutableArray.Create(device));
+        return new SimulationDefinition("1.0", "cash-memory-override", ImmutableArray.Create(Simulator));
     }
 
     private static ImmutableDictionary<string, JsonElement> Parameters(params (string Name, string Json)[] items)

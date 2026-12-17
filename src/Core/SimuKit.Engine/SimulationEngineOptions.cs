@@ -17,7 +17,7 @@ public sealed class SimulationEngineOptions
         int maximumFrameBytes = 1024 * 1024,
         int traceCapacity = 2048,
         TimeProvider? timeProvider = null,
-        int maximumDevices = 256,
+        int maximumSimulators = 256,
         int maximumStreamConnections = 256,
         int maximumBufferedBytes = 16 * 1024 * 1024,
         int scheduledEventCapacity = 128,
@@ -43,9 +43,9 @@ public sealed class SimulationEngineOptions
             throw new ArgumentOutOfRangeException(nameof(traceCapacity));
         }
 
-        if (maximumDevices is < 1 or > 65536)
+        if (maximumSimulators is < 1 or > 65536)
         {
-            throw new ArgumentOutOfRangeException(nameof(maximumDevices));
+            throw new ArgumentOutOfRangeException(nameof(maximumSimulators));
         }
 
         if (maximumStreamConnections is < 1 or > 65536)
@@ -66,20 +66,20 @@ public sealed class SimulationEngineOptions
         MaximumFrameBytes = maximumFrameBytes;
         TraceCapacity = traceCapacity;
         TimeProvider = timeProvider ?? TimeProvider.System;
-        MaximumDevices = maximumDevices;
+        MaximumSimulators = maximumSimulators;
         MaximumStreamConnections = maximumStreamConnections;
         MaximumBufferedBytes = maximumBufferedBytes;
         ScheduledEventCapacity = scheduledEventCapacity;
         MaximumScheduledEventDepth = maximumScheduledEventDepth;
     }
 
-    /// <summary>Maximum queued commands per device.</summary>
+    /// <summary>Maximum queued commands per simulator.</summary>
     public int MailboxCapacity
     {
         get;
     }
 
-    /// <summary>Maximum queued sends per device, excluding the one currently in I/O.</summary>
+    /// <summary>Maximum queued sends per simulator, excluding the one currently in I/O.</summary>
     public int OutboxCapacity
     {
         get;
@@ -103,25 +103,25 @@ public sealed class SimulationEngineOptions
         get;
     }
 
-    /// <summary>Maximum enabled device count accepted for a session.</summary>
-    public int MaximumDevices
+    /// <summary>Maximum enabled simulator count accepted for a session.</summary>
+    public int MaximumSimulators
     {
         get;
     }
 
-    /// <summary>Maximum stream connection buffers owned by one device receive loop.</summary>
+    /// <summary>Maximum stream connection buffers owned by one simulator receive loop.</summary>
     public int MaximumStreamConnections
     {
         get;
     }
 
-    /// <summary>Maximum aggregate incomplete stream data retained by one device.</summary>
+    /// <summary>Maximum aggregate incomplete stream data retained by one simulator.</summary>
     public int MaximumBufferedBytes
     {
         get;
     }
 
-    /// <summary>Maximum delayed behavior events retained per device.</summary>
+    /// <summary>Maximum delayed behavior events retained per simulator.</summary>
     public int ScheduledEventCapacity { get; }
 
     /// <summary>Maximum consecutive scheduled event re-dispatch depth.</summary>

@@ -17,7 +17,7 @@ public sealed record StudioTestReport(
     string Outcome,
     string? OriginalSource,
     string? SessionId,
-    ImmutableArray<StudioReportDevice> Devices,
+    ImmutableArray<StudioReportSimulator> Simulators,
     ImmutableArray<StudioReportCase> Cases,
     ImmutableDictionary<string, int> TraceCounts,
     int DroppedTraceRecords,
@@ -25,8 +25,8 @@ public sealed record StudioTestReport(
     long? TraceEndSequence,
     string? FailureCode);
 
-/// <summary>Device participation without endpoints or credentials.</summary>
-public sealed record StudioReportDevice(string Id, string Name, string Transport);
+/// <summary>Simulator participation without endpoints or credentials.</summary>
+public sealed record StudioReportSimulator(string Id, string Name, string Transport);
 
 /// <summary>One assertion or imported test case result.</summary>
 public sealed record StudioReportCase(string Name, string Status, double? DurationMilliseconds, string? FailureCode, string? FailureMessage, string? Expected, string? Actual);

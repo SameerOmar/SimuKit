@@ -18,7 +18,7 @@ namespace SimuKit.Reference;
 public sealed class ReferencePlugins : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.reference", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.reference", new Version(1, 0), new Version(2, 0));
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
     {

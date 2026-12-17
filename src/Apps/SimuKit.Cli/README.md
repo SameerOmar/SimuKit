@@ -4,7 +4,7 @@ The standalone .NET 10 command line app composes existing SimuKit configuration,
 
 Run `SimuKit.Cli --help` for command syntax. The main flows are:
 
-- `validate <workspace.json>` loads the workspace and every referenced device profile without starting resources.
+- `validate <workspace.json>` loads the workspace and every referenced simulator profile without starting resources.
 - `run <workspace.json>` starts one session, prints a readiness record with endpoint addresses, and shuts down cleanly on Ctrl+C. `--stdin-cancel` accepts byte `0x03` on redirected input for process automation.
 - `plugins list|validate` reports statically registered extensions or validates manifest data without executing its entry assembly.
 - `providers list|doctor` reports registered virtual-port providers and checks the selected provider's current availability.

@@ -23,10 +23,10 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
 
-        viewModel.SetProfileJson("{\"id\":\"device-a\",\"custom\":{\"flag\":true}}");
+        viewModel.SetProfileJson("{\"id\":\"Simulator-a\",\"custom\":{\"flag\":true}}");
 
         using JsonDocument profile = JsonDocument.Parse(viewModel.ProfileJson);
-        Assert.Equal("device-a", profile.RootElement.GetProperty("id").GetString());
+        Assert.Equal("Simulator-a", profile.RootElement.GetProperty("id").GetString());
         Assert.True(profile.RootElement.GetProperty("custom").GetProperty("flag").GetBoolean());
     }
 
@@ -55,68 +55,68 @@ public sealed class WorkspaceViewModelTests
     public void SetProfilePropertyRetainsOtherFields()
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
-        viewModel.ProfileJson = "{\"id\":\"device-a\",\"enabled\":false}";
+        viewModel.ProfileJson = "{\"id\":\"Simulator-a\",\"enabled\":false}";
         using JsonDocument replacement = JsonDocument.Parse("true");
 
         viewModel.SetProfileProperty("enabled", replacement.RootElement);
 
         using JsonDocument profile = JsonDocument.Parse(viewModel.ProfileJson);
-        Assert.Equal("device-a", profile.RootElement.GetProperty("id").GetString());
+        Assert.Equal("Simulator-a", profile.RootElement.GetProperty("id").GetString());
         Assert.True(profile.RootElement.GetProperty("enabled").GetBoolean());
     }
 
     /// <summary>Shows configured profiles as stopped dashboard inventory before a runtime starts.</summary>
     [Fact]
-    public void DashboardBuildsOfflineDeviceRowsFromProfiles()
+    public void DashboardBuildsOfflineSimulatorRowsFromProfiles()
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("cash.json", "cash.json",
             """{"id":"cash-01","name":"Cash Acceptor","enabled":true,"transport":{"plugin":"transport.serial"}}""");
         viewModel.Profiles.Add(profile);
 
-        StudioDashboardDeviceViewModel row = Assert.Single(viewModel.DashboardDevices);
-        viewModel.SelectedDashboardDevice = row;
+        StudioDashboardSimulatorViewModel row = Assert.Single(viewModel.DashboardSimulators);
+        viewModel.SelectedDashboardSimulator = row;
 
         Assert.Equal("cash-01", row.Id);
         Assert.Equal("Cash Acceptor", row.Name);
         Assert.Equal("Serial", row.Transport);
         Assert.Equal("Not allocated", row.Endpoint);
         Assert.Equal("Stopped", row.State);
-        Assert.Equal(0, viewModel.DashboardRunningDeviceCount);
+        Assert.Equal(0, viewModel.DashboardRunningSimulatorCount);
         Assert.Same(profile, viewModel.SelectedProfile);
     }
 
-    /// <summary>Adds a named graphical device draft to the workspace and keeps both JSON documents synchronized.</summary>
+    /// <summary>Adds a named graphical Simulator draft to the workspace and keeps both JSON documents synchronized.</summary>
     [Theory]
     [InlineData("HTTP", "transport.http", "protocol.http")]
     [InlineData("Serial", "transport.serial", "protocol.binary")]
-    public async Task AddDeviceCreatesProfileAndWorkspaceReference(string transport, string expectedTransport, string expectedProtocol)
+    public async Task AddSimulatorCreatesProfileAndWorkspaceReference(string transport, string expectedTransport, string expectedProtocol)
     {
-        string root = Path.Combine(Path.GetTempPath(), "simukit-add-device-tests", Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "simukit-add-Simulator-tests", Guid.NewGuid().ToString("N"));
         WorkspaceStore store = new();
         WorkspaceDocument document = store.Create(Path.Combine(root, "workspace.json"), "Test") with
         {
-            Json = """{"schemaVersion":"1.0","name":"Test","devices":[],"extension":{"kept":true}}"""
+            Json = """{"schemaVersion":"1.0","name":"Test","simulators":[],"extension":{"kept":true}}"""
         };
-        WorkspaceViewModel viewModel = new(store, null!, null!, new DeviceDialogsStub(new StudioNewDeviceRequest("Counter Terminal", transport)), null!);
+        WorkspaceViewModel viewModel = new(store, null!, null!, new SimulatorDialogsStub(new StudioNewSimulatorRequest("Counter Terminal", transport)), null!);
         viewModel.Document = document;
         viewModel.WorkspaceJson = viewModel.Document.Json;
 
         try
         {
-            await viewModel.AddDeviceCommand.ExecuteAsync(null);
+            await viewModel.AddSimulatorCommand.ExecuteAsync(null);
 
             WorkspaceProfileDocument profile = Assert.Single(viewModel.Profiles);
             using JsonDocument workspace = JsonDocument.Parse(viewModel.WorkspaceJson);
             using JsonDocument profileJson = JsonDocument.Parse(profile.Json);
             Assert.Equal("counter-terminal.json", profile.Reference);
-            Assert.Equal(profile.Reference, workspace.RootElement.GetProperty("devices")[0].GetProperty("profile").GetString());
+            Assert.Equal(profile.Reference, workspace.RootElement.GetProperty("simulators")[0].GetProperty("profile").GetString());
             Assert.True(workspace.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
             Assert.Equal(expectedTransport, profileJson.RootElement.GetProperty("transport").GetProperty("plugin").GetString());
             Assert.Equal(expectedProtocol, profileJson.RootElement.GetProperty("protocol").GetProperty("plugin").GetString());
             Assert.Same(profile, viewModel.SelectedProfile);
             Assert.Contains("Save the workspace", viewModel.Status, StringComparison.Ordinal);
-            Assert.Equal("Counter Terminal", viewModel.DashboardDevices[0].Name);
+            Assert.Equal("Counter Terminal", viewModel.DashboardSimulators[0].Name);
 
             await viewModel.SaveCommand.ExecuteAsync(null);
             Assert.True(viewModel.LastSaveSucceeded);
@@ -126,7 +126,7 @@ public sealed class WorkspaceViewModelTests
             using JsonDocument savedProfileJson = JsonDocument.Parse(savedProfile.Json);
             Assert.Equal(expectedTransport, savedProfileJson.RootElement.GetProperty("transport").GetProperty("plugin").GetString());
             using JsonDocument savedWorkspaceJson = JsonDocument.Parse(reloaded.Json);
-            Assert.Equal(profile.Reference, savedWorkspaceJson.RootElement.GetProperty("devices")[0].GetProperty("profile").GetString());
+            Assert.Equal(profile.Reference, savedWorkspaceJson.RootElement.GetProperty("simulators")[0].GetProperty("profile").GetString());
         }
         finally
         {
@@ -136,9 +136,9 @@ public sealed class WorkspaceViewModelTests
 
     /// <summary>Stages an imported profile as a workspace-owned file and persists it with the workspace on Save.</summary>
     [Fact]
-    public async Task ImportDeviceProfileCopiesIntoWorkspaceOnSave()
+    public async Task ImportSimulatorProfileCopiesIntoWorkspaceOnSave()
     {
-        string root = Path.Combine(Path.GetTempPath(), "simukit-import-device-profile-tests", Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "simukit-import-simulator-profile-tests", Guid.NewGuid().ToString("N"));
         string workspaceRoot = Path.Combine(root, "workspace");
         string sourceRoot = Path.Combine(root, "external");
         Directory.CreateDirectory(workspaceRoot);
@@ -151,9 +151,9 @@ public sealed class WorkspaceViewModelTests
         WorkspaceStore store = new();
         WorkspaceDocument document = store.Create(Path.Combine(workspaceRoot, "workspace.json"), "Test") with
         {
-            Json = """{"schemaVersion":"1.0","name":"Test","devices":[],"extension":{"kept":true}}"""
+            Json = """{"schemaVersion":"1.0","name":"Test","simulators":[],"extension":{"kept":true}}"""
         };
-        WorkspaceViewModel viewModel = new(store, null!, null!, new DeviceDialogsStub(null, sourcePath), null!)
+        WorkspaceViewModel viewModel = new(store, null!, null!, new SimulatorDialogsStub(null, sourcePath), null!)
         {
             Document = document,
             WorkspaceJson = document.Json
@@ -161,7 +161,7 @@ public sealed class WorkspaceViewModelTests
 
         try
         {
-            await viewModel.ImportDeviceProfileCommand.ExecuteAsync(null);
+            await viewModel.ImportSimulatorProfileCommand.ExecuteAsync(null);
 
             WorkspaceProfileDocument imported = Assert.Single(viewModel.Profiles);
             Assert.Equal("stripe-terminal-2.json", imported.Reference);
@@ -173,7 +173,7 @@ public sealed class WorkspaceViewModelTests
                 Assert.True(stagedProfile.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
             using (JsonDocument stagedWorkspace = JsonDocument.Parse(viewModel.WorkspaceJson))
             {
-                Assert.Equal(imported.Reference, stagedWorkspace.RootElement.GetProperty("devices")[0].GetProperty("profile").GetString());
+                Assert.Equal(imported.Reference, stagedWorkspace.RootElement.GetProperty("simulators")[0].GetProperty("profile").GetString());
                 Assert.True(stagedWorkspace.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
             }
 
@@ -194,14 +194,14 @@ public sealed class WorkspaceViewModelTests
         }
     }
 
-    private sealed class DeviceDialogsStub(StudioNewDeviceRequest? request, string? profilePath = null) : IStudioDialogs
+    private sealed class SimulatorDialogsStub(StudioNewSimulatorRequest? request, string? profilePath = null) : IStudioDialogs
     {
-        public ValueTask<StudioNewDeviceRequest?> CreateDeviceProfileAsync(CancellationToken cancellationToken = default)
+        public ValueTask<StudioNewSimulatorRequest?> CreateSimulatorProfileAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(request);
         }
-        public ValueTask<string?> OpenDeviceProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
+        public ValueTask<string?> OpenSimulatorProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(profilePath);
@@ -224,21 +224,21 @@ public sealed class WorkspaceViewModelTests
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         viewModel.Profiles.Add(new WorkspaceProfileDocument("cash.json", "cash.json",
             """{"id":"cash-01","name":"Cash Acceptor","transport":{"plugin":"transport.serial"}}"""));
-        StudioDeviceSnapshot device = new("cash-01", "Cash Acceptor", "Enabled", "COM7",
+        StudioSimulatorSnapshot Simulator = new("cash-01", "Cash Acceptor", "Enabled", "COM7",
             ImmutableDictionary<string, JsonElement>.Empty, ["InsertBanknote"], []);
-        viewModel.Session = new StudioSessionSnapshot(Guid.NewGuid(), "Running", [device],
+        viewModel.Session = new StudioSessionSnapshot(Guid.NewGuid(), "Running", [Simulator],
         [
             new StudioTraceSnapshot(1, DateTimeOffset.UnixEpoch, "cash-01", "StateCommitted", null, 0, null),
             new StudioTraceSnapshot(2, DateTimeOffset.UnixEpoch, "cash-01", "TransportReceived", null, 3, null)
         ], 0);
 
-        StudioDashboardDeviceViewModel row = Assert.Single(viewModel.DashboardDevices);
-        viewModel.SelectedDashboardDevice = row;
+        StudioDashboardSimulatorViewModel row = Assert.Single(viewModel.DashboardSimulators);
+        viewModel.SelectedDashboardSimulator = row;
 
         Assert.True(row.IsRunning);
         Assert.Equal("Running", row.State);
         Assert.Equal("COM7", row.Endpoint);
-        Assert.Equal(1, viewModel.DashboardRunningDeviceCount);
+        Assert.Equal(1, viewModel.DashboardRunningSimulatorCount);
         Assert.Equal(1, viewModel.DashboardRuntimeEventCount);
         Assert.Equal(1, viewModel.DashboardMessageCount);
         Assert.Equal("Event", viewModel.DashboardTrafficRows[0].DirectionLabel);
@@ -248,7 +248,7 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal("1", viewModel.ReportMessageSummary);
         Assert.False(viewModel.ReportHasFailures);
         Assert.True(viewModel.CanOpenLiveTrace);
-        Assert.Equal("cash-01", viewModel.SelectedDevice?.Id);
+        Assert.Equal("cash-01", viewModel.SelectedSimulator?.Id);
     }
 
     /// <summary>Trace filters and display clearing affect only the Studio view of a session snapshot.</summary>
@@ -265,7 +265,7 @@ public sealed class WorkspaceViewModelTests
         viewModel.Session = new StudioSessionSnapshot(Guid.NewGuid(), "Running", [], ImmutableArray.CreateRange(trace), 0);
 
         viewModel.SelectedTrafficDirection = "Receive";
-        viewModel.SelectedTrafficDevice = "cash-01";
+        viewModel.SelectedTrafficSimulator = "cash-01";
         Assert.Equal(1, viewModel.VisibleTrafficCount);
         Assert.Equal("Receive", Assert.Single(viewModel.VisibleTraffic).Direction);
 
@@ -308,7 +308,7 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("packet.json", "packet.json", """
-            {"id":"packet-device","custom":{"keep":true},"protocol":{"plugin":"protocol.packet","settings":{"vendorOption":"retained","fields":[{"name":"data","offset":0,"type":"ascii","length":3}]}}}
+            {"id":"packet-simulator","custom":{"keep":true},"protocol":{"plugin":"protocol.packet","settings":{"vendorOption":"retained","fields":[{"name":"data","offset":0,"type":"ascii","length":3}]}}}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
@@ -655,7 +655,7 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("http.json", "http.json", """
-            {"id":"http-device","transport":{"plugin":"transport.http","settings":{"host":"127.0.0.1","port":0,"maximumRequestBodyBytes":2048}},"rules":[{"id":"keep"}]}
+            {"id":"http-Simulator","transport":{"plugin":"transport.http","settings":{"host":"127.0.0.1","port":0,"maximumRequestBodyBytes":2048}},"rules":[{"id":"keep"}]}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
@@ -689,19 +689,19 @@ public sealed class WorkspaceViewModelTests
         WorkspaceProfileDocument second = new("second.json", "second.json", """{"id":"second","transport":{"plugin":"transport.http"}}""");
         viewModel.Profiles.Add(first);
         viewModel.Profiles.Add(second);
-        StudioDeviceSnapshot firstDevice = new("first", "First", "Running", "http://127.0.0.1:30101/", ImmutableDictionary<string, JsonElement>.Empty, [], []);
-        StudioDeviceSnapshot secondDevice = new("second", "Second", "Running", "http://127.0.0.1:30202/", ImmutableDictionary<string, JsonElement>.Empty, [], []);
-        viewModel.Session = new StudioSessionSnapshot(Guid.NewGuid(), "Running", [firstDevice, secondDevice], [], 0);
+        StudioSimulatorSnapshot firstSimulator = new("first", "First", "Running", "http://127.0.0.1:30101/", ImmutableDictionary<string, JsonElement>.Empty, [], []);
+        StudioSimulatorSnapshot secondSimulator = new("second", "Second", "Running", "http://127.0.0.1:30202/", ImmutableDictionary<string, JsonElement>.Empty, [], []);
+        viewModel.Session = new StudioSessionSnapshot(Guid.NewGuid(), "Running", [firstSimulator, secondSimulator], [], 0);
 
         viewModel.SelectedProfile = first;
-        Assert.Equal("first", viewModel.HttpTestDeviceId);
-        Assert.Equal(firstDevice.Endpoint, viewModel.HttpEndpoint);
+        Assert.Equal("first", viewModel.HttpTestSimulatorId);
+        Assert.Equal(firstSimulator.Endpoint, viewModel.HttpEndpoint);
 
         viewModel.SelectedProfile = second;
 
-        Assert.Equal("second", viewModel.HttpTestDeviceId);
-        Assert.Equal(secondDevice.Endpoint, viewModel.HttpEndpoint);
-        Assert.Equal(secondDevice.Endpoint, viewModel.HttpEffectiveEndpointPreview);
+        Assert.Equal("second", viewModel.HttpTestSimulatorId);
+        Assert.Equal(secondSimulator.Endpoint, viewModel.HttpEndpoint);
+        Assert.Equal(secondSimulator.Endpoint, viewModel.HttpEffectiveEndpointPreview);
     }
 
     /// <summary>Exposes registered adapter encode/decode outcomes through the Protocol Designer commands.</summary>
@@ -734,8 +734,8 @@ public sealed class WorkspaceViewModelTests
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         StudioProtocolPreviewService preview = new(plugins.Catalog, TimeProvider.System);
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!, preview);
-        WorkspaceProfileDocument profile = new("device.json", "device.json", """
-            {"id":"device-a","vendorExtension":{"keep":true},"rules":[{"id":"charge"}],"faults":[{"id":"old-fault","enabled":false,"stage":"send","trigger":{"ruleId":"charge","vendorTrigger":9},"action":{"plugin":"fault.delay","settings":{"durationMs":25,"vendorSetting":"keep"},"vendorAction":true},"vendorFault":"keep"}]}
+        WorkspaceProfileDocument profile = new("Simulator.json", "Simulator.json", """
+            {"id":"simulator-a","vendorExtension":{"keep":true},"rules":[{"id":"charge"}],"faults":[{"id":"old-fault","enabled":false,"stage":"send","trigger":{"ruleId":"charge","vendorTrigger":9},"action":{"plugin":"fault.delay","settings":{"durationMs":25,"vendorSetting":"keep"},"vendorAction":true},"vendorFault":"keep"}]}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
@@ -858,12 +858,12 @@ public sealed class WorkspaceViewModelTests
 
         Assert.Equal(2, viewModel.BehaviorStates.Count);
         Assert.Single(viewModel.BehaviorVariables);
-        Assert.Single(viewModel.DeviceEvents);
+        Assert.Single(viewModel.SimulatorEvents);
         Assert.Equal(4, viewModel.StateTransitions.Count);
         viewModel.SelectedBehaviorState!.Name = "Idle";
         viewModel.AddBehaviorVariableCommand.Execute(null);
         viewModel.AddStateTransitionCommand.Execute(null);
-        Assert.True(viewModel.DeviceEvents.Count == 2, viewModel.BehaviorDesignerStatus);
+        Assert.True(viewModel.SimulatorEvents.Count == 2, viewModel.BehaviorDesignerStatus);
 
         using JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson);
         JsonElement root = document.RootElement;
@@ -884,7 +884,7 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("serial.json", "serial.json", """
-            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"baudRate":19200,"readTimeoutMs":150,"writeTimeoutMs":250,"dtrEnable":true,"rtsEnable":false,"readBufferSize":2048,"maximumWriteBytes":8192,"queueCapacity":32,"customSetting":"preserve"}},"extension":true}
+            {"id":"serial-Simulator","transport":{"plugin":"transport.serial","settings":{"baudRate":19200,"readTimeoutMs":150,"writeTimeoutMs":250,"dtrEnable":true,"rtsEnable":false,"readBufferSize":2048,"maximumWriteBytes":8192,"queueCapacity":32,"customSetting":"preserve"}},"extension":true}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
@@ -929,7 +929,7 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("serial.json", "serial.json", """
-            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","readTimeoutMs":100}}}
+            {"id":"serial-Simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","readTimeoutMs":100}}}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
@@ -947,7 +947,7 @@ public sealed class WorkspaceViewModelTests
     public void ClearingSelectedProfileDoesNotReportFaultJsonError()
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
-        WorkspaceProfileDocument profile = new("profile.json", "profile.json", """{"id":"device","faults":[]}""");
+        WorkspaceProfileDocument profile = new("profile.json", "profile.json", """{"id":"Simulator","faults":[]}""");
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
 
@@ -963,7 +963,7 @@ public sealed class WorkspaceViewModelTests
     {
         WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
         WorkspaceProfileDocument profile = new("serial.json", "serial.json", """
-            {"id":"serial-device","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","handshake":"None"}}}
+            {"id":"serial-Simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"virtual","handshake":"None"}}}
             """);
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;

@@ -12,7 +12,7 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.Webhooks;
 
-internal sealed class WebhookActionExecutor : ICommittedActionExecutor, ICommittedActionHistoryProvider, IDeviceProfileValidator
+internal sealed class WebhookActionExecutor : ICommittedActionExecutor, ICommittedActionHistoryProvider, ISimulatorProfileValidator
 {
     private const int MaximumHistory = 512;
     private readonly ExtensionContext _extensionContext;
@@ -127,7 +127,7 @@ internal sealed class WebhookActionExecutor : ICommittedActionExecutor, ICommitt
             Record(context, eventName, "Rejected", 0, null, null, "WEBHOOK_DESTINATION_INVALID");
             _extensionContext.ReportDiagnostic(new Diagnostic("WEBHOOK_DESTINATION_INVALID", DiagnosticSeverity.Warning,
                 "Webhook delivery was rejected because its resolved destination did not pass the local destination policy.",
-                SessionId: context.SessionId, DeviceId: context.DeviceId, CorrelationId: context.RuleId));
+                SessionId: context.SessionId, SimulatorId: context.SimulatorId, CorrelationId: context.RuleId));
             _ = exception;
             return ValueTask.CompletedTask;
         }
@@ -368,7 +368,7 @@ internal sealed class WebhookActionExecutor : ICommittedActionExecutor, ICommitt
         lock (_historyGate)
         {
             entry = new PluginActionHistoryEntry(++_historySequence, actionId ?? Guid.NewGuid(), _extensionContext.TimeProvider.GetUtcNow(),
-                context.DeviceId, eventName, status, attempt, statusCode, duration, diagnosticCode);
+                context.SimulatorId, eventName, status, attempt, statusCode, duration, diagnosticCode);
             _history.Enqueue(entry);
             while (_history.Count > ReadInt(_configuration, "historyCapacity", MaximumHistory, 1, MaximumHistory)) _history.Dequeue();
             changed = _historyChanged;
@@ -377,7 +377,7 @@ internal sealed class WebhookActionExecutor : ICommittedActionExecutor, ICommitt
         changed.TrySetResult();
         _extensionContext.ReportDiagnostic(new Diagnostic("WEBHOOK_" + status.ToUpperInvariant(),
             status is "Failed" or "TimedOut" or "Cancelled" or "Rejected" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Information,
-            $"Webhook event '{eventName}' status: {status}.", SessionId: context.SessionId, DeviceId: context.DeviceId, CorrelationId: context.RuleId));
+            $"Webhook event '{eventName}' status: {status}.", SessionId: context.SessionId, SimulatorId: context.SimulatorId, CorrelationId: context.RuleId));
     }
 
     private static bool TryGetPath(JsonElement source, string path, out JsonElement value)

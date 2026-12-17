@@ -10,10 +10,10 @@
   },
   "steps": [
     {
-      "id": "await-cash-device",
+      "id": "await-cash-simulator",
       "action": "wait.state",
       "settings": {
-        "deviceId": "cash-acceptor",
+        "simulatorId": "cash-acceptor",
         "state": "Enabled",
         "timeoutMs": 10000
       }
@@ -22,7 +22,7 @@
       "id": "accept-banknote",
       "action": "event.trigger",
       "settings": {
-        "deviceId": "cash-acceptor",
+        "simulatorId": "cash-acceptor",
         "eventId": "InsertBanknote",
         "parameters": {
           "denomination": 50
@@ -34,7 +34,7 @@
       "action": "assert",
       "settings": {
         "kind": "variable",
-        "deviceId": "cash-acceptor",
+        "simulatorId": "cash-acceptor",
         "name": "totalAccepted",
         "expected": 50
       }
@@ -51,7 +51,7 @@
               "action": "assert",
               "settings": {
                 "kind": "state",
-                "deviceId": "cash-acceptor",
+                "simulatorId": "cash-acceptor",
                 "expected": "Enabled"
               }
             }
@@ -62,7 +62,7 @@
               "action": "assert",
               "settings": {
                 "kind": "state",
-                "deviceId": "payment-terminal",
+                "simulatorId": "payment-terminal",
                 "expected": "Ready"
               }
             }

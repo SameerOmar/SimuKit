@@ -14,7 +14,7 @@ public sealed record EngineTraceRecord(
     long Sequence,
     DateTimeOffset Timestamp,
     Guid SessionId,
-    string? DeviceId,
+    string? SimulatorId,
     string Kind,
     string? CorrelationId = null,
     int? PayloadLength = null,

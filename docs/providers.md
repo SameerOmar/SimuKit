@@ -19,4 +19,4 @@ dotnet run --project src/Apps/SimuKit.Cli -- providers doctor virtualport.serial
 
 Use `virtualport.socat` in the doctor command on Linux/macOS. A provider can be registered but unavailable if its external tool or OS capability is absent. Follow the external provider's documentation for installation and pair setup. SimuKit does not elevate privileges or alter host security settings.
 
-The cash profile requests `dynamicAllocation` and `parallelSessions` and uses provider `auto`; the workspace's platform preference list selects a compatible registered provider. See [the serial quickstart](getting-started.md#os-visible-serial-device), [provider settings schemas](../schemas/virtualport-serialloom-settings.schema.json), and [serial transport](06-transports.md).
+The cash profile requests `dynamicAllocation` and `parallelSessions` and uses provider `auto`; the workspace's platform preference list selects a compatible registered provider. See [the serial quickstart](getting-started.md#os-visible-serial-simulator), [provider settings schemas](../schemas/virtualport-serialloom-settings.schema.json), and [serial transport](06-transports.md).

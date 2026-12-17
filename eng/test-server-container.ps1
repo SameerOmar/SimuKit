@@ -47,7 +47,7 @@ try {
         --data-binary '{"workspaceId":"demo"}' ($baseAddress + '/api/v1/sessions')
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sessionJson)) { throw 'Authenticated session creation failed.' }
     $session = $sessionJson | ConvertFrom-Json
-    if (-not $session.session.id -or -not $session.session.devices) { throw 'Container returned an incomplete ready session.' }
+    if (-not $session.session.id -or -not $session.session.simulators) { throw 'Container returned an incomplete ready session.' }
     Write-Output 'container API smoke passed'
 }
 finally {

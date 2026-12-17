@@ -6,5 +6,5 @@ namespace SimuKit.Studio;
 internal sealed class BuiltInSerialEditorContribution : IStudioEditorContribution
 {
     /// <inheritdoc />
-    public StudioEditorDescriptor Descriptor { get; } = new("studio.editor.serial", "Serial Device Editor", "device-profile", 10);
+    public StudioEditorDescriptor Descriptor { get; } = new("studio.editor.serial", "Serial Simulator Editor", "simulator-profile", 10);
 }

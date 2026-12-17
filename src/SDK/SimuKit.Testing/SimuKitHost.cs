@@ -38,14 +38,14 @@ public sealed class SimuKitHost : IAsyncDisposable
     /// <summary>Session identifier.</summary>
     public Guid Id => _session.Id;
 
-    /// <summary>Enabled device handles in workspace order, including devices currently stopped.</summary>
-    public ImmutableArray<SimuKitTestDevice> Devices => _session.Devices.Select(device => new SimuKitTestDevice(this, device, _historyStartSequence)).ToImmutableArray();
+    /// <summary>Enabled simulator handles in workspace order, including simulators currently stopped.</summary>
+    public ImmutableArray<SimuKitTestSimulator> Simulators => _session.Simulators.Select(simulator => new SimuKitTestSimulator(this, simulator, _historyStartSequence)).ToImmutableArray();
 
-    /// <summary>Gets a ready device by its stable profile ID.</summary>
-    public SimuKitTestDevice GetDevice(string deviceId)
+    /// <summary>Gets a ready simulator by its stable profile ID.</summary>
+    public SimuKitTestSimulator GetSimulator(string simulatorId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
-        return new SimuKitTestDevice(this, _session.GetDevice(deviceId), _historyStartSequence);
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulatorId);
+        return new SimuKitTestSimulator(this, _session.GetSimulator(simulatorId), _historyStartSequence);
     }
 
     /// <summary>Current bounded trace snapshot.</summary>

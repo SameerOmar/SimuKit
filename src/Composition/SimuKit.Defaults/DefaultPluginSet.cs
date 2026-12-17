@@ -53,7 +53,7 @@ public sealed class DefaultPluginSet : IDisposable
         InMemoryTransportHub hub = new InMemoryTransportHub();
         try
         {
-            PluginCatalogBuilder builder = new PluginCatalogBuilder(options ?? new PluginHostOptions(new Version(1, 0)));
+            PluginCatalogBuilder builder = new PluginCatalogBuilder(options ?? new PluginHostOptions(new Version(2, 0)));
             ISimulatorPlugin[] plugins = new ISimulatorPlugin[]
             {
                 new GenericBehaviorPlugin(),
