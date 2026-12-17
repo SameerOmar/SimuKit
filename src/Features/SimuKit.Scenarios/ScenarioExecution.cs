@@ -177,9 +177,9 @@ internal sealed class ScenarioExecution
             return true;
         }
 
-        if (value.TryGetProperty("state", out JsonElement state) && value.TryGetProperty("deviceId", out JsonElement device))
+        if (value.TryGetProperty("state", out JsonElement state) && value.TryGetProperty("simulatorId", out JsonElement simulator))
         {
-            return StringComparer.Ordinal.Equals(_context.Host.GetDevice(device.GetString()!).Snapshot.State, state.GetString());
+            return StringComparer.Ordinal.Equals(_context.Host.GetSimulator(simulator.GetString()!).Snapshot.State, state.GetString());
         }
 
         if (value.TryGetProperty("variable", out JsonElement variable) && value.TryGetProperty("equals", out JsonElement expected))

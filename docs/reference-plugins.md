@@ -17,13 +17,13 @@ sessions before disposing the plugin set/catalog.
 
 ## In-memory duplex transport
 
-Choose `transport.memory` explicitly in the `DeviceDefinition` to replace a
+Choose `transport.memory` explicitly in the `SimulatorDefinition` to replace a
 profile's configured transport. The returned endpoint has a unique
 `memory://` address. Connect a client using `plugins.InMemory.Connect(endpoint)`.
 Client sends are copied into a bounded channel and delivered as transport
 chunks; simulator sends are delivered as immutable envelopes to the client.
 `connectionId` can stay constant across chunks so Engine framing sees one
-stream. Multiple sessions with the same device ID have different endpoints and
+stream. Multiple sessions with the same simulator ID have different endpoints and
 independent links.
 
 Settings are optional and bounded:

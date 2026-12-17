@@ -24,7 +24,7 @@
       ]
     }
   },
-  "devices": [
+  "simulators": [
     {
       "profile": "cash-acceptor.json",
       "enabled": true

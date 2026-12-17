@@ -4,7 +4,7 @@ using SimuKit.Studio.ViewModels;
 
 namespace SimuKit.Studio.Views;
 
-/// <summary>Live runtime device state and control surface.</summary>
+/// <summary>Live runtime simulator state and control surface.</summary>
 public partial class LiveControlsView : UserControl
 {
     /// <summary>Creates the view for Avalonia XAML loading.</summary>

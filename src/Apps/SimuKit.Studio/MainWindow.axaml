@@ -12,7 +12,7 @@
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" PointerPressed="BeginWindowDrag">
           <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource PrimaryBrush}"><TextBlock Text="S" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" /></Border>
           <TextBlock Text="SimuKit Studio" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <TextBlock Text="— Device Simulation &amp; Integration Testing" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="— Simulator Simulation &amp; Integration Testing" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
           <Button Classes="window-chrome" Content="—" Click="MinimizeWindow" />
@@ -26,7 +26,7 @@
         <TextBlock Text="File" Foreground="{DynamicResource TextSecondaryBrush}" />
         <TextBlock Text="Edit" Foreground="{DynamicResource TextSecondaryBrush}" />
         <TextBlock Text="View" Foreground="{DynamicResource TextSecondaryBrush}" />
-        <TextBlock Text="Devices" Foreground="{DynamicResource TextSecondaryBrush}" />
+        <TextBlock Text="Simulators" Foreground="{DynamicResource TextSecondaryBrush}" />
         <TextBlock Text="Simulation" Foreground="{DynamicResource TextSecondaryBrush}" />
         <TextBlock Text="Tools" Foreground="{DynamicResource TextSecondaryBrush}" />
         <TextBlock Text="Help" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -47,8 +47,8 @@
               <TextBlock Text="WORKSPACE" Margin="12,4,0,7" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
               <Button Classes="nav-item" Classes.selected="{Binding IsDashboardSelected}" Content="▦   Dashboard"
                       Command="{Binding SelectModuleCommand}" CommandParameter="dashboard" />
-              <Button Classes="nav-item" Classes.selected="{Binding IsDevicesSelected}" Content="▣   Devices"
-                      Command="{Binding SelectModuleCommand}" CommandParameter="device-editor" />
+              <Button Classes="nav-item" Classes.selected="{Binding IsSimulatorsSelected}" Content="▣   Simulators"
+                      Command="{Binding SelectModuleCommand}" CommandParameter="simulator-editor" />
               <Button Classes="nav-item" Classes.selected="{Binding IsSerialEditorSelected}" Content="  Serial editor"
                       Command="{Binding SelectModuleCommand}" CommandParameter="serial" />
               <Button Classes="nav-item" Classes.selected="{Binding IsHttpEditorSelected}" Content="  HTTP editor"
@@ -89,19 +89,19 @@
           <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="9">
             <Button Classes="success" Content="▶  Start All" Command="{Binding Workspace.StartCommand}" MinWidth="112" />
             <Button Content="■  Stop All" Command="{Binding Workspace.StopCommand}" MinWidth="104" />
-            <Button Classes="primary" Content="＋  Add Device" Command="{Binding Workspace.AddDeviceCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" MinWidth="118" />
+            <Button Classes="primary" Content="＋  Add Simulator" Command="{Binding Workspace.AddSimulatorCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" MinWidth="118" />
           </StackPanel>
           <StackPanel Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,300,0">
             <TextBlock Text="Simulation Dashboard" FontSize="28" FontWeight="Bold" />
-            <TextBlock Text="Manage virtual devices, run simulations, and monitor communication in real time."
+            <TextBlock Text="Manage virtual simulators, run simulations, and monitor communication in real time."
                        Margin="0,4,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
           <Grid Grid.Row="1" Margin="0,26,0,0" RowDefinitions="Auto,Auto">
             <Grid Grid.Row="0" ColumnDefinitions="*,*,*" ColumnSpacing="14" Margin="0,0,0,16">
               <Border Classes="panel" Padding="17,13">
-                <StackPanel><TextBlock Text="Running devices" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                  <TextBlock FontSize="26" FontWeight="Bold" Margin="0,4,0,0"><Run Text="{Binding Workspace.DashboardRunningDeviceCount}" /><Run Text=" / " /><Run Text="{Binding Workspace.DashboardDeviceCount}" /></TextBlock>
-                  <TextBlock Text="Configured devices" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+                <StackPanel><TextBlock Text="Running simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                  <TextBlock FontSize="26" FontWeight="Bold" Margin="0,4,0,0"><Run Text="{Binding Workspace.DashboardRunningSimulatorCount}" /><Run Text=" / " /><Run Text="{Binding Workspace.DashboardSimulatorCount}" /></TextBlock>
+                  <TextBlock Text="Configured simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
               </Border>
               <Border Grid.Column="1" Classes="panel" Padding="17,13">
                 <StackPanel><TextBlock Text="Runtime events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
@@ -118,16 +118,16 @@
               <Grid Grid.Column="0" RowDefinitions="Auto,14,Auto">
                 <Border Classes="panel" Padding="16,13">
                   <StackPanel>
-                    <TextBlock Text="Virtual devices" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="Select a device to inspect its configured and live state." Margin="0,3,0,11" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                    <TextBlock Text="Virtual simulators" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Select a simulator to inspect its configured and live state." Margin="0,3,0,11" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
                     <Grid ColumnDefinitions="1.15*,*,*,*,Auto" Background="#202B39" MinHeight="34">
-                      <TextBlock Text="Device" Margin="9,8" FontWeight="SemiBold" FontSize="12" />
+                      <TextBlock Text="Simulator" Margin="9,8" FontWeight="SemiBold" FontSize="12" />
                       <TextBlock Grid.Column="1" Text="Transport" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
                       <TextBlock Grid.Column="2" Text="Endpoint" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
                       <TextBlock Grid.Column="3" Text="State" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
                       <TextBlock Grid.Column="4" Text="Action" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
                     </Grid>
-                    <ListBox ItemsSource="{Binding Workspace.DashboardDevices}" SelectedItem="{Binding Workspace.SelectedDashboardDevice}"
+                    <ListBox ItemsSource="{Binding Workspace.DashboardSimulators}" SelectedItem="{Binding Workspace.SelectedDashboardSimulator}"
                              Background="Transparent" BorderThickness="0" Padding="0">
                       <ListBox.Styles>
                         <Style Selector="ListBoxItem">
@@ -145,7 +145,7 @@
                         <Style Selector="ListBoxItem:selected"><Setter Property="Background" Value="#25364B" /></Style>
                       </ListBox.Styles>
                       <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:StudioDashboardDeviceViewModel">
+                        <DataTemplate x:DataType="vm:StudioDashboardSimulatorViewModel">
                           <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,2">
                             <Grid ColumnDefinitions="1.15*,*,*,*,Auto" MinHeight="36">
                               <TextBlock Text="{Binding Name}" Margin="7,9" FontSize="12" TextTrimming="CharacterEllipsis" />
@@ -153,18 +153,18 @@
                               <TextBlock Grid.Column="2" Text="{Binding Endpoint}" Margin="7,9" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                               <TextBlock Grid.Column="3" Text="{Binding State}" Margin="7,9" FontSize="12" />
                               <Button Grid.Column="4" Content="▶ Start" Classes="success" Margin="5,3" x:CompileBindings="False"
-                                      Command="{Binding $parent[Window].DataContext.Workspace.ToggleDeviceCommand}"
+                                      Command="{Binding $parent[Window].DataContext.Workspace.ToggleSimulatorCommand}"
                                       CommandParameter="{Binding}"
                                       IsVisible="{Binding !IsRunning}" />
                               <Button Grid.Column="4" Content="■ Stop" Margin="5,3" x:CompileBindings="False"
-                                      Command="{Binding $parent[Window].DataContext.Workspace.ToggleDeviceCommand}"
+                                      Command="{Binding $parent[Window].DataContext.Workspace.ToggleSimulatorCommand}"
                                       CommandParameter="{Binding}" IsVisible="{Binding IsRunning}" />
                             </Grid>
                           </Border>
                         </DataTemplate>
                       </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Text="Device inventory is loaded from the selected workspace." Margin="8,9" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Simulator inventory is loaded from the selected workspace." Margin="8,9" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                   </StackPanel>
                 </Border>
                 <Border Grid.Row="2" Classes="panel" Padding="16,13">
@@ -176,7 +176,7 @@
                     </DockPanel>
                     <Grid Grid.Row="1" ColumnDefinitions="112,100,70,*" Background="#202B39" MinHeight="36">
                       <TextBlock Text="Time" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                      <TextBlock Grid.Column="1" Text="Device" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="Simulator" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
                       <TextBlock Grid.Column="2" Text="Direction" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
                       <TextBlock Grid.Column="3" Text="Record summary · metadata only" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
                     </Grid>
@@ -187,7 +187,7 @@
                             <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="7,7" MinHeight="36">
                               <Grid ColumnDefinitions="112,100,70,*">
                                 <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="11" />
-                                <TextBlock Grid.Column="1" Text="{Binding DeviceId}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{Binding SimulatorId}" FontSize="11" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="2" Text="{Binding DirectionLabel}" FontSize="11" />
                                 <TextBlock Grid.Column="3" Text="{Binding MetadataSummary}" FontSize="11" TextTrimming="CharacterEllipsis" />
                               </Grid>
@@ -202,29 +202,29 @@
               <StackPanel Grid.Column="2" Spacing="14">
                 <Border Classes="panel" Padding="16,13">
                   <StackPanel Spacing="9">
-                    <TextBlock Text="Device control" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Workspace.SelectedDevice.Name, FallbackValue='Select an active device'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                    <Grid ColumnDefinitions="65,*" ColumnSpacing="9" IsVisible="{Binding Workspace.HasSelectedDeviceEvents}">
-                      <TextBlock Text="Device" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-                      <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.RuntimeDeviceOptions}" SelectedItem="{Binding Workspace.SelectedLiveDeviceOption}" DisplayMemberBinding="{Binding Name}" />
+                    <TextBlock Text="Simulator control" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Workspace.SelectedSimulator.Name, FallbackValue='Select an active simulator'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                    <Grid ColumnDefinitions="65,*" ColumnSpacing="9" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}">
+                      <TextBlock Text="Simulator" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.RuntimeSimulatorOptions}" SelectedItem="{Binding Workspace.SelectedLiveSimulatorOption}" DisplayMemberBinding="{Binding Name}" />
                     </Grid>
-                    <Grid ColumnDefinitions="65,*" ColumnSpacing="9" IsVisible="{Binding Workspace.HasSelectedDeviceEvents}">
+                    <Grid ColumnDefinitions="65,*" ColumnSpacing="9" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}">
                       <TextBlock Text="Event" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-                      <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.SelectedDevice.Events}" SelectedItem="{Binding Workspace.SelectedEventId}" />
+                      <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.SelectedSimulator.Events}" SelectedItem="{Binding Workspace.SelectedEventId}" />
                     </Grid>
-                    <TextBlock Text="Event parameters (JSON)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasSelectedDeviceEvents}" />
-                    <TextBox Text="{Binding Workspace.EventParametersJson}" FontFamily="Consolas" MinHeight="48" AcceptsReturn="True" IsVisible="{Binding Workspace.HasSelectedDeviceEvents}" />
-                    <TextBlock Text="No event controls are available for this selection." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedDeviceEvents}" />
-                    <Button Classes="primary" Content="▶  Execute event" HorizontalAlignment="Left" Command="{Binding Workspace.TriggerEventCommand}" IsVisible="{Binding Workspace.HasSelectedDeviceEvents}" />
+                    <TextBlock Text="Event parameters (JSON)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
+                    <TextBox Text="{Binding Workspace.EventParametersJson}" FontFamily="Consolas" MinHeight="48" AcceptsReturn="True" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
+                    <TextBlock Text="No event controls are available for this selection." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedSimulatorEvents}" />
+                    <Button Classes="primary" Content="▶  Execute event" HorizontalAlignment="Left" Command="{Binding Workspace.TriggerEventCommand}" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
                     <Border Background="#18222F" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="9,7">
                       <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                         <StackPanel Spacing="2">
-                          <TextBlock Text="Device state" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Name="DashboardDeviceStateText" Text="{Binding Workspace.DashboardDeviceStateLabel}" FontSize="12" FontWeight="SemiBold" />
+                          <TextBlock Text="Simulator state" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Name="DashboardSimulatorStateText" Text="{Binding Workspace.DashboardSimulatorStateLabel}" FontSize="12" FontWeight="SemiBold" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="2">
                           <TextBlock Text="Latest activity" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Name="DashboardDeviceActivityText" Text="{Binding Workspace.DashboardStateActivityLabel}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Name="DashboardSimulatorActivityText" Text="{Binding Workspace.DashboardStateActivityLabel}" FontSize="11" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                       </Grid>
                     </Border>

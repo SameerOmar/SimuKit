@@ -32,13 +32,13 @@ public sealed class ImmutableContractTests
 
     /// <summary>Snapshots clone every JSON variable from caller-owned documents.</summary>
     [Fact]
-    public void DeviceSnapshotClonesJsonVariables()
+    public void SimulatorSnapshotClonesJsonVariables()
     {
-        DeviceSnapshot snapshot;
+        SimulatorSnapshot snapshot;
         using (JsonDocument document = JsonDocument.Parse("true"))
         {
-            snapshot = new DeviceSnapshot(
-                "device.case-sensitive",
+            snapshot = new SimulatorSnapshot(
+                "Simulator.case-sensitive",
                 "Ready",
                 ImmutableDictionary<string, JsonElement>.Empty.Add("enabled", document.RootElement));
         }

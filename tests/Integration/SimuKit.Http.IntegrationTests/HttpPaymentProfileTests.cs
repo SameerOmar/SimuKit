@@ -29,8 +29,8 @@ public sealed class HttpPaymentProfileTests
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         (SimulationDefinition? definition, string? id) = CreateDefinition(profile.RootElement);
         await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog)
-            .WithDeviceProfile(id, profile.RootElement).StartAsync().ConfigureAwait(true);
-        string endpoint = session.GetDevice(id).Endpoint.Address;
+            .WithSimulatorProfile(id, profile.RootElement).StartAsync().ConfigureAwait(true);
+        string endpoint = session.GetSimulator(id).Endpoint.Address;
         using HttpClient client = new HttpClient { BaseAddress = new Uri(endpoint), Timeout = TimeSpan.FromSeconds(15) };
 
         using HttpResponseMessage status = await client.GetAsync("api/status").ConfigureAwait(true);
@@ -58,8 +58,8 @@ public sealed class HttpPaymentProfileTests
             try
             {
                 Assert.Equal(16, bodies.Select(body => body!.RootElement.GetProperty("transactionId").GetString()).Distinct().Count());
-                Assert.Equal(16, session.GetDevice(id).Snapshot.Variables["transactionCount"].GetInt32());
-                Assert.Equal(272, session.GetDevice(id).Snapshot.Variables["totalProcessed"].GetInt32());
+                Assert.Equal(16, session.GetSimulator(id).Snapshot.Variables["transactionCount"].GetInt32());
+                Assert.Equal(272, session.GetSimulator(id).Snapshot.Variables["totalProcessed"].GetInt32());
             }
             finally
             {
@@ -77,7 +77,7 @@ public sealed class HttpPaymentProfileTests
             }
         }
 
-        await session.GetDevice(id).TriggerEventAsync(new DeviceEvent("DeclinePayments")).ConfigureAwait(true);
+        await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent("DeclinePayments")).ConfigureAwait(true);
         using HttpResponseMessage declined = await client.PostAsJsonAsync("api/payments", new
         {
             amount = 75
@@ -94,8 +94,8 @@ public sealed class HttpPaymentProfileTests
         using JsonDocument edited = JsonDocument.Parse("""{"schemaVersion":"1.0","enabled":true,"id":"payment-terminal","name":"Payment","transport":{"plugin":"transport.http","settings":{"host":"127.0.0.1","port":0,"maximumRequestBodyBytes":256}},"protocol":{"plugin":"protocol.http"},"behavior":{"plugin":"behavior.generic","initialState":"Ready","states":["Ready","Approved","Declined"],"variables":{"transactionCount":0,"totalProcessed":0,"paymentApproved":true,"lastTransactionId":null}},"rules":[{"id":"invalid","match":{"method":"POST","path":"/api/payments"},"response":{"statusCode":400,"body":{"error":"Invalid amount"}}}],"defaultResponse":{"statusCode":404,"body":{"error":"No matching rule"}}}""");
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         (SimulationDefinition? definition, string? id) = CreateDefinition(edited.RootElement);
-        SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile(id, edited.RootElement).StartAsync().ConfigureAwait(true);
-        string endpoint = session.GetDevice(id).Endpoint.Address;
+        SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile(id, edited.RootElement).StartAsync().ConfigureAwait(true);
+        string endpoint = session.GetSimulator(id).Endpoint.Address;
         using HttpClient client = new HttpClient { BaseAddress = new Uri(endpoint), Timeout = TimeSpan.FromSeconds(5) };
         using HttpResponseMessage bad = await client.PostAsync("api/payments", new StringContent("not-json")).ConfigureAwait(true);
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
@@ -114,8 +114,8 @@ public sealed class HttpPaymentProfileTests
         using JsonDocument profile = JsonDocument.Parse("""{"schemaVersion":"1.0","enabled":true,"id":"payment-terminal","name":"Payment","transport":{"plugin":"transport.http","settings":{"host":"127.0.0.1","port":0,"requestTimeoutMs":10000}},"protocol":{"plugin":"protocol.http"},"behavior":{"plugin":"behavior.generic","initialState":"Ready","states":["Ready"],"variables":{}},"rules":[{"id":"slow","match":{"method":"GET","path":"/slow"},"response":{"statusCode":200,"body":{"ok":true},"delayMs":2000}},{"id":"ok","match":{"method":"GET","path":"/ok"},"response":{"statusCode":202,"body":{"ok":true}}}]}""");
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         (SimulationDefinition? definition, string? id) = CreateDefinition(profile.RootElement);
-        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile(id, profile.RootElement).StartAsync().ConfigureAwait(true);
-        using HttpClient client = new HttpClient { BaseAddress = new Uri(session.GetDevice(id).Endpoint.Address), Timeout = TimeSpan.FromSeconds(5) };
+        await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile(id, profile.RootElement).StartAsync().ConfigureAwait(true);
+        using HttpClient client = new HttpClient { BaseAddress = new Uri(session.GetSimulator(id).Endpoint.Address), Timeout = TimeSpan.FromSeconds(5) };
         using CancellationTokenSource cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await client.GetAsync("slow", cancellation.Token).ConfigureAwait(true)).ConfigureAwait(true);
         using HttpResponseMessage response = await client.GetAsync("ok").ConfigureAwait(true);
@@ -157,8 +157,8 @@ public sealed class HttpPaymentProfileTests
             using JsonDocument profile = JsonDocument.Parse(source);
             using DefaultPluginSet plugins = DefaultPluginSet.Create();
             (SimulationDefinition? definition, string? id) = CreateDefinition(profile.RootElement);
-            await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile(id, profile.RootElement).StartAsync().ConfigureAwait(true);
-            using HttpClient client = new HttpClient { BaseAddress = new Uri(session.GetDevice(id).Endpoint.Address), Timeout = TimeSpan.FromSeconds(5) };
+            await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile(id, profile.RootElement).StartAsync().ConfigureAwait(true);
+            using HttpClient client = new HttpClient { BaseAddress = new Uri(session.GetSimulator(id).Endpoint.Address), Timeout = TimeSpan.FromSeconds(5) };
             using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, "items/42?mode=test") { Content = JsonContent.Create(new { itemId = "body-value" }) };
             request.Headers.Add("x-device", "sim");
             using HttpResponseMessage response = await client.SendAsync(request).ConfigureAwait(true);
@@ -209,10 +209,10 @@ public sealed class HttpPaymentProfileTests
     {
         using JsonDocument empty = JsonDocument.Parse("{}");
         JsonElement transport = profile.GetProperty("transport");
-        DeviceDefinition device = new DeviceDefinition(profile.GetProperty("id").GetString()!, profile.GetProperty("name").GetString()!,
+        SimulatorDefinition Simulator = new SimulatorDefinition(profile.GetProperty("id").GetString()!, profile.GetProperty("name").GetString()!,
             new PluginSelection(transport.GetProperty("plugin").GetString()!, transport.TryGetProperty("settings", out JsonElement transportSettings) ? transportSettings : empty.RootElement),
             new PluginSelection(profile.GetProperty("protocol").GetProperty("plugin").GetString()!, empty.RootElement),
             new PluginSelection(profile.GetProperty("behavior").GetProperty("plugin").GetString()!, empty.RootElement));
-        return (new SimulationDefinition("1.0", "payment-http", ImmutableArray.Create(device)), device.Id);
+        return (new SimulationDefinition("1.0", "payment-http", ImmutableArray.Create(Simulator)), Simulator.Id);
     }
 }

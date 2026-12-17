@@ -20,7 +20,7 @@ public sealed class NetworkPluginTests
     [Fact]
     public void RegistersTcpUdpAndWebSocketDescriptors()
     {
-        PluginCatalogBuilder builder = new(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new(new PluginHostOptions(new Version(2, 0)));
         builder.AddPlugin(new NetworkTransportsPlugin());
         using PluginCatalog catalog = builder.Build();
 

@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
 using SimuKit.Scenarios;
@@ -20,7 +21,7 @@ public sealed class StudioReportService
 {
     private const long MaximumReportBytes = 10 * 1024 * 1024;
     private const int MaximumCases = 20_000;
-    private const int MaximumDevices = 1_024;
+    private const int MaximumSimulators = 1_024;
     private const int MaximumTextLength = 4_096;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -31,15 +32,15 @@ public sealed class StudioReportService
     };
 
     /// <summary>Creates a report from the actual bounded runtime snapshot; no assertions are inferred.</summary>
-    public StudioTestReport CreateRuntimeReport(StudioSessionSnapshot session, IEnumerable<StudioReportDevice> devices, DateTimeOffset createdAt)
+    public StudioTestReport CreateRuntimeReport(StudioSessionSnapshot session, IEnumerable<StudioReportSimulator> simulators, DateTimeOffset createdAt)
     {
         ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(simulators);
         ImmutableDictionary<string, int> counts = session.Trace.GroupBy(record => record.Kind, StringComparer.Ordinal)
             .ToImmutableDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        ImmutableArray<string> participation = session.Devices.Select(device => device.Id).ToImmutableArray();
-        ImmutableArray<StudioReportDevice> participants = devices.Where(device => participation.Contains(device.Id, StringComparer.Ordinal))
-            .Take(MaximumDevices).ToImmutableArray();
+        ImmutableArray<string> participation = session.Simulators.Select(simulator => simulator.Id).ToImmutableArray();
+        ImmutableArray<StudioReportSimulator> participants = simulators.Where(simulator => participation.Contains(simulator.Id, StringComparer.Ordinal))
+            .Take(MaximumSimulators).ToImmutableArray();
         return new StudioTestReport("1.0", Guid.NewGuid().ToString("N"), "studio-runtime", createdAt,
             $"Runtime snapshot: {session.Lifecycle}", null, session.SessionId.ToString("D"), participants, [], counts,
             Math.Max(0, session.DroppedTraceRecords), session.Trace.IsDefaultOrEmpty ? null : session.Trace[0].Sequence,
@@ -94,10 +95,10 @@ public sealed class StudioReportService
         html.Append("<h1>SimuKit test report</h1><dl><dt>Source</dt><dd>").Append(E(report.Source))
             .Append("</dd><dt>Outcome</dt><dd>").Append(E(report.Outcome)).Append("</dd><dt>Created</dt><dd>")
             .Append(E(report.CreatedAt.ToString("O", CultureInfo.InvariantCulture))).Append("</dd><dt>Session</dt><dd>")
-            .Append(E(report.SessionId ?? "—")).Append("</dd><dt>Devices</dt><dd>").Append(report.Devices.Length)
+            .Append(E(report.SessionId ?? "—")).Append("</dd><dt>Simulators</dt><dd>").Append(report.Simulators.Length)
             .Append("</dd><dt>Dropped trace records</dt><dd>").Append(report.DroppedTraceRecords).Append("</dd></dl>");
-        html.Append("<h2>Device participation</h2><ul>");
-        foreach (StudioReportDevice device in report.Devices) html.Append("<li>").Append(E(device.Name)).Append(" (").Append(E(device.Id)).Append(" — ").Append(E(device.Transport)).Append("</li>");
+        html.Append("<h2>Simulator participation</h2><ul>");
+        foreach (StudioReportSimulator simulator in report.Simulators) html.Append("<li>").Append(E(simulator.Name)).Append(" (").Append(E(simulator.Id)).Append(" — ").Append(E(simulator.Transport)).Append("</li>");
         html.Append("</ul><h2>Test cases</h2><table><thead><tr><th>Name</th><th>Status</th><th>Duration (ms)</th><th>Failure</th></tr></thead><tbody>");
         foreach (StudioReportCase testCase in report.Cases)
             html.Append("<tr><td>").Append(E(testCase.Name)).Append("</td><td>").Append(E(testCase.Status)).Append("</td><td>")
@@ -187,7 +188,18 @@ public sealed class StudioReportService
         RejectDuplicateKeys(document.RootElement);
         if (document.RootElement.TryGetProperty("schemaVersion", out _) || document.RootElement.TryGetProperty("SchemaVersion", out _))
         {
-            StudioTestReport imported = JsonSerializer.Deserialize<StudioTestReport>(document.RootElement.GetRawText(), JsonOptions)
+            JsonObject report = JsonNode.Parse(document.RootElement.GetRawText()) as JsonObject
+                ?? throw new InvalidDataException("SimuKit report must be a JSON object.");
+            bool hasSimulators = report.ContainsKey("simulators");
+            bool hasLegacyDevices = report.ContainsKey("devices");
+            if (hasSimulators && hasLegacyDevices && !JsonNode.DeepEquals(report["simulators"], report["devices"]))
+                throw new InvalidDataException("Report contains conflicting 'simulators' and legacy 'devices' fields.");
+            if (hasLegacyDevices)
+            {
+                report["simulators"] ??= report["devices"]?.DeepClone();
+                report.Remove("devices");
+            }
+            StudioTestReport imported = JsonSerializer.Deserialize<StudioTestReport>(report.ToJsonString(), JsonOptions)
                 ?? throw new InvalidDataException("SimuKit report is empty.");
             Validate(imported);
             return imported with { Source = "imported-simukit-json", OriginalSource = imported.Source, ReportId = Guid.NewGuid().ToString("N") };
@@ -263,8 +275,8 @@ public sealed class StudioReportService
         ValidateText(report.ReportId, "report ID", 128);
         ValidateText(report.Source, "report source", 128);
         ValidateText(report.Outcome, "report outcome", MaximumTextLength);
-        if (report.Cases.IsDefault || report.Cases.Length > MaximumCases || report.Devices.IsDefault || report.Devices.Length > MaximumDevices)
-            throw new InvalidDataException("Report exceeds the supported case or device count.");
+        if (report.Cases.IsDefault || report.Cases.Length > MaximumCases || report.Simulators.IsDefault || report.Simulators.Length > MaximumSimulators)
+            throw new InvalidDataException("Report exceeds the supported case or simulator count.");
         if (report.TraceCounts is null || report.TraceCounts.Count > 4_096 || report.DroppedTraceRecords < 0) throw new InvalidDataException("Report trace summary exceeds supported bounds.");
         foreach (StudioReportCase testCase in report.Cases)
         {
@@ -275,12 +287,12 @@ public sealed class StudioReportService
             if (testCase.DurationMilliseconds is { } duration && (!double.IsFinite(duration) || duration is < 0 or > 86_400_000))
                 throw new InvalidDataException("Testcase duration is outside supported bounds.");
         }
-        foreach (StudioReportDevice device in report.Devices)
+        foreach (StudioReportSimulator simulator in report.Simulators)
         {
-            if (device is null) throw new InvalidDataException("Report contains an empty device entry.");
-            ValidateText(device.Id, "device ID", 256);
-            ValidateText(device.Name, "device name", 512);
-            ValidateText(device.Transport, "transport", 128);
+            if (simulator is null) throw new InvalidDataException("Report contains an empty simulator entry.");
+            ValidateText(simulator.Id, "simulator ID", 256);
+            ValidateText(simulator.Name, "simulator name", 512);
+            ValidateText(simulator.Transport, "transport", 128);
         }
         foreach (KeyValuePair<string, int> pair in report.TraceCounts)
         {

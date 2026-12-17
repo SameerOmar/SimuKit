@@ -14,26 +14,26 @@ using SimuKit.Abstractions.Models;
 namespace SimuKit.Abstractions.Plugins;
 
 /// <summary>Receives immutable context for transport startup.</summary>
-public sealed record TransportStartContext(string DeviceId, CancellationToken CancellationToken);
+public sealed record TransportStartContext(string SimulatorId, CancellationToken CancellationToken);
 
 /// <summary>Receives settings for a framing operation.</summary>
 public sealed record FramingContext
 {
     /// <summary>Creates the original framing context without transport timing metadata.</summary>
-    public FramingContext(string DeviceId, JsonElement Settings) : this(DeviceId, Settings, null, 0, null, false) { }
+    public FramingContext(string SimulatorId, JsonElement Settings) : this(SimulatorId, Settings, null, 0, null, false) { }
 
     /// <summary>Creates a framing context with source timestamp and current input chunk size.</summary>
-    public FramingContext(string DeviceId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount)
-        : this(DeviceId, Settings, ReceiveTimestamp, CurrentInputByteCount, null, false) { }
+    public FramingContext(string SimulatorId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount)
+        : this(SimulatorId, Settings, ReceiveTimestamp, CurrentInputByteCount, null, false) { }
 
     /// <summary>Creates a framing context with source timing and engine clock data.</summary>
-    public FramingContext(string DeviceId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount, TimeProvider? TimeProvider)
-        : this(DeviceId, Settings, ReceiveTimestamp, CurrentInputByteCount, TimeProvider, false) { }
+    public FramingContext(string SimulatorId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount, TimeProvider? TimeProvider)
+        : this(SimulatorId, Settings, ReceiveTimestamp, CurrentInputByteCount, TimeProvider, false) { }
 
     /// <summary>Creates a framing context with source timing, engine clock, and idle-flush state.</summary>
-    public FramingContext(string DeviceId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount, TimeProvider? TimeProvider, bool IsIdleFlush)
+    public FramingContext(string SimulatorId, JsonElement Settings, DateTimeOffset? ReceiveTimestamp, int CurrentInputByteCount, TimeProvider? TimeProvider, bool IsIdleFlush)
     {
-        this.DeviceId = DeviceId;
+        this.SimulatorId = SimulatorId;
         this.Settings = Settings;
         this.ReceiveTimestamp = ReceiveTimestamp;
         this.CurrentInputByteCount = CurrentInputByteCount;
@@ -41,8 +41,8 @@ public sealed record FramingContext
         this.IsIdleFlush = IsIdleFlush;
     }
 
-    /// <summary>Device whose framing adapter is running.</summary>
-    public string DeviceId
+    /// <summary>Simulator whose framing adapter is running.</summary>
+    public string SimulatorId
     {
         get; init;
     }
@@ -72,19 +72,19 @@ public sealed record FramingContext
         get; init;
     }
 
-    /// <summary>Deconstructs the original device/settings contract.</summary>
-    public void Deconstruct(out string DeviceId, out JsonElement Settings)
+    /// <summary>Deconstructs the original simulator/settings contract.</summary>
+    public void Deconstruct(out string SimulatorId, out JsonElement Settings)
     {
-        DeviceId = this.DeviceId;
+        SimulatorId = this.SimulatorId;
         Settings = this.Settings;
     }
 }
 
 /// <summary>Receives settings for protocol encoding or decoding.</summary>
-public sealed record ProtocolContext(string DeviceId, JsonElement Settings);
+public sealed record ProtocolContext(string SimulatorId, JsonElement Settings);
 
-/// <summary>Receives device identity and behavior settings during initialization.</summary>
-public sealed record DeviceContext(string DeviceId, JsonElement Settings, TimeProvider TimeProvider);
+/// <summary>Receives simulator identity and behavior settings during initialization.</summary>
+public sealed record SimulatorContext(string SimulatorId, JsonElement Settings, TimeProvider TimeProvider);
 
 /// <summary>Result status for incremental frame decoding.</summary>
 public enum FrameDecodeStatus
@@ -185,31 +185,31 @@ public interface IProtocolAdapterFactory : IExtensionFactory<IProtocolAdapter>
 }
 
 /// <summary>Declarative changes and outbound work proposed by a behavior adapter.</summary>
-public sealed record DeviceActionPlan(
+public sealed record SimulatorActionPlan(
     string? TransitionTo = null,
     ImmutableDictionary<string, JsonElement>? VariableUpdates = null,
     ImmutableArray<TransportEnvelope> Outgoing = default,
     ImmutableArray<Diagnostic> Diagnostics = default,
     ImmutableArray<PluginActionRequest> PostCommitActions = default,
-    ImmutableArray<ScheduledDeviceEvent> ScheduledEvents = default);
+    ImmutableArray<ScheduledSimulatorEvent> ScheduledEvents = default);
 
-/// <summary>A behavior event requested for bounded, delayed dispatch through the owning device actor.</summary>
-public sealed record ScheduledDeviceEvent
+/// <summary>A behavior event requested for bounded, delayed dispatch through the owning simulator actor.</summary>
+public sealed record ScheduledSimulatorEvent
 {
     /// <summary>Maximum delay accepted for one scheduled event.</summary>
     public static readonly TimeSpan MaximumDelay = TimeSpan.FromDays(1);
 
     /// <summary>Creates a delayed event request.</summary>
-    public ScheduledDeviceEvent(DeviceEvent deviceEvent, TimeSpan delay)
+    public ScheduledSimulatorEvent(SimulatorEvent simulatorEvent, TimeSpan delay)
     {
-        ArgumentNullException.ThrowIfNull(deviceEvent);
+        ArgumentNullException.ThrowIfNull(simulatorEvent);
         if (delay < TimeSpan.Zero || delay > MaximumDelay) throw new ArgumentOutOfRangeException(nameof(delay));
-        Event = deviceEvent;
+        Event = simulatorEvent;
         Delay = delay;
     }
 
-    /// <summary>Event delivered through the device's serialized actor.</summary>
-    public DeviceEvent Event { get; }
+    /// <summary>Event delivered through the simulator's serialized actor.</summary>
+    public SimulatorEvent Event { get; }
 
     /// <summary>Time to wait after the creating behavior transaction commits.</summary>
     public TimeSpan Delay { get; }
@@ -237,11 +237,11 @@ public sealed record PluginActionRequest
 /// <summary>State and redacted-capable request context supplied to a committed action.</summary>
 public sealed record CommittedActionContext(
     Guid SessionId,
-    string DeviceId,
+    string SimulatorId,
     string? RuleId,
     string? EventName,
-    DeviceSnapshot PreviousSnapshot,
-    DeviceSnapshot CommittedSnapshot,
+    SimulatorSnapshot PreviousSnapshot,
+    SimulatorSnapshot CommittedSnapshot,
     JsonElement? Request,
     JsonElement? Response,
     JsonElement Profile,
@@ -250,7 +250,7 @@ public sealed record CommittedActionContext(
 /// <summary>Executes one named behavior action after the owning state transaction has committed.</summary>
 public interface ICommittedActionExecutor : IAsyncDisposable
 {
-    /// <summary>Queues or performs a committed action. Implementations should return promptly and avoid blocking a device actor on network I/O.</summary>
+    /// <summary>Queues or performs a committed action. Implementations should return promptly and avoid blocking a simulator actor on network I/O.</summary>
     ValueTask ExecuteAsync(CommittedActionContext context, JsonElement settings, CancellationToken cancellationToken);
 }
 
@@ -269,7 +269,7 @@ public sealed record PluginActionHistoryEntry(
     long Sequence,
     Guid ActionId,
     DateTimeOffset Timestamp,
-    string DeviceId,
+    string SimulatorId,
     string ActionIdName,
     string Status,
     int Attempt,
@@ -277,40 +277,40 @@ public sealed record PluginActionHistoryEntry(
     TimeSpan? Duration,
     string? DiagnosticCode);
 
-/// <summary>Processes messages and external events for one device instance.</summary>
-public interface IDeviceBehaviorAdapter : IAsyncDisposable
+/// <summary>Processes messages and external events for one simulator instance.</summary>
+public interface ISimulatorBehaviorAdapter : IAsyncDisposable
 {
-    /// <summary>Initializes behavior state for a device instance.</summary>
-    ValueTask InitializeAsync(DeviceContext context, CancellationToken cancellationToken);
+    /// <summary>Initializes behavior state for a simulator instance.</summary>
+    ValueTask InitializeAsync(SimulatorContext context, CancellationToken cancellationToken);
 
     /// <summary>Plans state changes and responses for an incoming message.</summary>
-    ValueTask<DeviceActionPlan> HandleMessageAsync(ProtocolMessage message, DeviceSnapshot snapshot, CancellationToken cancellationToken);
+    ValueTask<SimulatorActionPlan> HandleMessageAsync(ProtocolMessage message, SimulatorSnapshot snapshot, CancellationToken cancellationToken);
 
     /// <summary>Plans state changes and responses for a named event.</summary>
-    ValueTask<DeviceActionPlan> HandleEventAsync(DeviceEvent deviceEvent, DeviceSnapshot snapshot, CancellationToken cancellationToken);
+    ValueTask<SimulatorActionPlan> HandleEventAsync(SimulatorEvent simulatorEvent, SimulatorSnapshot snapshot, CancellationToken cancellationToken);
 
     /// <summary>Resets behavior state.</summary>
     ValueTask ResetAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Optional pure preflight validation for a behavior-owned device profile.</summary>
+/// <summary>Optional pure preflight validation for a behavior-owned simulator profile.</summary>
 /// <remarks>Implementations must not allocate runtime resources or mutate runtime state while validating.</remarks>
-public interface IDeviceProfileValidator
+public interface ISimulatorProfileValidator
 {
     /// <summary>Validates profile semantics before the engine starts any transport resources.</summary>
     IReadOnlyList<Diagnostic> ValidateProfile(JsonElement profile);
 }
 
-/// <summary>Creates per-device behavior adapters.</summary>
-public interface IDeviceBehaviorAdapterFactory : IExtensionFactory<IDeviceBehaviorAdapter>
+/// <summary>Creates per-simulator behavior adapters.</summary>
+public interface ISimulatorBehaviorAdapterFactory : IExtensionFactory<ISimulatorBehaviorAdapter>
 {
 }
 
 /// <summary>Named event with typed JSON parameters.</summary>
-public sealed class DeviceEvent
+public sealed class SimulatorEvent
 {
     /// <summary>Creates an event and clones its parameter values.</summary>
-    public DeviceEvent(string name, ImmutableDictionary<string, JsonElement>? parameters = null, DateTimeOffset? timestamp = null, string? source = null)
+    public SimulatorEvent(string name, ImmutableDictionary<string, JsonElement>? parameters = null, DateTimeOffset? timestamp = null, string? source = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
@@ -437,7 +437,7 @@ public interface IVirtualSerialPortManagementCapability
 
 /// <summary>Immutable context for evaluating one configured fault against a matched response.</summary>
 public sealed record FaultContext(
-    string DeviceId,
+    string SimulatorId,
     string FaultId,
     string RuleId,
     long RuleOccurrence,
@@ -453,8 +453,8 @@ public sealed record FaultDecision(
 
 /// <summary>Extensible strategy for changing a bounded set of outgoing transport envelopes.</summary>
 /// <remarks>
-/// Evaluate synchronously without external I/O. Instances are scoped to one fault in one device
-/// runtime. The engine serializes calls for that device, bounds returned envelopes, and checks
+/// Evaluate synchronously without external I/O. Instances are scoped to one fault in one simulator
+/// runtime. The engine serializes calls for that simulator, bounds returned envelopes, and checks
 /// requested disconnect support before applying the result.
 /// </remarks>
 public interface IFaultInjectionStrategy : IAsyncDisposable

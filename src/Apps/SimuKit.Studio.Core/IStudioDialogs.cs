@@ -10,11 +10,11 @@ namespace SimuKit.Studio.Core;
 /// <summary>UI-neutral file picker and confirmation operations supplied by a desktop composition root.</summary>
 public interface IStudioDialogs
 {
-    /// <summary>Prompts for a new device profile's name and supported transport template.</summary>
-    ValueTask<StudioNewDeviceRequest?> CreateDeviceProfileAsync(CancellationToken cancellationToken = default)
+    /// <summary>Prompts for a new simulator profile's name and supported transport template.</summary>
+    ValueTask<StudioNewSimulatorRequest?> CreateSimulatorProfileAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<StudioNewDeviceRequest?>(null);
+        return ValueTask.FromResult<StudioNewSimulatorRequest?>(null);
     }
     /// <summary>Selects a workspace JSON file to open.</summary>
     string? OpenWorkspace(string? initialDirectory);
@@ -24,8 +24,8 @@ public interface IStudioDialogs
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult(OpenWorkspace(initialDirectory));
     }
-    /// <summary>Selects an external SimuKit device profile JSON file to copy into the active workspace.</summary>
-    ValueTask<string?> OpenDeviceProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
+    /// <summary>Selects an external SimuKit simulator profile JSON file to copy into the active workspace.</summary>
+    ValueTask<string?> OpenSimulatorProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult<string?>(null);
@@ -104,5 +104,5 @@ public interface IStudioDialogs
     }
 }
 
-/// <summary>Transport and display name selected for a new portable device profile.</summary>
-public sealed record StudioNewDeviceRequest(string Name, string Transport);
+/// <summary>Transport and display name selected for a new portable simulator profile.</summary>
+public sealed record StudioNewSimulatorRequest(string Name, string Transport);

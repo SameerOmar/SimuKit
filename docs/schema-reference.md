@@ -4,10 +4,10 @@ JSON is the canonical configuration format. Schemas use JSON Schema Draft 2020-1
 
 | Schema | Validates | Example |
 |---|---|---|
-| [`simulator.schema.json`](../schemas/simulator.schema.json) | Workspace version, device references, settings and plugin-load policy | [`simulator.json`](../profiles/simulator.json) |
-| [`device.schema.json`](../schemas/device.schema.json) | Device selection, state, rules, events and responses | [Cash acceptor](../profiles/cash-acceptor.json), [payment terminal](../profiles/payment-terminal.json) |
+| [`simulator.schema.json`](../schemas/simulator.schema.json) | Workspace version, simulator references, settings and plugin-load policy | [`simulator.json`](../profiles/simulator.json) |
+| [`simulator-profile.schema.json`](../schemas/simulator-profile.schema.json) | Simulator selection, state, rules, events and responses | [Cash acceptor](../profiles/cash-acceptor.json), [payment terminal](../profiles/payment-terminal.json) |
 | [`plugin.schema.json`](../schemas/plugin.schema.json) | Trusted plugin manifest data (validation does not execute the assembly) | [Sample plugin source](../samples/SimuKit.SamplePlugin/README.md) |
-| [`scenario.schema.json`](../schemas/scenario.schema.json) | Multi-device scenario steps and assertions | [`cash-payment.json`](../profiles/scenarios/cash-payment.json) |
+| [`scenario.schema.json`](../schemas/scenario.schema.json) | Multi-simulator scenario steps and assertions | [`cash-payment.json`](../profiles/scenarios/cash-payment.json) |
 | [`recording.schema.json`](../schemas/recording.schema.json) | JSONL capture header/record envelope | [`replay-smoke.jsonl`](../profiles/recordings/replay-smoke.jsonl) |
 | `transport-*.schema.json` | Built-in transport settings | See `schemas/` |
 | `protocol-*.schema.json` | Built-in protocol settings | See `schemas/` |
@@ -24,4 +24,4 @@ dotnet run --project src/Apps/SimuKit.Cli -- validate profiles/payment-terminal.
 dotnet test tests/Unit/SimuKit.Configuration.Tests -c Release
 ```
 
-Validation checks structure and semantic references before allocating device resources. See [configuration loading](configuration-loader.md) for workspace roots, file bounds, diagnostics and overlays. Keep samples and schemas in sync when a profile contract changes; add positive and invalid fixtures.
+Validation checks structure and semantic references before allocating simulator resources. See [configuration loading](configuration-loader.md) for workspace roots, file bounds, diagnostics and overlays. Keep samples and schemas in sync when a profile contract changes; add positive and invalid fixtures.

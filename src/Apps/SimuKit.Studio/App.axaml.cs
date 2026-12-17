@@ -93,21 +93,21 @@ internal sealed class AvaloniaStudioDispatcher : IStudioDispatcher
 // unsupported dialogs safely cancel instead of returning paths or claiming approval.
 internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrustDialogs, IStudioVirtualPortDialogs
 {
-    public async ValueTask<StudioNewDeviceRequest?> CreateDeviceProfileAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<StudioNewSimulatorRequest?> CreateSimulatorProfileAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }) return null;
         global::Avalonia.Controls.Window dialog = new()
         {
-            Title = "Add device", Width = 440, Height = 300, MinWidth = 440, MinHeight = 300,
+            Title = "Add simulator", Width = 440, Height = 300, MinWidth = 440, MinHeight = 300,
             MaxWidth = 440, MaxHeight = 300, CanResize = false,
             WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterOwner,
             Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.Parse("#1B2431"))
         };
-        global::Avalonia.Controls.TextBox name = new() { Text = "New Device", PlaceholderText = "Device name" };
+        global::Avalonia.Controls.TextBox name = new() { Text = "New Simulator", PlaceholderText = "Simulator name" };
         global::Avalonia.Controls.ComboBox transport = new() { ItemsSource = new[] { "HTTP", "Serial" }, SelectedIndex = 0, MinWidth = 120 };
         global::Avalonia.Controls.StackPanel content = new() { Margin = new global::Avalonia.Thickness(20), Spacing = 12 };
-        content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "Create a device profile", FontSize = 20, FontWeight = global::Avalonia.Media.FontWeight.SemiBold });
+        content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "Create a simulator profile", FontSize = 20, FontWeight = global::Avalonia.Media.FontWeight.SemiBold });
         content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "The profile is added to this workspace as an unsaved draft.", Foreground = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.Parse("#A4B2C5")), TextWrapping = global::Avalonia.Media.TextWrapping.Wrap });
         content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "Name" });
         content.Children.Add(name);
@@ -115,12 +115,12 @@ internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrust
         content.Children.Add(transport);
         global::Avalonia.Controls.StackPanel buttons = new() { Orientation = global::Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right, Spacing = 8 };
         global::Avalonia.Controls.Button cancel = new() { Content = "Cancel", MinWidth = 90 };
-        global::Avalonia.Controls.Button create = new() { Content = "Add device", MinWidth = 110, Classes = { "primary" } };
+        global::Avalonia.Controls.Button create = new() { Content = "Add simulator", MinWidth = 110, Classes = { "primary" } };
         cancel.Click += (_, _) => dialog.Close(null);
         create.Click += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(name.Text) && transport.SelectedItem is string selectedTransport)
-                dialog.Close(new StudioNewDeviceRequest(name.Text.Trim(), selectedTransport));
+                dialog.Close(new StudioNewSimulatorRequest(name.Text.Trim(), selectedTransport));
         };
         buttons.Children.Add(cancel);
         buttons.Children.Add(create);
@@ -128,7 +128,7 @@ internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrust
         dialog.Content = content;
         using CancellationTokenRegistration registration = cancellationToken.Register(() =>
             global::Avalonia.Threading.Dispatcher.UIThread.Post(() => dialog.Close(null)));
-        StudioNewDeviceRequest? result = await dialog.ShowDialog<StudioNewDeviceRequest?>(owner).ConfigureAwait(true);
+        StudioNewSimulatorRequest? result = await dialog.ShowDialog<StudioNewSimulatorRequest?>(owner).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
         return result;
     }
@@ -148,15 +148,15 @@ internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrust
         cancellationToken.ThrowIfCancellationRequested();
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
-    public async ValueTask<string?> OpenDeviceProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
+    public async ValueTask<string?> OpenSimulatorProfileAsync(string? initialDirectory, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }) return null;
         IReadOnlyList<IStorageFile> files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             AllowMultiple = false,
-            Title = "Import a SimuKit device profile",
-            FileTypeFilter = [new FilePickerFileType("SimuKit device profile (JSON)") { Patterns = ["*.json"] }]
+            Title = "Import a SimuKit simulator profile",
+            FileTypeFilter = [new FilePickerFileType("SimuKit simulator profile (JSON)") { Patterns = ["*.json"] }]
         }).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
         return files.FirstOrDefault()?.TryGetLocalPath();

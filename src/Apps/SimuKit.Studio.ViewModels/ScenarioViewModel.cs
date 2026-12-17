@@ -86,8 +86,8 @@ public partial class ScenarioViewModel : ObservableObject
     public string ScenarioId => ReadStringProperty(ScenarioJson, "id") ?? "No scenario selected";
     /// <summary>Current step count displayed in the summary.</summary>
     public int StepCount => Steps.Count;
-    /// <summary>Current workspace device count displayed beside the scenario.</summary>
-    public int WorkspaceDeviceCount => _workspace.DashboardDeviceCount;
+    /// <summary>Current workspace simulator count displayed beside the scenario.</summary>
+    public int WorkspaceSimulatorCount => _workspace.DashboardSimulatorCount;
     /// <summary>Last scenario result or a truthful no-run label.</summary>
     public string LastRunLabel
     {
@@ -688,9 +688,9 @@ public partial class ScenarioViewModel : ObservableObject
 
     private void Workspace_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkspaceViewModel.Document) or nameof(WorkspaceViewModel.IsRunning) or nameof(WorkspaceViewModel.DashboardDeviceCount))
+        if (e.PropertyName is nameof(WorkspaceViewModel.Document) or nameof(WorkspaceViewModel.IsRunning) or nameof(WorkspaceViewModel.DashboardSimulatorCount))
         {
-            OnPropertyChanged(nameof(WorkspaceDeviceCount));
+            OnPropertyChanged(nameof(WorkspaceSimulatorCount));
             NotifyDocumentStateChanged();
         }
     }

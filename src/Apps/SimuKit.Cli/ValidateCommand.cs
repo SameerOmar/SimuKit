@@ -27,8 +27,8 @@ internal sealed class ValidateCommand
             throw new CliCommandException(2, "CFG_INVALID", "Workspace validation failed.", result.Diagnostics);
         }
 
-        object details = new { status = "valid", path = result.Value!.SourcePath, name = result.Value.Definition.Name, devices = result.Value.Devices.Length };
-        CliOutput.WriteSuccess(invocation, $"Valid workspace '{result.Value.Definition.Name}' ({result.Value.Devices.Length} devices).", details);
+        object details = new { status = "valid", path = result.Value!.SourcePath, name = result.Value.Definition.Name, simulators = result.Value.Simulators.Length };
+        CliOutput.WriteSuccess(invocation, $"Valid workspace '{result.Value.Definition.Name}' ({result.Value.Simulators.Length} simulators).", details);
         return 0;
     }
 }

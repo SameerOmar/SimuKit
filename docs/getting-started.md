@@ -2,7 +2,7 @@
 
 SimuKit is implemented in this repository and targets .NET 10. The current version is `0.1.0-alpha`; public APIs and schemas can change before a stable release. Examples below run from a fresh checkout on a supported .NET 10 SDK.
 
-## HTTP device
+## HTTP simulator
 
 ```powershell
 dotnet run --project samples/SimuKit.Quickstart.Http
@@ -10,7 +10,7 @@ dotnet run --project samples/SimuKit.Quickstart.Http
 
 This starts a real Kestrel endpoint on loopback and an ephemeral port, posts a fictitious payment to the profile, prints the JSON reply, and shuts down. It needs no credentials, external service, or serial provider. The sample source is in [SimuKit.Quickstart.Http](../samples/SimuKit.Quickstart.Http/README.md).
 
-## In-memory binary device
+## In-memory binary simulator
 
 ```powershell
 dotnet run --project samples/SimuKit.Quickstart.InMemory
@@ -43,4 +43,4 @@ The serial profile requires a real virtual serial pair and the corresponding pro
 
 ## Use from tests
 
-Add project/package references to `SimuKit.Testing` and `SimuKit.Testing.Defaults`, then compose with `SimuKitHost.CreateBuilder().AddDefaultPlugins().LoadDevice(profilePath).StartAsync()`. Use `GetDevice(id).Endpoint` for the bound address and dispose the host with `await using`. Tests should use the in-memory transport when OS serial integration is not required. See [the API reference](api-reference.md).
+Add project/package references to `SimuKit.Testing` and `SimuKit.Testing.Defaults`, then compose with `SimuKitHost.CreateBuilder().AddDefaultPlugins().LoadSimulator(profilePath).StartAsync()`. Use `GetSimulator(id).Endpoint` for the bound address and dispose the host with `await using`. Tests should use the in-memory transport when OS serial integration is not required. See [the API reference](api-reference.md).

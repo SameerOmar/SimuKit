@@ -10,7 +10,7 @@ using SimuKit.Testing;
 
 namespace SimuKit.Scenarios;
 
-/// <summary>Scenario-local data and ready device access available to actions.</summary>
+/// <summary>Scenario-local data and ready simulator access available to actions.</summary>
 public sealed class ScenarioActionContext
 {
     private readonly ScenarioVariableScope _variables;

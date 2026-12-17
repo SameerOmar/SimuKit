@@ -36,11 +36,11 @@ public sealed class SimulationEngineOptionsTests
         Assert.Same(TimeProvider.System, options.TimeProvider);
     }
 
-    /// <summary>Requires aggregate framing bounds and connection/device counts to remain finite.</summary>
+    /// <summary>Requires aggregate framing bounds and connection/Simulator counts to remain finite.</summary>
     [Fact]
     public void RejectsInvalidSessionAndStreamBounds()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SimulationEngineOptions(maximumDevices: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SimulationEngineOptions(maximumSimulators: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SimulationEngineOptions(maximumStreamConnections: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SimulationEngineOptions(maximumFrameBytes: 4096, maximumBufferedBytes: 2048));
     }

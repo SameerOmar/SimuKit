@@ -16,7 +16,7 @@ namespace SimuKit.Protocol.Http;
 public sealed class HttpProtocolPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.protocol.http", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.plugins.protocol.http", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)

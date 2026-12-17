@@ -7,7 +7,7 @@
     <StackPanel Margin="24,20,24,24" Spacing="14">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Spacing="4">
-          <TextBlock Text="HTTP Device Editor" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="HTTP Simulator Editor" FontSize="28" FontWeight="Bold" />
           <TextBlock Text="Configure a loopback HTTP endpoint, inspect the profile's behavior rules, and send requests to a running simulation."
                      Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>

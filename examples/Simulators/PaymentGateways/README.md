@@ -4,8 +4,8 @@ This pack provides ten declarative, synthetic HTTP Simulators: Adyen, Authorize.
 
 ## Contents and use
 
-- `simulator.json` is the canonical combined SimuKit workspace and lists all ten devices.
-- `profiles/` contains one device profile per Simulator, using the repository's current `device.schema.json`, plugin IDs, generic behavior syntax, and expression templates.
+- `simulator.json` is the canonical combined SimuKit workspace and lists all ten simulators.
+- `profiles/` contains one simulator profile per simulator, using the repository's current `simulator-profile.schema.json`, plugin IDs, generic behavior syntax, and expression templates.
 - `tests/` contains the supplied ordered HTTP request fixtures. `PaymentGatewayPackTests` executes these against real, ephemeral loopback SimuKit sessions.
 - `profiles/*.json` also contain webhook payload/signature settings. State-transition actions enqueue asynchronous notifications through the registered `action.webhook.enqueue` plugin; delivery uses a bounded queue and bounded history.
 - `catalog.json` records profile names and vendor API references. Its URLs are documentation links; runtime listeners bind ephemeral ports.

@@ -2,9 +2,9 @@
 
 # SimuKit
 
-**Virtual devices. Real integration tests.**
+**Virtual systems. Real integration tests.**
 
-SimuKit is a .NET 10 framework for configuration-first device simulation and hardware-independent integration testing. JSON profiles define devices; a modular microkernel composes transports, protocols, behavior and providers through public plugin contracts. The current codebase is `0.1.0-alpha`; APIs and schemas remain prerelease.
+SimuKit is an open-source, cross-platform, plugin-based .NET framework for system simulation, protocol emulation, and integration testing. Simulate hardware peripherals, APIs, external services, and communication endpoints using JSON configurations, extensible plugins, graphical editors, and a powerful testing SDK. The current codebase is `0.1.0-alpha`; APIs and schemas remain prerelease.
 
 ## Run the quickstarts
 
@@ -15,13 +15,13 @@ dotnet run --project samples/SimuKit.Quickstart.Http
 dotnet run --project samples/SimuKit.Quickstart.InMemory
 ```
 
-The HTTP sample starts a real loopback Kestrel device and sends a fictitious payment. The in-memory sample explicitly selects a bounded in-process transport and prints the binary cash profile ACK. Neither requires external services or serial drivers.
+The HTTP sample starts a real loopback Kestrel simulator and sends a fictitious payment. The in-memory sample explicitly selects a bounded in-process transport and prints the binary cash profile ACK. Neither requires external services or serial drivers.
 
 For OS-visible serial, install and configure a supported provider and its prerequisites first; SimuKit does not install drivers. See the [serial quickstart and provider guide](docs/getting-started.md#os-visible-serial-device).
 
 ## Payment gateway Simulators
 
-`examples/Simulators/PaymentGateways/` contains ten synthetic, loopback-only payment gateway Simulators, their canonical combined workspace, and ordered API request fixtures. Validate and start them with the CLI:
+`examples/Simulators/PaymentGateways/` contains ten synthetic, loopback-only payment gateway simulators, their canonical combined workspace, and ordered API request fixtures. Validate and start them with the CLI:
 
 ```powershell
 dotnet run --project src/Apps/SimuKit.Cli -- validate examples/Simulators/PaymentGateways/simulator.json

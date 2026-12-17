@@ -11,15 +11,15 @@ public sealed class StudioEventParameterViewModelTests
     [Fact]
     public void GraphicalParameterCommitPreservesUnknownFieldsAndAbsentAllowedValues()
     {
-        StudioDeviceEventViewModel deviceEvent = new("event", "Event", string.Empty,
+        StudioSimulatorEventViewModel simulatorEvent = new("event", "Event", string.Empty,
             "{\"amount\":{\"type\":\"integer\",\"vendorHint\":\"keep\"}}", new JsonObject());
 
-        StudioEventParameterViewModel parameter = Assert.Single(deviceEvent.Parameters);
+        StudioEventParameterViewModel parameter = Assert.Single(simulatorEvent.Parameters);
         Assert.False(parameter.HasAllowedValues);
         parameter.DataType = "number";
-        deviceEvent.CommitParametersFromGraphical();
+        simulatorEvent.CommitParametersFromGraphical();
 
-        JsonObject serialized = JsonNode.Parse(deviceEvent.ParametersJson)!.AsObject();
+        JsonObject serialized = JsonNode.Parse(simulatorEvent.ParametersJson)!.AsObject();
         JsonObject definition = serialized["amount"]!.AsObject();
         Assert.Equal("number", definition["type"]!.GetValue<string>());
         Assert.Equal("keep", definition["vendorHint"]!.GetValue<string>());
@@ -30,15 +30,15 @@ public sealed class StudioEventParameterViewModelTests
     [Fact]
     public void EditingAllowedValuesActivatesConstraintAndInvalidJsonDoesNotReplaceLastGraphicalModel()
     {
-        StudioDeviceEventViewModel deviceEvent = new("event", "Event", string.Empty,
+        StudioSimulatorEventViewModel simulatorEvent = new("event", "Event", string.Empty,
             "{\"amount\":{\"type\":\"integer\",\"allowedValues\":[1,2]}}", new JsonObject());
-        StudioEventParameterViewModel parameter = Assert.Single(deviceEvent.Parameters);
+        StudioEventParameterViewModel parameter = Assert.Single(simulatorEvent.Parameters);
 
         parameter.AllowedValuesJson = "[1,2,3]";
-        deviceEvent.CommitParametersFromGraphical();
-        Assert.Equal("[1,2,3]", JsonNode.Parse(deviceEvent.ParametersJson)!["amount"]!["allowedValues"]!.ToJsonString());
+        simulatorEvent.CommitParametersFromGraphical();
+        Assert.Equal("[1,2,3]", JsonNode.Parse(simulatorEvent.ParametersJson)!["amount"]!["allowedValues"]!.ToJsonString());
 
-        deviceEvent.ParametersJson = "{ invalid";
-        Assert.Same(parameter, Assert.Single(deviceEvent.Parameters));
+        simulatorEvent.ParametersJson = "{ invalid";
+        Assert.Same(parameter, Assert.Single(simulatorEvent.Parameters));
     }
 }

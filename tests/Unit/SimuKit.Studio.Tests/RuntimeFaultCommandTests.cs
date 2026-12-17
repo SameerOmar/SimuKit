@@ -32,7 +32,7 @@ public sealed class RuntimeFaultCommandTests
         viewModel.SelectedProfile = profile;
         StudioFaultDefinitionViewModel editableFault = Assert.Single(viewModel.FaultDefinitions);
         viewModel.Session = simulation.Snapshot;
-        viewModel.SelectedDevice = simulation.Snapshot.Devices[0];
+        viewModel.SelectedSimulator = simulation.Snapshot.Simulators[0];
         viewModel.SelectedDashboardFaultDefinition = editableFault;
         string savedDefinition = viewModel.ProfileJson;
 
@@ -56,12 +56,12 @@ public sealed class RuntimeFaultCommandTests
         Assert.Equal(savedDefinition, viewModel.ProfileJson);
         Assert.Contains("profile definition was retained", viewModel.Status, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("FaultDelayed", Assert.Single(viewModel.RuntimeFaultHistory).Kind);
-        Assert.False(viewModel.SelectedDevice!.Faults.Single().Enabled);
+        Assert.False(viewModel.SelectedSimulator!.Faults.Single().Enabled);
     }
 
     private static StudioSessionSnapshot CreateSnapshot(StudioFaultSnapshot fault, params StudioTraceSnapshot[] trace) =>
         new(Guid.NewGuid(), "Running",
-            [new StudioDeviceSnapshot("payment-terminal", "Payment Terminal", "Ready", "http://127.0.0.1:5000/",
+            [new StudioSimulatorSnapshot("payment-terminal", "Payment Terminal", "Ready", "http://127.0.0.1:5000/",
                 ImmutableDictionary<string, System.Text.Json.JsonElement>.Empty, [], [fault])], trace.ToImmutableArray(), 0);
 
     private sealed class FakeSimulationController(StudioSessionSnapshot snapshot) : IStudioSimulationController
@@ -71,23 +71,23 @@ public sealed class RuntimeFaultCommandTests
         public bool? LastEnabled { get; private set; }
         public bool ClearTraceHistory() => true;
         public Task<StudioSessionSnapshot> StartAsync(string workspacePath, CancellationToken cancellationToken = default) => Task.FromResult(Snapshot);
-        public Task<StudioSessionSnapshot> StartDeviceSessionAsync(string workspacePath, string deviceId, CancellationToken cancellationToken = default) => Task.FromResult(Snapshot);
+        public Task<StudioSessionSnapshot> StartSimulatorSessionAsync(string workspacePath, string simulatorId, CancellationToken cancellationToken = default) => Task.FromResult(Snapshot);
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task StartDeviceAsync(string deviceId, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task StopDeviceAsync(string deviceId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StartSimulatorAsync(string simulatorId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StopSimulatorAsync(string simulatorId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public StudioSessionSnapshot? GetSnapshot() => Snapshot;
-        public Task TriggerEventAsync(string deviceId, string eventId, string parametersJson, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task SetVariableAsync(string deviceId, string name, string valueJson, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task SetFaultAsync(string deviceId, string faultId, bool enabled, CancellationToken cancellationToken = default)
+        public Task TriggerEventAsync(string simulatorId, string eventId, string parametersJson, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetVariableAsync(string simulatorId, string name, string valueJson, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetFaultAsync(string simulatorId, string faultId, bool enabled, CancellationToken cancellationToken = default)
         {
             LastFaultId = faultId;
             LastEnabled = enabled;
-            StudioDeviceSnapshot device = Snapshot.Devices.Single(item => item.Id == deviceId);
-            ImmutableArray<StudioFaultSnapshot> updated = [.. device.Faults.Select(item => item.Id == faultId ? item with { Enabled = enabled } : item)];
-            Snapshot = Snapshot with { Devices = [device with { Faults = updated }] };
+            StudioSimulatorSnapshot Simulator = Snapshot.Simulators.Single(item => item.Id == simulatorId);
+            ImmutableArray<StudioFaultSnapshot> updated = [.. Simulator.Faults.Select(item => item.Id == faultId ? item with { Enabled = enabled } : item)];
+            Snapshot = Snapshot with { Simulators = [Simulator with { Faults = updated }] };
             return Task.CompletedTask;
         }
-        public Task ResetDeviceAsync(string deviceId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ResetSimulatorAsync(string simulatorId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<string> RunScenarioAsync(string scenarioPath, string workspaceRoot, CancellationToken cancellationToken = default) => Task.FromResult("{}");
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

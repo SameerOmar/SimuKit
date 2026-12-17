@@ -14,8 +14,8 @@ public sealed record StudioUserSettings
     public string DefaultWorkspaceLocation { get; init; } = string.Empty;
     /// <summary>Most recently opened workspace paths, newest first.</summary>
     public string[] RecentWorkspaces { get; init; } = [];
-    /// <summary>Most recently selected device profile references.</summary>
-    public string[] RecentDeviceProfiles { get; init; } = [];
+    /// <summary>Most recently selected simulator profile references.</summary>
+    public string[] RecentSimulatorProfiles { get; init; } = [];
     /// <summary>Explicit plugin discovery directories for future plugin catalog refreshes.</summary>
     public string[] PluginDiscoveryDirectories { get; init; } = [];
     /// <summary>Preferred virtual serial provider identifier.</summary>
@@ -28,8 +28,8 @@ public sealed record StudioUserSettings
     public int CommunicationHistoryLimit { get; init; } = 2_000;
     /// <summary>Whether the communication view follows the newest record.</summary>
     public bool TrafficAutoScroll { get; init; } = true;
-    /// <summary>Last non-minimized Studio window width in device-independent pixels.</summary>
+    /// <summary>Last non-minimized Studio window width in simulator-independent pixels.</summary>
     public double WindowWidth { get; init; } = 1536;
-    /// <summary>Last non-minimized Studio window height in device-independent pixels.</summary>
+    /// <summary>Last non-minimized Studio window height in simulator-independent pixels.</summary>
     public double WindowHeight { get; init; } = 1024;
 }

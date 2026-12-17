@@ -8,4 +8,4 @@
 namespace SimuKit.Server.Contracts;
 
 /// <summary>Metadata-only engine trace event.</summary>
-public sealed record TrafficRecordResponse(long Sequence, DateTimeOffset Timestamp, string? DeviceId, string Kind, string? CorrelationId, int? PayloadLength, long? Revision, string? DiagnosticCode);
+public sealed record TrafficRecordResponse(long Sequence, DateTimeOffset Timestamp, string? SimulatorId, string Kind, string? CorrelationId, int? PayloadLength, long? Revision, string? DiagnosticCode);

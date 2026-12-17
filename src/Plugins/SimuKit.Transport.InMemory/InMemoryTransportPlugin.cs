@@ -19,7 +19,7 @@ public sealed class InMemoryTransportPlugin(InMemoryTransportHub hub) : ISimulat
 {
     private readonly InMemoryTransportHub _hub = hub ?? throw new ArgumentNullException(nameof(hub));
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.transport.inmemory", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.transport.inmemory", new Version(1, 0), new Version(2, 0));
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
     {
@@ -125,14 +125,14 @@ public sealed class InMemoryTransportClient : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         _link.ValidatePayload(payload.Length);
-        return _link.ClientToDevice.Writer.WriteAsync(new TransportEnvelope(_link.Address, payload.Span, connectionId, correlationId, timestamp), cancellationToken);
+        return _link.ClientToSimulator.Writer.WriteAsync(new TransportEnvelope(_link.Address, payload.Span, connectionId, correlationId, timestamp), cancellationToken);
     }
 
     /// <summary>Receives simulator output until transport completion or cancellation.</summary>
     public async IAsyncEnumerable<TransportEnvelope> ReceiveAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await foreach (TransportEnvelope? envelope in _link.DeviceToClient.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        await foreach (TransportEnvelope? envelope in _link.SimulatorToClient.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             yield return envelope;
         }
@@ -174,7 +174,7 @@ internal sealed class InMemoryTransportAdapter(InMemoryTransportHub hub, System.
     public async IAsyncEnumerable<TransportEnvelope> ReceiveAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         InMemoryLink link = _link ?? throw new InvalidOperationException("Transport must start before receiving.");
-        await foreach (TransportEnvelope? envelope in link.ClientToDevice.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        await foreach (TransportEnvelope? envelope in link.ClientToSimulator.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             yield return envelope;
         }
@@ -191,7 +191,7 @@ internal sealed class InMemoryTransportAdapter(InMemoryTransportHub hub, System.
         }
 
         link.ValidatePayload(envelope.Payload.Length);
-        return link.DeviceToClient.Writer.WriteAsync(envelope, cancellationToken);
+        return link.SimulatorToClient.Writer.WriteAsync(envelope, cancellationToken);
     }
 
     public ValueTask StopAsync(CancellationToken cancellationToken)
@@ -232,8 +232,8 @@ internal sealed class InMemoryTransportAdapter(InMemoryTransportHub hub, System.
 internal sealed class InMemoryLink(string address, int capacity, int maximumPayloadBytes, Action<InMemoryLink> remove)
 {
     public string Address { get; } = address;
-    public Channel<TransportEnvelope> ClientToDevice { get; } = CreateChannel(capacity);
-    public Channel<TransportEnvelope> DeviceToClient { get; } = CreateChannel(capacity);
+    public Channel<TransportEnvelope> ClientToSimulator { get; } = CreateChannel(capacity);
+    public Channel<TransportEnvelope> SimulatorToClient { get; } = CreateChannel(capacity);
     private int _clientClaimed;
     private int _completed;
     public bool TryClaimClient()
@@ -257,8 +257,8 @@ internal sealed class InMemoryLink(string address, int capacity, int maximumPayl
     {
         if (Interlocked.Exchange(ref _completed, 1) == 0)
         {
-            ClientToDevice.Writer.TryComplete();
-            DeviceToClient.Writer.TryComplete();
+            ClientToSimulator.Writer.TryComplete();
+            SimulatorToClient.Writer.TryComplete();
         }
     }
     public void Remove()

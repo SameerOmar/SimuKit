@@ -15,7 +15,7 @@ internal sealed class TemporaryWorkspace : IDisposable
     {
         Directory.CreateDirectory(_directory);
         WorkspacePath = Path.Combine(_directory, "workspace.json");
-        File.WriteAllText(WorkspacePath, valid ? """{"schemaVersion":"1.0","name":"CLI process fixture","devices":[]}""" : "{}");
+        File.WriteAllText(WorkspacePath, valid ? """{"schemaVersion":"1.0","name":"CLI process fixture","simulators":[]}""" : "{}");
     }
 
     public string WorkspacePath { get; }

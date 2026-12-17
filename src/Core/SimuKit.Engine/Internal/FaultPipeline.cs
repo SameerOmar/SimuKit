@@ -21,15 +21,15 @@ internal sealed class FaultPipeline : IAsyncDisposable
     private readonly ulong _seed;
     private ulong _randomState;
 
-    private FaultPipeline(Fault[] faults, uint configuredSeed, string deviceId)
+    private FaultPipeline(Fault[] faults, uint configuredSeed, string simulatorId)
     {
         _initialFaults = faults;
         _faults = (Fault[])faults.Clone();
-        _seed = StableSeed(configuredSeed, deviceId);
+        _seed = StableSeed(configuredSeed, simulatorId);
         _randomState = _seed;
     }
 
-    public static async ValueTask<FaultPipeline> CreateAsync(JsonElement profile, string deviceId, IExtensionResolver resolver,
+    public static async ValueTask<FaultPipeline> CreateAsync(JsonElement profile, string simulatorId, IExtensionResolver resolver,
         ExtensionContext context, CancellationToken cancellationToken)
     {
         uint configuredSeed = profile.TryGetProperty("behavior", out JsonElement behavior) && behavior.TryGetProperty("seed", out JsonElement seedValue) && seedValue.TryGetInt32(out int value) ? unchecked((uint)value) : 1u;
@@ -47,7 +47,7 @@ internal sealed class FaultPipeline : IAsyncDisposable
                 }
             }
 
-            return new FaultPipeline(faults.ToArray(), configuredSeed, deviceId);
+            return new FaultPipeline(faults.ToArray(), configuredSeed, simulatorId);
         }
         catch
         {
@@ -79,7 +79,7 @@ internal sealed class FaultPipeline : IAsyncDisposable
         return false;
     }
 
-    public IReadOnlyList<TransportEnvelope> Apply(string deviceId, string? ruleId, IReadOnlyList<TransportEnvelope> outgoing,
+    public IReadOnlyList<TransportEnvelope> Apply(string simulatorId, string? ruleId, IReadOnlyList<TransportEnvelope> outgoing,
         Func<string, string?, int?, bool> supports, Action<string, string?, int?> record, string? correlationId)
     {
         if (ruleId is null || outgoing.Count == 0) return outgoing;
@@ -89,7 +89,7 @@ internal sealed class FaultPipeline : IAsyncDisposable
         foreach (Fault fault in _faults)
         {
             if (!fault.Enabled || !StringComparer.Ordinal.Equals(fault.RuleId, ruleId) || (fault.Occurrence is { } expected && expected != occurrence) || NextProbability() >= fault.Probability) continue;
-            FaultDecision decision = fault.Strategy!.Evaluate(new FaultContext(deviceId, fault.ProfileId, ruleId, occurrence, correlationId, responses), fault.Settings);
+            FaultDecision decision = fault.Strategy!.Evaluate(new FaultContext(simulatorId, fault.ProfileId, ruleId, occurrence, correlationId, responses), fault.Settings);
             if (decision.Outgoing.IsDefault) throw new InvalidOperationException($"Fault '{fault.ProfileId}' returned an uninitialized envelope list.");
             if (decision.DelayMilliseconds is < 0 or > 86_400_000) throw new InvalidOperationException($"Fault '{fault.ProfileId}' returned an invalid delay.");
             if (decision.Outgoing.Length > 4096) throw new InvalidOperationException($"Fault '{fault.ProfileId}' exceeded the outbound envelope limit.");
@@ -141,10 +141,10 @@ internal sealed class FaultPipeline : IAsyncDisposable
         return ((value * 2685821657736338717UL) >> 11) * (1.0 / 9007199254740992.0);
     }
 
-    private static ulong StableSeed(uint configuredSeed, string deviceId)
+    private static ulong StableSeed(uint configuredSeed, string simulatorId)
     {
         ulong hash = 14695981039346656037UL ^ configuredSeed;
-        foreach (char character in deviceId) { hash ^= character; hash *= 1099511628211UL; }
+        foreach (char character in simulatorId) { hash ^= character; hash *= 1099511628211UL; }
         return hash == 0 ? 0x9E3779B97F4A7C15UL : hash;
     }
 

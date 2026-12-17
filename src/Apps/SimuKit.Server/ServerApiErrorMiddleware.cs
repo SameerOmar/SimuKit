@@ -45,11 +45,11 @@ internal sealed class ServerApiErrorMiddleware(RequestDelegate next, ILogger<Ser
             ServerApiException api => (api.StatusCode, api.Code, api.Message),
             SimuKitConfigurationException => (StatusCodes.Status400BadRequest, "WORKSPACE_INVALID", "The approved workspace failed configuration validation."),
             ArgumentException => (StatusCodes.Status400BadRequest, "REQUEST_INVALID", "The request contains an invalid value."),
-            KeyNotFoundException => (StatusCodes.Status404NotFound, "DEVICE_NOT_FOUND", "The requested device does not exist in this session."),
+            KeyNotFoundException => (StatusCodes.Status404NotFound, "SIMULATOR_NOT_FOUND", "The requested simulator does not exist in this session."),
             SimulationEngineException engine when engine.Code.StartsWith("CFG_", StringComparison.Ordinal) => (StatusCodes.Status400BadRequest, engine.Code, "The approved workspace failed semantic validation."),
-            SimulationEngineException engine when engine.Code is "DEVICE_VARIABLE_UNKNOWN" or "DEVICE_VARIABLE_TYPE" or "FAULT_NOT_FOUND" => (StatusCodes.Status400BadRequest, engine.Code, "The requested control is not declared by the device profile."),
-            SimulationEngineException engine when engine.Code == "QUEUE_LIMIT" => (StatusCodes.Status429TooManyRequests, engine.Code, "The device command queue is at capacity."),
-            SimulationEngineException engine when engine.Code is "SESSION_NOT_RUNNING" or "DEVICE_STOPPED" or "OUTBOX_STOPPED" => (StatusCodes.Status409Conflict, engine.Code, "The simulation session is not accepting operations."),
+            SimulationEngineException engine when engine.Code is "SIMULATOR_VARIABLE_UNKNOWN" or "SIMULATOR_VARIABLE_TYPE" or "FAULT_NOT_FOUND" => (StatusCodes.Status400BadRequest, engine.Code, "The requested control is not declared by the simulator profile."),
+            SimulationEngineException engine when engine.Code == "QUEUE_LIMIT" => (StatusCodes.Status429TooManyRequests, engine.Code, "The simulator command queue is at capacity."),
+            SimulationEngineException engine when engine.Code is "SESSION_NOT_RUNNING" or "SIMULATOR_STOPPED" or "OUTBOX_STOPPED" => (StatusCodes.Status409Conflict, engine.Code, "The simulation session is not accepting operations."),
             SimulationEngineException engine => (StatusCodes.Status503ServiceUnavailable, engine.Code, "The simulation engine could not complete this operation."),
             _ => (StatusCodes.Status503ServiceUnavailable, "SERVER_OPERATION_FAILED", "The simulation server could not complete the operation.")
         };

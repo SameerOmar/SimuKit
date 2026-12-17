@@ -18,7 +18,7 @@ public sealed class PluginCatalogTests
     [Fact]
     public void CatalogFreezesAndCreatesFreshExtensionInstances()
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
         builder.AddPlugin(new ProbePlugin("fixture.probe", "probe"));
         using PluginCatalog catalog = builder.Build();
 
@@ -36,7 +36,7 @@ public sealed class PluginCatalogTests
     [Fact]
     public void DuplicateExtensionRegistrationIsRejectedWithoutCommittingTheDuplicate()
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
         builder.AddPlugin(new ProbePlugin("fixture.first", "shared.extension"));
 
         PluginHostException exception = Assert.Throws<PluginHostException>(() =>
@@ -52,7 +52,7 @@ public sealed class PluginCatalogTests
     [Fact]
     public void DuplicatePluginIdIsRejected()
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
         builder.AddPlugin(new ProbePlugin("fixture.same", "first.extension"));
 
         PluginHostException exception = Assert.Throws<PluginHostException>(() =>
@@ -67,7 +67,7 @@ public sealed class PluginCatalogTests
     [Fact]
     public void RegistrationFailureDiscardsAllEntriesFromThatPlugin()
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
         PluginHostException exception = Assert.Throws<PluginHostException>(() => builder.AddPlugin(new FailingPlugin()));
 
         Assert.Equal("PLUGIN_REGISTER_FAILED", exception.Diagnostic.Code);
@@ -78,11 +78,11 @@ public sealed class PluginCatalogTests
 
     /// <summary>Rejects incompatible plugins before invoking their registration callback.</summary>
     [Fact]
-    public void IncompatibleStaticPluginIsRejectedBeforeRegistration()
+    public void UnboundedCrossMajorStaticPluginIsRejectedBeforeRegistration()
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
         PluginHostException exception = Assert.Throws<PluginHostException>(() =>
-            builder.AddPlugin(new ProbePlugin("fixture.newer", "newer", minimumContract: new Version(2, 0))));
+            builder.AddPlugin(new ProbePlugin("fixture.newer", "newer", minimumContract: new Version(1, 0))));
 
         Assert.Equal("PLUGIN_VERSION_INCOMPATIBLE", exception.Diagnostic.Code);
     }
@@ -112,7 +112,7 @@ public sealed class PluginCatalogTests
         public ProbePlugin(string id, string extensionId, Version? minimumContract = null)
         {
             _extensionId = extensionId;
-            Descriptor = new PluginDescriptor(id, new Version(1, 0), minimumContract ?? new Version(1, 0));
+            Descriptor = new PluginDescriptor(id, new Version(1, 0), minimumContract ?? new Version(2, 0));
         }
 
         public PluginDescriptor Descriptor
@@ -128,7 +128,7 @@ public sealed class PluginCatalogTests
 
     private sealed class FailingPlugin : ISimulatorPlugin
     {
-        public PluginDescriptor Descriptor { get; } = new("fixture.failure", new Version(1, 0), new Version(1, 0));
+        public PluginDescriptor Descriptor { get; } = new("fixture.failure", new Version(1, 0), new Version(2, 0));
 
         public void Register(IPluginRegistry registry)
         {

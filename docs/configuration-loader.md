@@ -1,6 +1,6 @@
 # Configuration loader (P03)
 
-`SimuKit.Configuration` loads workspace documents (`profiles/simulator.json`), referenced device profiles, and plugin manifests as data. It validates JSON structure against the embedded Draft 2020-12 schemas and performs semantic checks before returning immutable snapshots. It does not start transports, create plugins, or load a manifest's entry assembly.
+`SimuKit.Configuration` loads workspace documents (`profiles/simulator.json`), referenced simulator profiles, and plugin manifests as data. It validates JSON structure against the embedded Draft 2020-12 schemas and performs semantic checks before returning immutable snapshots. It does not start transports, create plugins, or load a manifest's entry assembly.
 
 ## Usage
 
@@ -23,7 +23,7 @@ Workspace overrides and per-profile overrides are JSON object overlays. Objects 
 
 ## Paths and bounds
 
-Relative device-profile references resolve under the workspace root. Parent-directory traversal and symbolic-link/reparse-point paths are rejected. An application may opt in to additional `TrustedFileRoots`; those roots are explicit host policy. Plugin manifest entry assemblies must be relative files beside the manifest and are checked for containment, but are not loaded by this API.
+Relative simulator-profile references resolve under the workspace root. Parent-directory traversal and symbolic-link/reparse-point paths are rejected. An application may opt in to additional `TrustedFileRoots`; those roots are explicit host policy. Plugin manifest entry assemblies must be relative files beside the manifest and are checked for containment, but are not loaded by this API.
 
 Each input document is bounded to 4 MiB by default. Hosts may select a limit from 1 KiB through 64 MiB. JSON comments, trailing commas, duplicate object properties, and nesting deeper than 64 levels are rejected. Diagnostics carry stable codes and JSON pointers and omit input values.
 

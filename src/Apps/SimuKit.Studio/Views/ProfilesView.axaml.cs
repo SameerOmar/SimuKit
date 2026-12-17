@@ -4,7 +4,7 @@ using SimuKit.Studio.ViewModels;
 
 namespace SimuKit.Studio.Views;
 
-/// <summary>Production workspace and device profile management route.</summary>
+/// <summary>Production workspace and simulator profile management route.</summary>
 public partial class ProfilesView : UserControl
 {
     /// <summary>Creates the view for Avalonia's compiled XAML resource loader.</summary>

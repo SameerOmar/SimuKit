@@ -33,10 +33,10 @@ public interface IProtocolAdapter {
     ProtocolDecodeResult Decode(TransportEnvelope completeFrame, ProtocolContext context);
     TransportEnvelope Encode(ProtocolMessage message, ProtocolContext context);
 }
-public interface IDeviceBehaviorAdapter : IAsyncDisposable {
-    ValueTask InitializeAsync(DeviceContext context, CancellationToken ct);
-    ValueTask<DeviceActionPlan> HandleMessageAsync(ProtocolMessage message, DeviceSnapshot snapshot, CancellationToken ct);
-    ValueTask<DeviceActionPlan> HandleEventAsync(DeviceEvent evt, DeviceSnapshot snapshot, CancellationToken ct);
+public interface ISimulatorBehaviorAdapter : IAsyncDisposable {
+    ValueTask InitializeAsync(SimulatorContext context, CancellationToken ct);
+    ValueTask<SimulatorActionPlan> HandleMessageAsync(ProtocolMessage message, SimulatorSnapshot snapshot, CancellationToken ct);
+    ValueTask<SimulatorActionPlan> HandleEventAsync(SimulatorEvent evt, SimulatorSnapshot snapshot, CancellationToken ct);
     ValueTask ResetAsync(CancellationToken ct);
 }
 public interface IVirtualSerialPortProvider {
@@ -69,7 +69,7 @@ public interface IScenarioAction { ValueTask ExecuteAsync(ScenarioActionContext 
 public interface IConfigurationValidator { IReadOnlyList<Diagnostic> Validate(JsonElement settings, ValidationContext context); }
 ```
 
-`IFaultInjectionStrategy` implementations resolve from each fault's `action.plugin` identifier. Evaluation is synchronous and must not perform external I/O. The engine serializes calls per device, bounds returned envelopes, schedules requested delays through its scheduler, checks disconnect capability, and disposes each per-fault instance with the device runtime. Factories should reject invalid settings when created.
+`IFaultInjectionStrategy` implementations resolve from each fault's `action.plugin` identifier. Evaluation is synchronous and must not perform external I/O. The engine serializes calls per simulator, bounds returned envelopes, schedules requested delays through its scheduler, checks disconnect capability, and disposes each per-fault instance with the simulator runtime. Factories should reject invalid settings when created.
 
 `VirtualPortManagementCapabilities` independently reports pair enumeration,
 creation, reservation, owned deletion, and orphan detection. Studio must check
@@ -78,16 +78,16 @@ provider can identify; OS-visible unpaired ports are not evidence of orphaned
 provider resources. Disposing an acquired lease may clean up a pair only when
 the lease reports provider ownership and the caller requested that cleanup.
 
-Additional extensions: middleware (async next delegate, cancellation, order), trace sink, replay provider, report exporter, test assertion provider, storage provider; implement when needed, avoid prematurely freezing unstable signatures. ExtensionDescriptor includes contract type, namespaced ID, version, schema URI/content, UI hints, capabilities and platform support. Context exposes scoped resolver, TimeProvider, diagnostics, safe resource policy; no internal engine state mutation. DeviceActionPlan is declarative, includes proposed state/variable changes, scheduled events, outgoing responses and diagnostics. Core validates bounds and capabilities. ProtocolDecodeResult discriminated outcome valid/invalid; FrameDecodeResult status complete/incomplete/invalid and consumed/examined lengths, frame ownership. Transport capabilities distinguish byte stream, datagram, complete request, correlated response, unsolicited send, disconnect, TLS, control lines and raw wire sends. Optional interfaces expose additional operations, never assume all transports support them.
+Additional extensions: middleware (async next delegate, cancellation, order), trace sink, replay provider, report exporter, test assertion provider, storage provider; implement when needed, avoid prematurely freezing unstable signatures. ExtensionDescriptor includes contract type, namespaced ID, version, schema URI/content, UI hints, capabilities and platform support. Context exposes scoped resolver, TimeProvider, diagnostics, safe resource policy; no internal engine state mutation. SimulatorActionPlan is declarative, includes proposed state/variable changes, scheduled events, outgoing responses and diagnostics. Core validates bounds and capabilities. ProtocolDecodeResult discriminated outcome valid/invalid; FrameDecodeResult status complete/incomplete/invalid and consumed/examined lengths, frame ownership. Transport capabilities distinguish byte stream, datagram, complete request, correlated response, unsolicited send, disconnect, TLS, control lines and raw wire sends. Optional interfaces expose additional operations, never assume all transports support them.
 
 ### Committed actions and outbound webhooks
 
-The optional `ICommittedActionExecutor` capability is resolved per device when a
+The optional `ICommittedActionExecutor` capability is resolved per simulator when a
 validated profile contains plugin actions. The engine invokes it after the
-behavior plan and device snapshot have committed. Executors receive detached,
+behavior plan and simulator snapshot have committed. Executors receive detached,
 secret-redacted request/response/profile context and cannot alter the committed
 state. The `SimuKit.Webhooks` plugin uses this hook to enqueue notifications on a
-bounded per-device queue; HTTP delivery runs asynchronously, retries transient
+bounded per-simulator queue; HTTP delivery runs asynchronously, retries transient
 failures, and stores bounded secret-free history. It composes independent
 `IWebhookPayloadFormatter` and `IWebhookSignatureProvider` extensions, so new
 provider formats do not require engine changes. Invalid request-derived callback
@@ -101,7 +101,7 @@ compatibility claims must remain scoped to the tests that actually use those
 SDKs.
 
 ## Registry and loading
-- Registration key (contract type, canonical ID); reject duplicates, validate ID pattern, case policy ordinal lowercase; registry frozen after host build. Extension factory new instance per device/session unless immutable documented service. Do not expose generic IServiceProvider as unrestricted service locator; give scoped resolver.
+- Registration key (contract type, canonical ID); reject duplicates, validate ID pattern, case policy ordinal lowercase; registry frozen after host build. Extension factory new instance per simulator/session unless immutable documented service. Do not expose generic IServiceProvider as unrestricted service locator; give scoped resolver.
 - Static: composition root registers plugin object or factory via builder. Dynamic: scan explicitly allowed directories for plugin.json, validate path containment and schema, version range and platform, then load entry assembly using dedicated collectible AssemblyLoadContext and AssemblyDependencyResolver. Share canonical public contract assembly from default context to preserve type identity; do not load private copies. Reject missing deps/ambiguous entry type. Registration transactional: stage entries then commit if all valid. Reject incompatible plugins before binding endpoints. Unload only when no live instances/tasks and references released; report if unload not achieved. No hot reload in MVP.
 - Manifest declares ID, version, minimum contract version, entry assembly/type, platform list, dependencies and declared capabilities; runtime descriptor cross-checked. Semantic version API policy: breaking contract changes require major version; add optional interfaces rather than changing existing interface methods. Version and package compatibility checked separately. Never trust manifest as security proof.
 - Configuration schemas supplied by plugin descriptors. Core validates common selection envelope; plugin validators handle settings and capability composition. Studio can render supported schema subset. Do not make core aware of protocol-specific property names.
@@ -168,10 +168,10 @@ Example manifest (`studio-editor.json`):
 ```json
 {
   "schemaVersion": 1,
-  "editorId": "vendor.device-editor",
-  "assembly": "Vendor.DeviceEditor.dll",
-  "contributionType": "Vendor.DeviceEditor.DeviceEditorContribution",
-  "presenterType": "Vendor.DeviceEditor.Avalonia.DeviceEditorPresenter"
+  "editorId": "vendor.simulator-editor",
+  "assembly": "Vendor.SimulatorEditor.dll",
+  "contributionType": "Vendor.SimulatorEditor.SimulatorEditorContribution",
+  "presenterType": "Vendor.SimulatorEditor.Avalonia.SimulatorEditorPresenter"
 }
 ```
 

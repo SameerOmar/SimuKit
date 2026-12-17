@@ -8,7 +8,7 @@
 namespace SimuKit.Studio.Core;
 
 /// <summary>Payload-free traffic observation.</summary>
-public sealed record StudioTraceSnapshot(long Sequence, DateTimeOffset Timestamp, string? DeviceId, string Kind, string? CorrelationId,
+public sealed record StudioTraceSnapshot(long Sequence, DateTimeOffset Timestamp, string? SimulatorId, string Kind, string? CorrelationId,
     int PayloadLength, string? DiagnosticCode)
 {
     /// <summary>Best-effort direction inferred from the trace kind; the trace stores metadata only.</summary>

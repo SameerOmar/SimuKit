@@ -13,7 +13,7 @@ namespace SimuKit.SamplePlugin;
 public sealed class SamplePlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("example.simukit.length-prefixed-echo", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("example.simukit.length-prefixed-echo", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)

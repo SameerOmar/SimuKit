@@ -9,7 +9,7 @@
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="4">
         <TextBlock Text="Fault Injection" FontSize="28" FontWeight="Bold" />
-        <TextBlock Text="Edit saved fault definitions and manage runtime instances for the selected device."
+        <TextBlock Text="Edit saved fault definitions and manage runtime instances for the selected simulator."
                    Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
       </StackPanel>
       <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
@@ -21,7 +21,7 @@
 
     <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
       <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Saved definitions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.FaultDefinitions.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Profile configuration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
-      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Runtime faults" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ActiveRuntimeFaultCount}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Active on selected device" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Runtime faults" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ActiveRuntimeFaultCount}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Active on selected simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
       <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Fault events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.RuntimeFaultHistory.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Bounded session history" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
     </Grid>
 
@@ -100,20 +100,20 @@
       <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,*" RowSpacing="12">
         <Border Classes="panel" Padding="14">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="Runtime instance" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Applied to the active simulation session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel><Button Grid.Column="1" Content="Clear all active" Command="{Binding Workspace.ClearSelectedDeviceFaultsCommand}" IsEnabled="{Binding Workspace.IsRunning}" /></Grid>
-            <ComboBox ItemsSource="{Binding Workspace.RuntimeDeviceOptions}" SelectedItem="{Binding Workspace.SelectedLiveDeviceOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
-            <TextBlock Text="{Binding Workspace.SelectedDevice.Id, FallbackValue='No active runtime device'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="11" />
+            <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="Runtime instance" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Applied to the active simulation session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel><Button Grid.Column="1" Content="Clear all active" Command="{Binding Workspace.ClearSelectedSimulatorFaultsCommand}" IsEnabled="{Binding Workspace.IsRunning}" /></Grid>
+            <ComboBox ItemsSource="{Binding Workspace.RuntimeSimulatorOptions}" SelectedItem="{Binding Workspace.SelectedLiveSimulatorOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
+            <TextBlock Text="{Binding Workspace.SelectedSimulator.Id, FallbackValue='No active runtime simulator'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="11" />
             <TextBlock Text="{Binding Workspace.Status}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 
         <Border Grid.Row="1" Classes="panel" Padding="14">
           <Grid RowDefinitions="Auto,*">
-            <StackPanel Margin="0,0,0,8"><TextBlock Text="Active runtime faults" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Session-scoped instances on the selected device" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
-            <ListBox Grid.Row="1" ItemsSource="{Binding Workspace.SelectedDevice.Faults}" Background="Transparent" BorderThickness="0">
+            <StackPanel Margin="0,0,0,8"><TextBlock Text="Active runtime faults" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Session-scoped instances on the selected simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Workspace.SelectedSimulator.Faults}" Background="Transparent" BorderThickness="0">
               <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioFaultSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Id}" FontWeight="SemiBold" /><CheckBox Grid.Column="1" Content="Active" IsChecked="{Binding Enabled}" IsEnabled="False" VerticalAlignment="Center" /></Grid></Border></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Grid.Row="1" Text="No runtime device selected." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.IsRunning}" IsHitTestVisible="False" />
+            <TextBlock Grid.Row="1" Text="No runtime simulator selected." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.IsRunning}" IsHitTestVisible="False" />
           </Grid>
         </Border>
 

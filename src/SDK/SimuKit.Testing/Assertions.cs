@@ -62,14 +62,14 @@ public sealed record Times
 }
 
 /// <summary>Metadata filter used in ordered sequence assertions.</summary>
-public sealed record TraceExpectation(string Kind, string? DeviceId = null, string? CorrelationId = null)
+public sealed record TraceExpectation(string Kind, string? SimulatorId = null, string? CorrelationId = null)
 {
     /// <summary>Whether the trace record satisfies this expectation.</summary>
     public bool Matches(EngineTraceRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
         return StringComparer.Ordinal.Equals(Kind, record.Kind) &&
-            (DeviceId is null || StringComparer.Ordinal.Equals(DeviceId, record.DeviceId)) &&
+            (SimulatorId is null || StringComparer.Ordinal.Equals(SimulatorId, record.SimulatorId)) &&
             (CorrelationId is null || StringComparer.Ordinal.Equals(CorrelationId, record.CorrelationId));
     }
 }

@@ -20,16 +20,16 @@ namespace SimuKit.Behavior.Generic;
 public sealed class GenericBehaviorPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.behavior.generic", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.behavior.generic", new Version(1, 0), new Version(2, 0));
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        registry.Register<IDeviceBehaviorAdapter>("behavior.generic", new Factory(), new ExtensionDescriptor(typeof(IDeviceBehaviorAdapter), "behavior.generic", "Generic Behavior", new Version(1, 0)));
+        registry.Register<ISimulatorBehaviorAdapter>("behavior.generic", new Factory(), new ExtensionDescriptor(typeof(ISimulatorBehaviorAdapter), "behavior.generic", "Generic Behavior", new Version(1, 0)));
     }
-    private sealed class Factory : IDeviceBehaviorAdapterFactory
+    private sealed class Factory : ISimulatorBehaviorAdapterFactory
     {
-        public IDeviceBehaviorAdapter Create(ExtensionContext context, JsonElement settings)
+        public ISimulatorBehaviorAdapter Create(ExtensionContext context, JsonElement settings)
         {
             return new GenericBehaviorAdapter(context.TimeProvider, context.ReportDiagnostic);
         }
@@ -37,12 +37,12 @@ public sealed class GenericBehaviorPlugin : ISimulatorPlugin
 }
 
 /// <summary>Executes validated declarative rules without loading code or external resources.</summary>
-public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProfileValidator
+public sealed class GenericBehaviorAdapter : ISimulatorBehaviorAdapter, ISimulatorProfileValidator
 {
     private readonly TimeProvider _clock;
     private readonly Action<Diagnostic> _report;
     private Profile? _profile;
-    private string _deviceId = "device";
+    private string _simulatorId = "simulator";
     private ulong _random;
     private long _sequence;
 
@@ -70,13 +70,13 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
     }
 
     /// <inheritdoc />
-    public ValueTask InitializeAsync(DeviceContext context, CancellationToken cancellationToken)
+    public ValueTask InitializeAsync(SimulatorContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
-        _deviceId = context.DeviceId;
+        _simulatorId = context.SimulatorId;
         _profile ??= Profile.ParseFromContextRequired(context, _profile);
-        _random = _profile.Seed ^ StableHash(_deviceId);
+        _random = _profile.Seed ^ StableHash(_simulatorId);
         if (_random == 0)
         {
             _random = 0x9E3779B97F4A7C15UL;
@@ -86,7 +86,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
     }
 
     /// <inheritdoc />
-    public ValueTask<DeviceActionPlan> HandleMessageAsync(ProtocolMessage message, DeviceSnapshot snapshot, CancellationToken cancellationToken)
+    public ValueTask<SimulatorActionPlan> HandleMessageAsync(ProtocolMessage message, SimulatorSnapshot snapshot, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -109,7 +109,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         if (rule is null)
         {
             _report(new Diagnostic("BEHAVIOR_RULE_UNMATCHED", DiagnosticSeverity.Information, "No behavior rule matched the message."));
-            return ValueTask.FromResult(profile.DefaultResponse is null ? new DeviceActionPlan() : ResponsePlan(profile.DefaultResponse, snapshot, message, null, cancellationToken));
+            return ValueTask.FromResult(profile.DefaultResponse is null ? new SimulatorActionPlan() : ResponsePlan(profile.DefaultResponse, snapshot, message, null, cancellationToken));
         }
 
         Diagnostic matchDiagnostic = new Diagnostic("BEHAVIOR_RULE_MATCHED", DiagnosticSeverity.Information, $"Behavior rule matched: {rule.Id}");
@@ -120,16 +120,16 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
     }
 
     /// <inheritdoc />
-    public ValueTask<DeviceActionPlan> HandleEventAsync(DeviceEvent deviceEvent, DeviceSnapshot snapshot, CancellationToken cancellationToken)
+    public ValueTask<SimulatorActionPlan> HandleEventAsync(SimulatorEvent simulatorEvent, SimulatorSnapshot snapshot, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(deviceEvent);
+        ArgumentNullException.ThrowIfNull(simulatorEvent);
         ArgumentNullException.ThrowIfNull(snapshot);
         cancellationToken.ThrowIfCancellationRequested();
         Profile profile = RequireProfile();
-        EventDefinition? definition = profile.Events.FirstOrDefault(item => item.Id == deviceEvent.Name);
+        EventDefinition? definition = profile.Events.FirstOrDefault(item => item.Id == simulatorEvent.Name);
         if (definition is null)
         {
-            throw new InvalidOperationException($"Unknown behavior event '{deviceEvent.Name}'.");
+            throw new InvalidOperationException($"Unknown behavior event '{simulatorEvent.Name}'.");
         }
 
         if (definition.RequiredState is not null && !StringComparer.Ordinal.Equals(definition.RequiredState, snapshot.State))
@@ -137,8 +137,8 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             throw new InvalidOperationException($"Event '{definition.Id}' requires state '{definition.RequiredState}'.");
         }
 
-        definition.ValidateParameters(deviceEvent.Parameters);
-        return ValueTask.FromResult(Execute(definition.Actions, null, null, snapshot, null, deviceEvent.Parameters, cancellationToken));
+        definition.ValidateParameters(simulatorEvent.Parameters);
+        return ValueTask.FromResult(Execute(definition.Actions, null, null, snapshot, null, simulatorEvent.Parameters, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -159,7 +159,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         return _profile ?? throw new InvalidOperationException("Behavior profile must be validated before initialization.");
     }
 
-    private DeviceActionPlan Execute(IReadOnlyList<JsonObject> actions, JsonObject? response, string? transition, DeviceSnapshot snapshot, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
+    private SimulatorActionPlan Execute(IReadOnlyList<JsonObject> actions, JsonObject? response, string? transition, SimulatorSnapshot snapshot, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
     {
         Dictionary<string, JsonNode?> variables = snapshot.Variables.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal);
         string? nextState = transition;
@@ -167,7 +167,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         long sequence = _sequence;
         ImmutableArray<TransportEnvelope>.Builder outgoing = ImmutableArray.CreateBuilder<TransportEnvelope>();
         ImmutableArray<PluginActionRequest>.Builder postCommitActions = ImmutableArray.CreateBuilder<PluginActionRequest>();
-        ImmutableArray<ScheduledDeviceEvent>.Builder scheduledEvents = ImmutableArray.CreateBuilder<ScheduledDeviceEvent>();
+        ImmutableArray<ScheduledSimulatorEvent>.Builder scheduledEvents = ImmutableArray.CreateBuilder<ScheduledSimulatorEvent>();
         foreach (JsonObject action in actions)
         {
             string kind = RequiredString(action, "type");
@@ -207,7 +207,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
 
                     break;
                 case "send":
-                    outgoing.Add(CreateResponse(action, new DeviceSnapshot(snapshot.DeviceId, nextState ?? snapshot.State, variables.ToImmutableDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value), StringComparer.Ordinal), snapshot.Revision), variables, message, parameters, ref random, ref sequence));
+                    outgoing.Add(CreateResponse(action, new SimulatorSnapshot(snapshot.SimulatorId, nextState ?? snapshot.State, variables.ToImmutableDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value), StringComparer.Ordinal), snapshot.Revision), variables, message, parameters, ref random, ref sequence));
                     break;
                 case "callback":
                     {
@@ -230,7 +230,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                             pair => JsonSerializer.SerializeToElement(pair.Value),
                             StringComparer.Ordinal);
                         int delayMs = action["delayMs"]?.GetValue<int>() ?? throw new InvalidOperationException("Scheduled event requires delayMs.");
-                        scheduledEvents.Add(new ScheduledDeviceEvent(new DeviceEvent(eventName, eventParameters, source: "behavior"), TimeSpan.FromMilliseconds(delayMs)));
+                        scheduledEvents.Add(new ScheduledSimulatorEvent(new SimulatorEvent(eventName, eventParameters, source: "behavior"), TimeSpan.FromMilliseconds(delayMs)));
                         break;
                     }
                 case "plugin":
@@ -249,7 +249,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
                         string variableName = RequiredString(action, "variable");
                         JsonObject context = new()
                         {
-                            ["deviceId"] = snapshot.DeviceId,
+                            ["simulatorId"] = snapshot.SimulatorId,
                             ["state"] = nextState ?? snapshot.State,
                             ["variables"] = JsonSerializer.SerializeToNode(variables),
                             ["request"] = message is null ? null : JsonNode.Parse(message.Payload.GetRawText()),
@@ -267,7 +267,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
 
         if (response is not null)
         {
-            DeviceSnapshot responseSnapshot = new DeviceSnapshot(snapshot.DeviceId, nextState ?? snapshot.State,
+            SimulatorSnapshot responseSnapshot = new SimulatorSnapshot(snapshot.SimulatorId, nextState ?? snapshot.State,
                 variables.ToImmutableDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value), StringComparer.Ordinal), snapshot.Revision);
             outgoing.Add(CreateResponse(response, responseSnapshot, variables, message, parameters, ref random, ref sequence));
         }
@@ -275,15 +275,15 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         ImmutableDictionary<string, JsonElement> updated = variables.ToImmutableDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value), StringComparer.Ordinal);
         _random = random;
         _sequence = sequence;
-        return new DeviceActionPlan(nextState, updated, outgoing.ToImmutable(), PostCommitActions: postCommitActions.ToImmutable(), ScheduledEvents: scheduledEvents.ToImmutable());
+        return new SimulatorActionPlan(nextState, updated, outgoing.ToImmutable(), PostCommitActions: postCommitActions.ToImmutable(), ScheduledEvents: scheduledEvents.ToImmutable());
     }
 
-    private DeviceActionPlan ResponsePlan(JsonObject response, DeviceSnapshot snapshot, ProtocolMessage message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
+    private SimulatorActionPlan ResponsePlan(JsonObject response, SimulatorSnapshot snapshot, ProtocolMessage message, IReadOnlyDictionary<string, JsonElement>? parameters, CancellationToken cancellationToken)
     {
         return Execute([], response, null, snapshot, message, parameters, cancellationToken);
     }
 
-    private TransportEnvelope CreateResponse(JsonObject spec, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private TransportEnvelope CreateResponse(JsonObject spec, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         ImmutableDictionary<string, string>.Builder metadata = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
         byte[] body;
@@ -328,7 +328,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         return new TransportEnvelope("simukit.behavior", body, correlationId: message?.CorrelationId, metadata: metadata.ToImmutable());
     }
 
-    private JsonNode? RenderNode(JsonNode? node, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private JsonNode? RenderNode(JsonNode? node, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         if (node is JsonObject obj)
         {
@@ -365,7 +365,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
         return node?.DeepClone();
     }
 
-    private JsonNode? EvaluateNode(JsonNode? node, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private JsonNode? EvaluateNode(JsonNode? node, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         if (node is JsonValue value && value.TryGetValue<string>(out string? text) && text.Contains("${", StringComparison.Ordinal))
         {
@@ -379,12 +379,12 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
 
         return node?.DeepClone();
     }
-    private string EvaluateString(JsonNode? node, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private string EvaluateString(JsonNode? node, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         return EvaluateNode(node, snapshot, variables, message, parameters, ref random, ref sequence)?.GetValue<string>() ?? string.Empty;
     }
 
-    private string Interpolate(string input, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private string Interpolate(string input, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         if (input.Length > 16384)
         {
@@ -428,7 +428,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
 
         return output.ToString();
     }
-    private JsonNode? Evaluate(string expression, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private JsonNode? Evaluate(string expression, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         if (expression.Length > 1024)
         {
@@ -482,9 +482,9 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             return JsonValue.Create(snapshot.State);
         }
 
-        if (value == "device.id")
+        if (value == "simulator.id")
         {
-            return JsonValue.Create(_deviceId);
+            return JsonValue.Create(_simulatorId);
         }
 
         if (value.StartsWith("parameters.", StringComparison.Ordinal))
@@ -534,7 +534,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
 
         throw new InvalidOperationException($"Unsupported expression '{value}'.");
     }
-    private JsonNode? Resolve(string expression, DeviceSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
+    private JsonNode? Resolve(string expression, SimulatorSnapshot snapshot, Dictionary<string, JsonNode?> variables, ProtocolMessage? message, IReadOnlyDictionary<string, JsonElement>? parameters, ref ulong random, ref long sequence)
     {
         return Evaluate(expression, snapshot, variables, message, parameters, ref random, ref sequence);
     }
@@ -622,16 +622,16 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             get; init;
         }
         public BoundedScriptOptions? Scripting { get; private init; }
-        public static Profile ParseFromContextRequired(DeviceContext context, Profile? existing)
+        public static Profile ParseFromContextRequired(SimulatorContext context, Profile? existing)
         {
-            return existing ?? throw new InvalidOperationException("Call ValidateProfile with the full device document before InitializeAsync.");
+            return existing ?? throw new InvalidOperationException("Call ValidateProfile with the full simulator document before InitializeAsync.");
         }
 
         public static Profile Parse(JsonElement document, List<Diagnostic> diagnostics)
         {
             if (document.ValueKind != JsonValueKind.Object)
             {
-                throw new JsonException("Device profile must be a JSON object.");
+                throw new JsonException("Simulator profile must be a JSON object.");
             }
 
             JsonObject root = JsonNode.Parse(document.GetRawText())!.AsObject();
@@ -766,7 +766,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
 
                 if (type == "scheduleEvent" &&
                     (action["event"] is not JsonValue eventNameValue || !eventNameValue.TryGetValue<string>(out string? eventName) || string.IsNullOrWhiteSpace(eventName) ||
-                     action["delayMs"] is not JsonValue delayValue || !delayValue.TryGetValue<int>(out int delayMs) || delayMs < 0 || delayMs > (int)ScheduledDeviceEvent.MaximumDelay.TotalMilliseconds ||
+                     action["delayMs"] is not JsonValue delayValue || !delayValue.TryGetValue<int>(out int delayMs) || delayMs < 0 || delayMs > (int)ScheduledSimulatorEvent.MaximumDelay.TotalMilliseconds ||
                      action["parameters"] is not JsonObject))
                 {
                     diagnostics.Add(Error("BEHAVIOR_SCHEDULED_EVENT_INVALID", "Scheduled event action requires an event ID, an object-valued parameters property, and delayMs between 0 and 86400000.", $"{pointer}/{index}"));
@@ -954,7 +954,7 @@ public sealed class GenericBehaviorAdapter : IDeviceBehaviorAdapter, IDeviceProf
             return new(obj["state"]?.GetValue<string>(), obj["variable"]?.GetValue<string>(), obj["operator"]?.GetValue<string>(), obj["value"]?.DeepClone());
         }
 
-        public bool Matches(DeviceSnapshot snapshot)
+        public bool Matches(SimulatorSnapshot snapshot)
         {
             if (State is not null)
             {

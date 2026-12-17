@@ -36,7 +36,7 @@ internal sealed class TestComposition : IDisposable
             .WithWorkspaceRoot(_root);
         if (_includeCash)
         {
-            builder.ConfigureDevice("cash-acceptor", device => device.SetVirtualPortProvider("virtualport.serialloom"));
+            builder.ConfigureSimulator("cash-acceptor", Simulator => Simulator.SetVirtualPortProvider("virtualport.serialloom"));
         }
 
         if (engineOptions is not null)
@@ -55,7 +55,7 @@ internal sealed class TestComposition : IDisposable
         Directory.CreateDirectory(profileDirectory);
         string payment = FindRepoFile("profiles", "payment-terminal.json");
         File.Copy(payment, Path.Combine(profileDirectory, "payment-terminal.json"));
-        string devices = includeCash
+        string simulators = includeCash
             ? "[{\"profile\":\"profiles/cash-acceptor.json\"},{\"profile\":\"profiles/payment-terminal.json\"}]"
             : "[{\"profile\":\"profiles/payment-terminal.json\"}]";
         if (includeCash)
@@ -63,7 +63,7 @@ internal sealed class TestComposition : IDisposable
             File.Copy(FindRepoFile("profiles", "cash-acceptor.json"), Path.Combine(profileDirectory, "cash-acceptor.json"));
         }
 
-        string workspace = $$"""{"schemaVersion":"1.0","name":"P11 integration","plugins":{"loadExternalPlugins":false},"devices":{{devices}}}""";
+        string workspace = $$"""{"schemaVersion":"1.0","name":"P11 integration","plugins":{"loadExternalPlugins":false},"simulators":{{simulators}}}""";
         string workspacePath = Path.Combine(root, "simulator.json");
         File.WriteAllText(workspacePath, workspace);
         return new TestComposition(root, workspacePath, includeCash);

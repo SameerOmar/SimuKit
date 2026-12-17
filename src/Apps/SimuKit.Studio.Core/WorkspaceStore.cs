@@ -29,7 +29,7 @@ public sealed class WorkspaceStore
             ["name"] = name,
             ["settings"] = new JsonObject { ["randomSeed"] = 12345, ["defaultTimeoutMs"] = 5000 },
             ["plugins"] = new JsonObject { ["loadExternalPlugins"] = false, ["directory"] = "./plugins" },
-            ["devices"] = new JsonArray()
+            ["simulators"] = new JsonArray()
         };
         return new WorkspaceDocument(fullPath, workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), []);
     }
@@ -41,17 +41,29 @@ public sealed class WorkspaceStore
         string fullPath = Path.GetFullPath(path);
         string root = Path.GetDirectoryName(fullPath)!;
         string workspaceJson = await ReadBoundedAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        JsonObject normalized = JsonNode.Parse(workspaceJson) as JsonObject
+            ?? throw new InvalidDataException("Workspace must be a JSON object.");
+        bool hasSimulators = normalized.ContainsKey("simulators");
+        bool hasLegacyDevices = normalized.ContainsKey("devices");
+        if (hasSimulators && hasLegacyDevices && !JsonNode.DeepEquals(normalized["simulators"], normalized["devices"]))
+            throw new InvalidDataException("Workspace contains conflicting 'simulators' and legacy 'devices' collections. Merge them into 'simulators'.");
+        if (hasLegacyDevices)
+        {
+            normalized["simulators"] ??= normalized["devices"]?.DeepClone();
+            normalized.Remove("devices");
+            workspaceJson = normalized.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
         using JsonDocument workspace = JsonDocument.Parse(workspaceJson);
-        if (!workspace.RootElement.TryGetProperty("devices", out JsonElement devices) || devices.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("Workspace must declare a devices array before it can be edited.");
+        if (!workspace.RootElement.TryGetProperty("simulators", out JsonElement simulators) || simulators.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Workspace must declare a simulators array before it can be edited.");
 
         ImmutableArray<WorkspaceProfileDocument>.Builder profiles = ImmutableArray.CreateBuilder<WorkspaceProfileDocument>();
         HashSet<string> references = new(StringComparer.Ordinal);
-        foreach (JsonElement device in devices.EnumerateArray())
+        foreach (JsonElement simulator in simulators.EnumerateArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!device.TryGetProperty("profile", out JsonElement profileElement) || profileElement.ValueKind != JsonValueKind.String)
-                throw new InvalidDataException("Each workspace device must reference one JSON profile file.");
+            if (!simulator.TryGetProperty("profile", out JsonElement profileElement) || profileElement.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException("Each workspace simulator must reference one JSON profile file.");
             string reference = profileElement.GetString()!;
             if (!references.Add(reference)) continue;
             string profilePath = ResolveContainedPath(root, reference);
@@ -62,8 +74,8 @@ public sealed class WorkspaceStore
         return new WorkspaceDocument(fullPath, workspaceJson, profiles.ToImmutable());
     }
 
-    /// <summary>Reads a bounded external profile file and checks its required device identity and transport shape.</summary>
-    public async Task<string> ReadDeviceProfileForImportAsync(string path, CancellationToken cancellationToken = default)
+    /// <summary>Reads a bounded external profile file and checks its required simulator identity and transport shape.</summary>
+    public async Task<string> ReadSimulatorProfileForImportAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string json = await ReadBoundedAsync(Path.GetFullPath(path), cancellationToken).ConfigureAwait(false);
@@ -71,10 +83,10 @@ public sealed class WorkspaceStore
         JsonElement root = profile.RootElement;
         if (root.ValueKind != JsonValueKind.Object ||
             !root.TryGetProperty("id", out JsonElement id) || id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
-            throw new InvalidDataException("A device profile must be a JSON object with a non-empty string id.");
+            throw new InvalidDataException("A simulator profile must be a JSON object with a non-empty string id.");
         if (!root.TryGetProperty("transport", out JsonElement transport) || transport.ValueKind != JsonValueKind.Object ||
             !transport.TryGetProperty("plugin", out JsonElement plugin) || plugin.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(plugin.GetString()))
-            throw new InvalidDataException("A device profile must declare a transport plugin ID.");
+            throw new InvalidDataException("A simulator profile must declare a transport plugin ID.");
         return json;
     }
 

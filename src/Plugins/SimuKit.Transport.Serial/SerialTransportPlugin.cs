@@ -15,7 +15,7 @@ namespace SimuKit.Transport.Serial;
 public sealed class SerialTransportPlugin : ISimulatorPlugin
 {
     /// <inheritdoc />
-    public PluginDescriptor Descriptor { get; } = new("simukit.transport.serial", new Version(1, 0), new Version(1, 0));
+    public PluginDescriptor Descriptor { get; } = new("simukit.transport.serial", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)

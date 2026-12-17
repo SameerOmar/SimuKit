@@ -1,7 +1,7 @@
 # 06 — Transport and virtual endpoint design
 
 ## P16 protocol adapters
-The reference plugin includes opt-in `protocol.modbus-rtu`, `protocol.cctalk`, and `protocol.escpos` subsets. Each adapter consumes one complete frame supplied by transport/framing composition; see the [supported feature matrix and vectors](reference-protocols.md). These adapters do not change transport behavior or imply full device compatibility.
+The reference plugin includes opt-in `protocol.modbus-rtu`, `protocol.cctalk`, and `protocol.escpos` subsets. Each adapter consumes one complete frame supplied by transport/framing composition; see the [supported feature matrix and vectors](reference-protocols.md). These adapters do not change transport behavior or imply full simulator compatibility.
 
 ## Serial transport (required)
 Use System.IO.Ports with one reader and serialized writer per open port. Physical mode opens named simulator-side port, no provider. Virtual mode resolves independent provider and acquires lease, opens simulator endpoint, exposes client endpoint only after readiness. Existing provider leases preconfigured pairs without deleting them. Validate baud/data bits/parity/stop bits/handshake, DTR/RTS consistency, timeouts, platform support, frame limits. Serial read is a stream: do not equate DataReceived/read count with a packet. Prefer asynchronous read with tested cancellation; closing port may be necessary to unblock platform-specific pending reads. Write whole frame through ordered outbox; flush only when required. Distinguish read timeout from framing timeout and simulated no-response. Capture binary without string conversions. Log control line capability gaps rather than claim full electrical fidelity.
@@ -64,7 +64,7 @@ Provider POC matrix: all 256 byte values, bidirectional transfers, concurrent pa
 
 ## HTTP transport (required)
 
-SimuKit.Transport.Http hosts one Kestrel app per device on an explicit IPv4
+SimuKit.Transport.Http hosts one Kestrel app per simulator on an explicit IPv4
 or IPv6 loopback address and port 0 by default. It retrieves the actual bound
 address after startup, never probes for a free port, bounds active requests,
 pending correlations, ingress, callbacks and request/response bodies, and
@@ -95,7 +95,7 @@ limits methods to POST/PUT/PATCH, bounds callback payloads and queues, uses
 the platform's normal TLS validation, and reports outcomes without logging
 callback bodies. Loopback/private targets require explicit
 allowPrivateCallbackTargets: true. Callbacks run on a separate bounded worker
-so they do not hold the device actor or delay the correlated HTTP response.
+so they do not hold the simulator actor or delay the correlated HTTP response.
 DNS names and TLS certificate configuration are not supported yet. See
 [ADR-016](adr/ADR-016-http-transport-correlation-and-callback-policy.md).
 

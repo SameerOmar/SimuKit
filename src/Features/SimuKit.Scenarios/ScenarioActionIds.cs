@@ -10,13 +10,13 @@ namespace SimuKit.Scenarios;
 /// <summary>Stable identifiers for built-in scenario actions and control steps.</summary>
 public static class ScenarioActionIds
 {
-    /// <summary>Waits for a device state.</summary>
+    /// <summary>Waits for a simulator state.</summary>
     public const string WaitForState = "wait.state";
     /// <summary>Waits for a behavior rule match.</summary>
     public const string WaitForRule = "wait.rule";
-    /// <summary>Triggers a named device event.</summary>
+    /// <summary>Triggers a named simulator event.</summary>
     public const string TriggerEvent = "event.trigger";
-    /// <summary>Sets a local scenario variable or a declared device variable.</summary>
+    /// <summary>Sets a local scenario variable or a declared simulator variable.</summary>
     public const string SetVariable = "variable.set";
     /// <summary>Enables a profile-declared fault.</summary>
     public const string SetFault = "fault.set";
@@ -24,7 +24,7 @@ public static class ScenarioActionIds
     public const string ClearFault = "fault.clear";
     /// <summary>Waits using the configured scenario clock.</summary>
     public const string Delay = "delay";
-    /// <summary>Checks a device state or scenario/device variable.</summary>
+    /// <summary>Checks a simulator state or scenario/simulator variable.</summary>
     public const string Assert = "assert";
     /// <summary>Runs isolated branches concurrently.</summary>
     public const string Parallel = "parallel";

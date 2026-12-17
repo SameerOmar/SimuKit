@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-//  <copyright file="DeviceRuntime.cs" company="Excerya">
+//  <copyright file="SimulatorRuntime.cs" company="Excerya">
 //      Author: Sameer Omar
 //      Copyright (c) Excerya. All rights reserved.
 //  </copyright>
@@ -16,14 +16,14 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.Engine.Internal;
 
-internal sealed class DeviceRuntime : IAsyncDisposable
+internal sealed class SimulatorRuntime : IAsyncDisposable
 {
     private readonly Guid _sessionId;
-    private readonly DeviceDefinition _definition;
+    private readonly SimulatorDefinition _definition;
     private readonly ITransportAdapter _transport;
     private readonly IFramingAdapter? _framing;
     private readonly IProtocolAdapter _protocol;
-    private readonly IDeviceBehaviorAdapter _behavior;
+    private readonly ISimulatorBehaviorAdapter _behavior;
     private readonly SimulationEngineOptions _options;
     private readonly EngineTraceBuffer _trace;
     private readonly CancellationTokenSource _lifetime;
@@ -39,7 +39,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     private readonly SemaphoreSlim _framingGate = new(1, 1);
     private readonly string _initialState;
     private readonly ImmutableDictionary<string, JsonElement> _initialVariables;
-    private DeviceSnapshot _snapshot;
+    private SimulatorSnapshot _snapshot;
     private Task? _actorTask;
     private Task? _receiveTask;
     private Action<Diagnostic>? _fatalHandler;
@@ -49,13 +49,13 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     private int _disposed;
     private long _generation;
 
-    private DeviceRuntime(
+    private SimulatorRuntime(
         Guid sessionId,
-        DeviceDefinition definition,
+        SimulatorDefinition definition,
         ITransportAdapter transport,
         IFramingAdapter? framing,
         IProtocolAdapter protocol,
-        IDeviceBehaviorAdapter behavior,
+        ISimulatorBehaviorAdapter behavior,
         SimulationEngineOptions options,
         EngineTraceBuffer trace,
         CancellationToken lifetimeToken,
@@ -84,38 +84,38 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         _faults = faults;
         _postCommitActions = postCommitActions;
         (_initialState, _initialVariables) = ReadInitialState(profileDocument);
-        _snapshot = new DeviceSnapshot(definition.Id, _initialState, _initialVariables);
+        _snapshot = new SimulatorSnapshot(definition.Id, _initialState, _initialVariables);
         _protocolContext = new ProtocolContext(definition.Id, definition.Protocol.Settings.Clone());
         _framingContext = new FramingContext(definition.Id, definition.Framing?.Settings.Clone() ?? EmptyObject());
         _outbox = new OutboundScheduler(
             transport,
             options,
             () => Interlocked.Read(ref _generation),
-            (code, correlation, length) => trace.Record("Diagnostic", definition.Id, correlation, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, "Outbound transport operation failed or was rejected.", SessionId: sessionId, DeviceId: definition.Id, CorrelationId: correlation)),
+            (code, correlation, length) => trace.Record("Diagnostic", definition.Id, correlation, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, "Outbound transport operation failed or was rejected.", SessionId: sessionId, SimulatorId: definition.Id, CorrelationId: correlation)),
             (kind, correlation, length) => trace.Record(kind, definition.Id, correlation, length));
         _scheduledEvents = new ScheduledEventScheduler(options, () => Interlocked.Read(ref _generation), DispatchScheduledEventAsync,
             (code, eventName) => Report(code, "A scheduled behavior event could not be queued or dispatched.", eventName),
             (kind, eventName) => trace.Record(kind, definition.Id, eventName));
     }
 
-    public string DeviceId => _definition.Id;
+    public string SimulatorId => _definition.Id;
     public SimulationEndpoint Endpoint { get; private set; } = null!;
-    public DeviceSnapshot Snapshot => Volatile.Read(ref _snapshot);
+    public SimulatorSnapshot Snapshot => Volatile.Read(ref _snapshot);
     public long Generation => Interlocked.Read(ref _generation);
 
     public IReadOnlyList<Diagnostic> ValidateBehaviorProfile()
     {
-        bool requiresProfile = _behavior is IDeviceProfileValidator || _postCommitActions.Values.Any(action => action is IDeviceProfileValidator);
+        bool requiresProfile = _behavior is ISimulatorProfileValidator || _postCommitActions.Values.Any(action => action is ISimulatorProfileValidator);
         if (requiresProfile && _profileDocument.ValueKind != JsonValueKind.Object)
         {
             return [new Diagnostic("CFG_BEHAVIOR_PROFILE_REQUIRED", DiagnosticSeverity.Error,
-                "A selected behavior or action extension requires the full validated device profile.", JsonPointer: "/behavior")];
+                "A selected behavior or action extension requires the full validated simulator profile.", JsonPointer: "/behavior")];
         }
 
-        IEnumerable<Diagnostic> diagnostics = (_behavior is IDeviceProfileValidator validator ? validator.ValidateProfile(_profileDocument) : [])
-            .Concat(_postCommitActions.Values.OfType<IDeviceProfileValidator>().SelectMany(actionValidator => actionValidator.ValidateProfile(_profileDocument)));
+        IEnumerable<Diagnostic> diagnostics = (_behavior is ISimulatorProfileValidator validator ? validator.ValidateProfile(_profileDocument) : [])
+            .Concat(_postCommitActions.Values.OfType<ISimulatorProfileValidator>().SelectMany(actionValidator => actionValidator.ValidateProfile(_profileDocument)));
         return diagnostics
-            .Select(diagnostic => diagnostic with { SessionId = _sessionId, DeviceId = DeviceId })
+            .Select(diagnostic => diagnostic with { SessionId = _sessionId, SimulatorId = SimulatorId })
             .ToArray();
     }
 
@@ -124,9 +124,9 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         _fatalHandler = fatalHandler;
     }
 
-    public static async ValueTask<DeviceRuntime> CreateAsync(
+    public static async ValueTask<SimulatorRuntime> CreateAsync(
         Guid sessionId,
-        DeviceDefinition definition,
+        SimulatorDefinition definition,
         JsonElement profileDocument,
         IExtensionResolver resolver,
         SimulationEngineOptions options,
@@ -137,8 +137,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         ITransportAdapter? transport = null;
         IFramingAdapter? framing = null;
         IProtocolAdapter? protocol = null;
-        IDeviceBehaviorAdapter? behavior = null;
-        ExtensionContext extensionContext = new ExtensionContext(resolver, options.TimeProvider, diagnostic => trace.Record("PluginDiagnostic", definition.Id, diagnostic: diagnostic with { SessionId = sessionId, DeviceId = definition.Id }));
+        ISimulatorBehaviorAdapter? behavior = null;
+        ExtensionContext extensionContext = new ExtensionContext(resolver, options.TimeProvider, diagnostic => trace.Record("PluginDiagnostic", definition.Id, diagnostic: diagnostic with { SessionId = sessionId, SimulatorId = definition.Id }));
         FaultPipeline? faults = null;
         ImmutableDictionary<string, ICommittedActionExecutor>.Builder postCommitActions = ImmutableDictionary.CreateBuilder<string, ICommittedActionExecutor>(StringComparer.Ordinal);
         try
@@ -151,13 +151,13 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             }
 
             protocol = resolver.Create<IProtocolAdapter>(definition.Protocol.PluginId, definition.Protocol.Settings, extensionContext);
-            behavior = resolver.Create<IDeviceBehaviorAdapter>(definition.Behavior.PluginId, definition.Behavior.Settings, extensionContext);
+            behavior = resolver.Create<ISimulatorBehaviorAdapter>(definition.Behavior.PluginId, definition.Behavior.Settings, extensionContext);
             foreach (string pluginId in EnumeratePostCommitActionPluginIds(profileDocument).Distinct(StringComparer.Ordinal))
             {
                 postCommitActions.Add(pluginId, resolver.Create<ICommittedActionExecutor>(pluginId, EmptyObject(), extensionContext));
             }
 
-            return new DeviceRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, lifetimeToken, profileDocument, faults, postCommitActions.ToImmutable());
+            return new SimulatorRuntime(sessionId, definition, transport, framing, protocol, behavior, options, trace, lifetimeToken, profileDocument, faults, postCommitActions.ToImmutable());
         }
         catch
         {
@@ -172,13 +172,13 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     {
         try
         {
-            Endpoint = await _transport.StartAsync(new TransportStartContext(DeviceId, cancellationToken), cancellationToken).ConfigureAwait(false);
+            Endpoint = await _transport.StartAsync(new TransportStartContext(SimulatorId, cancellationToken), cancellationToken).ConfigureAwait(false);
             _transportStarted = true;
-            _trace.Record("DeviceEndpointReady", DeviceId);
+            _trace.Record("SimulatorEndpointReady", SimulatorId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            throw new AdapterOperationException("TRANSPORT_START_FAILED", "A device transport failed to start.", exception);
+            throw new AdapterOperationException("TRANSPORT_START_FAILED", "A simulator transport failed to start.", exception);
         }
     }
 
@@ -186,12 +186,12 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     {
         try
         {
-            await _behavior.InitializeAsync(new DeviceContext(DeviceId, _behaviorSettings, _options.TimeProvider), cancellationToken).ConfigureAwait(false);
-            _trace.Record("BehaviorInitialized", DeviceId);
+            await _behavior.InitializeAsync(new SimulatorContext(SimulatorId, _behaviorSettings, _options.TimeProvider), cancellationToken).ConfigureAwait(false);
+            _trace.Record("BehaviorInitialized", SimulatorId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            throw new AdapterOperationException("BEHAVIOR_INITIALIZE_FAILED", "A device behavior failed to initialize.", exception);
+            throw new AdapterOperationException("BEHAVIOR_INITIALIZE_FAILED", "A simulator behavior failed to initialize.", exception);
         }
     }
 
@@ -209,9 +209,9 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         await _receiveStarted.Task.WaitAsync(sessionToken).ConfigureAwait(false);
     }
 
-    public async ValueTask TriggerEventAsync(DeviceEvent deviceEvent, CancellationToken cancellationToken)
+    public async ValueTask TriggerEventAsync(SimulatorEvent simulatorEvent, CancellationToken cancellationToken)
     {
-        EventCommand command = new EventCommand(deviceEvent, cancellationToken);
+        EventCommand command = new EventCommand(simulatorEvent, cancellationToken);
         await WriteCommandAsync(command, cancellationToken).ConfigureAwait(false);
         await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -253,7 +253,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         {
             _lifetime.Cancel();
         }
-        catch (AggregateException) { _trace.Record("CancellationCallbackFailed", DeviceId); }
+        catch (AggregateException) { _trace.Record("CancellationCallbackFailed", SimulatorId); }
 
         _mailbox.Writer.TryComplete();
 
@@ -263,30 +263,30 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             {
                 await _transport.StopAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            catch { _trace.Record("TransportStopFailed", DeviceId); }
+            catch { _trace.Record("TransportStopFailed", SimulatorId); }
         }
 
         await ObserveWorkerAsync(_receiveTask).ConfigureAwait(false);
         await ObserveWorkerAsync(_actorTask).ConfigureAwait(false);
         Exception? cleanupFailure = null;
         try { await _scheduledEvents.DisposeAsync().ConfigureAwait(false); }
-        catch (Exception exception) { cleanupFailure = exception; _trace.Record("ScheduledEventsDisposeFailed", DeviceId); }
+        catch (Exception exception) { cleanupFailure = exception; _trace.Record("ScheduledEventsDisposeFailed", SimulatorId); }
         try
         {
             await _outbox.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) { cleanupFailure = exception; _trace.Record("OutboxDisposeFailed", DeviceId); }
+        catch (Exception exception) { cleanupFailure = exception; _trace.Record("OutboxDisposeFailed", SimulatorId); }
 
         try
         {
             await _faults.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("FaultStrategiesDisposeFailed", DeviceId); }
+        catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("FaultStrategiesDisposeFailed", SimulatorId); }
 
         foreach (ICommittedActionExecutor action in _postCommitActions.Values)
         {
             try { await action.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("PostCommitActionDisposeFailed", DeviceId); }
+            catch (Exception exception) { cleanupFailure ??= exception; _trace.Record("PostCommitActionDisposeFailed", SimulatorId); }
         }
 
         try
@@ -298,12 +298,12 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         {
             _framingGate.Dispose();
             _lifetime.Dispose();
-            _trace.Record("DeviceDisposed", DeviceId);
+            _trace.Record("SimulatorDisposed", SimulatorId);
         }
 
         if (cleanupFailure is not null)
         {
-            throw new SimulationEngineException("ENGINE_CLEANUP_FAILED", "One or more device resources failed to dispose.", innerException: cleanupFailure);
+            throw new SimulationEngineException("ENGINE_CLEANUP_FAILED", "One or more simulator resources failed to dispose.", innerException: cleanupFailure);
         }
     }
 
@@ -378,7 +378,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
                     TransportEnvelope envelope = receiver.Current;
                     pendingRead = receiver.MoveNextAsync().AsTask();
-                    _trace.Record("TransportReceived", DeviceId, envelope.CorrelationId, envelope.Payload.Length);
+                    _trace.Record("TransportReceived", SimulatorId, envelope.CorrelationId, envelope.Payload.Length);
                     if (_framing is null)
                     {
                         if (envelope.Payload.Length > _options.MaximumFrameBytes)
@@ -396,7 +396,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                     {
                         if (streamBuffer.Count >= _options.MaximumStreamConnections)
                         {
-                            Report("FRAME_CONNECTION_LIMIT", "Device exceeded its bounded number of stream frame buffers.", envelope.CorrelationId);
+                            Report("FRAME_CONNECTION_LIMIT", "Simulator exceeded its bounded number of stream frame buffers.", envelope.CorrelationId);
                             continue;
                         }
 
@@ -428,7 +428,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
                 if (!cancellationToken.IsCancellationRequested)
                 {
-                    ReportFatal("TRANSPORT_RECEIVE_CLOSED", "A device transport receive loop ended unexpectedly.");
+                    ReportFatal("TRANSPORT_RECEIVE_CLOSED", "A simulator transport receive loop ended unexpectedly.");
                 }
             }
             finally
@@ -441,7 +441,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         }
         catch (Exception)
         {
-            ReportFatal("TRANSPORT_RECEIVE_FAILED", "A device transport receive loop failed.");
+            ReportFatal("TRANSPORT_RECEIVE_FAILED", "A simulator transport receive loop failed.");
         }
     }
 
@@ -576,7 +576,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         {
             while (_mailbox.Reader.TryRead(out ActorCommand? pending))
             {
-                pending.Fail(new OperationCanceledException("Device actor stopped."));
+                pending.Fail(new OperationCanceledException("Simulator actor stopped."));
             }
         }
     }
@@ -585,14 +585,14 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     {
         try
         {
-            DeviceActionPlan plan = await _behavior.HandleMessageAsync(message, Snapshot, cancellationToken).ConfigureAwait(false);
+            SimulatorActionPlan plan = await _behavior.HandleMessageAsync(message, Snapshot, cancellationToken).ConfigureAwait(false);
             await CommitPlanAsync(plan, message.CorrelationId, cancellationToken, message, null).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception) { Report("BEHAVIOR_FAILED", "Device behavior failed while handling a message.", message.CorrelationId); }
+        catch (Exception) { Report("BEHAVIOR_FAILED", "Simulator behavior failed while handling a message.", message.CorrelationId); }
     }
 
-    private async ValueTask ProcessEventAsync(DeviceEvent deviceEvent, int depth, EventCommand? command)
+    private async ValueTask ProcessEventAsync(SimulatorEvent simulatorEvent, int depth, EventCommand? command)
     {
         try
         {
@@ -600,8 +600,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             using CancellationTokenSource linked = command is null
                 ? CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token)
                 : CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, command.CancellationToken);
-            DeviceActionPlan plan = await _behavior.HandleEventAsync(deviceEvent, Snapshot, linked.Token).ConfigureAwait(false);
-            await CommitPlanAsync(plan, null, linked.Token, null, deviceEvent.Name, depth).ConfigureAwait(false);
+            SimulatorActionPlan plan = await _behavior.HandleEventAsync(simulatorEvent, Snapshot, linked.Token).ConfigureAwait(false);
+            await CommitPlanAsync(plan, null, linked.Token, null, simulatorEvent.Name, depth).ConfigureAwait(false);
             command?.Completion.TrySetResult();
         }
         catch (OperationCanceledException) when (command?.CancellationToken.IsCancellationRequested == true)
@@ -614,8 +614,8 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            if (command is not null) command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_EVENT_FAILED", "Device behavior failed while handling an event.", innerException: exception));
-            else Report("BEHAVIOR_EVENT_FAILED", "Scheduled device behavior failed while handling an event.", deviceEvent.Name);
+            if (command is not null) command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_EVENT_FAILED", "Simulator behavior failed while handling an event.", innerException: exception));
+            else Report("BEHAVIOR_EVENT_FAILED", "Scheduled simulator behavior failed while handling an event.", simulatorEvent.Name);
         }
     }
 
@@ -628,9 +628,9 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             await _behavior.ResetAsync(linked.Token).ConfigureAwait(false);
             _faults.Reset();
             long generation = Interlocked.Increment(ref _generation);
-            DeviceSnapshot reset = new DeviceSnapshot(DeviceId, _initialState, _initialVariables, Snapshot.Revision + 1);
+            SimulatorSnapshot reset = new SimulatorSnapshot(SimulatorId, _initialState, _initialVariables, Snapshot.Revision + 1);
             Volatile.Write(ref _snapshot, reset);
-            _trace.Record("DeviceReset", DeviceId, revision: reset.Revision);
+            _trace.Record("SimulatorReset", SimulatorId, revision: reset.Revision);
             _ = generation;
             command.Completion.TrySetResult();
         }
@@ -642,7 +642,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         {
             command.Completion.TrySetCanceled(_lifetime.Token);
         }
-        catch (Exception exception) { command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_RESET_FAILED", "Device behavior reset failed.", innerException: exception)); }
+        catch (Exception exception) { command.Completion.TrySetException(new SimulationEngineException("BEHAVIOR_RESET_FAILED", "Simulator behavior reset failed.", innerException: exception)); }
     }
 
     private void ProcessSetVariable(SetVariableCommand command)
@@ -650,21 +650,21 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         try
         {
             command.CancellationToken.ThrowIfCancellationRequested();
-            DeviceSnapshot current = Snapshot;
+            SimulatorSnapshot current = Snapshot;
             if (!current.Variables.TryGetValue(command.Name, out JsonElement previous))
             {
-                throw new SimulationEngineException("DEVICE_VARIABLE_UNKNOWN", "A runtime variable control named an undeclared variable.");
+                throw new SimulationEngineException("SIMULATOR_VARIABLE_UNKNOWN", "A runtime variable control named an undeclared variable.");
             }
 
             if (previous.ValueKind != JsonValueKind.Null && previous.ValueKind != command.Value.ValueKind)
             {
-                throw new SimulationEngineException("DEVICE_VARIABLE_TYPE", "A runtime variable control changed the declared JSON value type.");
+                throw new SimulationEngineException("SIMULATOR_VARIABLE_TYPE", "A runtime variable control changed the declared JSON value type.");
             }
 
             ImmutableDictionary<string, JsonElement> values = current.Variables.SetItem(command.Name, command.Value.Clone());
-            DeviceSnapshot updated = new DeviceSnapshot(DeviceId, current.State, values, current.Revision + 1);
+            SimulatorSnapshot updated = new SimulatorSnapshot(SimulatorId, current.State, values, current.Revision + 1);
             Volatile.Write(ref _snapshot, updated);
-            _trace.Record("DeviceVariableSet", DeviceId, revision: updated.Revision);
+            _trace.Record("SimulatorVariableSet", SimulatorId, revision: updated.Revision);
             command.Completion.TrySetResult();
         }
         catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
@@ -687,7 +687,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                 throw new SimulationEngineException("FAULT_NOT_FOUND", "A runtime fault control named an undeclared profile fault.");
             }
 
-            _trace.Record(command.Enabled ? "FaultEnabled" : "FaultDisabled", DeviceId);
+            _trace.Record(command.Enabled ? "FaultEnabled" : "FaultDisabled", SimulatorId);
             command.Completion.TrySetResult();
         }
         catch (OperationCanceledException) when (command.CancellationToken.IsCancellationRequested)
@@ -700,21 +700,21 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         }
     }
 
-    private async ValueTask CommitPlanAsync(DeviceActionPlan plan, string? correlationId, CancellationToken cancellationToken, ProtocolMessage? requestMessage, string? eventName, int scheduledDepth = 0)
+    private async ValueTask CommitPlanAsync(SimulatorActionPlan plan, string? correlationId, CancellationToken cancellationToken, ProtocolMessage? requestMessage, string? eventName, int scheduledDepth = 0)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (plan is null)
         {
-            throw new SimulationEngineException("BEHAVIOR_PLAN_INVALID", "Device behavior returned no action plan.");
+            throw new SimulationEngineException("BEHAVIOR_PLAN_INVALID", "Simulator behavior returned no action plan.");
         }
 
         string? matchedRuleId = null;
         foreach (Diagnostic diagnostic in plan.Diagnostics.IsDefault ? [] : plan.Diagnostics)
         {
-            _trace.Record("BehaviorDiagnostic", DeviceId, correlationId, diagnostic: diagnostic with
+            _trace.Record("BehaviorDiagnostic", SimulatorId, correlationId, diagnostic: diagnostic with
             {
                 SessionId = _sessionId,
-                DeviceId = this.DeviceId,
+                SimulatorId = this.SimulatorId,
                 CorrelationId = correlationId ?? diagnostic.CorrelationId
             });
             const string rulePrefix = "Behavior rule matched: ";
@@ -724,7 +724,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             }
         }
 
-        DeviceSnapshot previous = Snapshot;
+        SimulatorSnapshot previous = Snapshot;
         ImmutableDictionary<string, JsonElement>.Builder variables = previous.Variables.ToBuilder();
         if (plan.VariableUpdates is not null)
         {
@@ -734,13 +734,13 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             }
         }
 
-        DeviceSnapshot next = new DeviceSnapshot(DeviceId, plan.TransitionTo ?? previous.State, variables.ToImmutable(), previous.Revision + 1);
+        SimulatorSnapshot next = new SimulatorSnapshot(SimulatorId, plan.TransitionTo ?? previous.State, variables.ToImmutable(), previous.Revision + 1);
         Volatile.Write(ref _snapshot, next);
-        _trace.Record("StateCommitted", DeviceId, correlationId, revision: next.Revision);
+        _trace.Record("StateCommitted", SimulatorId, correlationId, revision: next.Revision);
 
         if (!plan.ScheduledEvents.IsDefaultOrEmpty)
         {
-            foreach (ScheduledDeviceEvent scheduled in plan.ScheduledEvents)
+            foreach (ScheduledSimulatorEvent scheduled in plan.ScheduledEvents)
             {
                 if (scheduledDepth >= _options.MaximumScheduledEventDepth)
                 {
@@ -755,7 +755,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
         if (!plan.Outgoing.IsDefault)
         {
-            IReadOnlyList<TransportEnvelope> effectiveOutgoing = _faults.Apply(DeviceId, matchedRuleId, plan.Outgoing,
+            IReadOnlyList<TransportEnvelope> effectiveOutgoing = _faults.Apply(SimulatorId, matchedRuleId, plan.Outgoing,
                 (capability, correlation, length) =>
                 {
                     if (_transport.Capabilities.Supports(capability))
@@ -766,7 +766,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
                     Report("FAULT_CAPABILITY_UNSUPPORTED", $"Transport does not support the requested '{capability}' fault capability.", correlation);
                     return false;
                 },
-                (kind, correlation, length) => _trace.Record(kind, DeviceId, correlation, length), correlationId);
+                (kind, correlation, length) => _trace.Record(kind, SimulatorId, correlation, length), correlationId);
             foreach (TransportEnvelope envelope in effectiveOutgoing)
             {
                 try
@@ -823,7 +823,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
 
         if (!plan.PostCommitActions.IsDefaultOrEmpty)
         {
-            CommittedActionContext actionContext = new CommittedActionContext(_sessionId, DeviceId, matchedRuleId, eventName,
+            CommittedActionContext actionContext = new CommittedActionContext(_sessionId, SimulatorId, matchedRuleId, eventName,
                 previous, next, requestMessage is null ? null : Redact(requestMessage.Payload), ReadResponsePayload(plan.Outgoing) is { } response ? Redact(response) : null,
                 _profileDocument.ValueKind == JsonValueKind.Object ? Redact(_profileDocument) : _profileDocument.Clone(), _options.TimeProvider.GetUtcNow());
             foreach (PluginActionRequest action in plan.PostCommitActions)
@@ -932,30 +932,30 @@ internal sealed class DeviceRuntime : IAsyncDisposable
     {
         if (_lifetime.IsCancellationRequested)
         {
-            throw new SimulationEngineException("DEVICE_STOPPED", "Device is stopping.");
+            throw new SimulationEngineException("SIMULATOR_STOPPED", "Simulator is stopping.");
         }
 
         try
         {
             await _mailbox.Writer.WriteAsync(command, cancellationToken).ConfigureAwait(false);
         }
-        catch (ChannelClosedException) { throw new SimulationEngineException("DEVICE_STOPPED", "Device is stopping."); }
+        catch (ChannelClosedException) { throw new SimulationEngineException("SIMULATOR_STOPPED", "Simulator is stopping."); }
     }
 
-    private async ValueTask DispatchScheduledEventAsync(DeviceEvent deviceEvent, int depth, CancellationToken cancellationToken)
+    private async ValueTask DispatchScheduledEventAsync(SimulatorEvent simulatorEvent, int depth, CancellationToken cancellationToken)
     {
-        await _mailbox.Writer.WriteAsync(new ScheduledEventCommand(deviceEvent, depth), cancellationToken).ConfigureAwait(false);
+        await _mailbox.Writer.WriteAsync(new ScheduledEventCommand(simulatorEvent, depth), cancellationToken).ConfigureAwait(false);
     }
 
     private void Report(string code, string message, string? correlationId = null)
     {
-        _trace.Record("Diagnostic", DeviceId, correlationId, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, message, SessionId: _sessionId, DeviceId: DeviceId, CorrelationId: correlationId));
+        _trace.Record("Diagnostic", SimulatorId, correlationId, diagnostic: new Diagnostic(code, DiagnosticSeverity.Error, message, SessionId: _sessionId, SimulatorId: SimulatorId, CorrelationId: correlationId));
     }
 
     private void ReportFatal(string code, string message)
     {
-        Diagnostic diagnostic = new Diagnostic(code, DiagnosticSeverity.Error, message, SessionId: _sessionId, DeviceId: DeviceId);
-        _trace.Record("Diagnostic", DeviceId, diagnostic: diagnostic);
+        Diagnostic diagnostic = new Diagnostic(code, DiagnosticSeverity.Error, message, SessionId: _sessionId, SimulatorId: SimulatorId);
+        _trace.Record("Diagnostic", SimulatorId, diagnostic: diagnostic);
         _fatalHandler?.Invoke(diagnostic);
     }
 
@@ -1007,12 +1007,12 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         catch { }
     }
 
-    private async ValueTask DisposeCreatedAsync(IDeviceBehaviorAdapter? behavior, ITransportAdapter? transport)
+    private async ValueTask DisposeCreatedAsync(ISimulatorBehaviorAdapter? behavior, ITransportAdapter? transport)
     {
-        await DisposeCreatedAsync(behavior, transport, _trace, DeviceId).ConfigureAwait(false);
+        await DisposeCreatedAsync(behavior, transport, _trace, SimulatorId).ConfigureAwait(false);
     }
 
-    private static async ValueTask DisposeCreatedAsync(IDeviceBehaviorAdapter? behavior, ITransportAdapter? transport, EngineTraceBuffer trace, string deviceId)
+    private static async ValueTask DisposeCreatedAsync(ISimulatorBehaviorAdapter? behavior, ITransportAdapter? transport, EngineTraceBuffer trace, string simulatorId)
     {
         Exception? failure = null;
         if (behavior is not null)
@@ -1021,7 +1021,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             {
                 await behavior.DisposeAsync().ConfigureAwait(false);
             }
-            catch (Exception exception) { failure = exception; trace.Record("BehaviorDisposeFailed", deviceId); }
+            catch (Exception exception) { failure = exception; trace.Record("BehaviorDisposeFailed", simulatorId); }
         }
 
         if (transport is not null)
@@ -1030,7 +1030,7 @@ internal sealed class DeviceRuntime : IAsyncDisposable
             {
                 await transport.DisposeAsync().ConfigureAwait(false);
             }
-            catch (Exception exception) { failure ??= exception; trace.Record("TransportDisposeFailed", deviceId); }
+            catch (Exception exception) { failure ??= exception; trace.Record("TransportDisposeFailed", simulatorId); }
         }
 
         if (failure is not null)
@@ -1066,9 +1066,9 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         }
     }
 
-    private sealed class EventCommand(DeviceEvent deviceEvent, CancellationToken cancellationToken) : ActorCommand
+    private sealed class EventCommand(SimulatorEvent simulatorEvent, CancellationToken cancellationToken) : ActorCommand
     {
-        public DeviceEvent Event { get; } = deviceEvent;
+        public SimulatorEvent Event { get; } = simulatorEvent;
         public CancellationToken CancellationToken { get; } = cancellationToken;
         public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override void Fail(Exception exception)
@@ -1084,9 +1084,9 @@ internal sealed class DeviceRuntime : IAsyncDisposable
         }
     }
 
-    private sealed class ScheduledEventCommand(DeviceEvent deviceEvent, int depth) : ActorCommand
+    private sealed class ScheduledEventCommand(SimulatorEvent simulatorEvent, int depth) : ActorCommand
     {
-        public DeviceEvent Event { get; } = deviceEvent;
+        public SimulatorEvent Event { get; } = simulatorEvent;
         public int Depth { get; } = depth;
         public override void Fail(Exception exception) { _ = exception; }
     }

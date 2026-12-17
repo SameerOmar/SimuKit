@@ -418,8 +418,8 @@ public sealed class ArchitectureBoundaryTests
         Assert.Contains("WindowStyle=\"None\"", xaml, StringComparison.Ordinal);
         Assert.Contains("studioViews:DashboardView", xaml, StringComparison.Ordinal);
         Assert.Contains("Source=\"Resources/StudioTheme.xaml\"", app, StringComparison.Ordinal);
-        Assert.Contains("ItemsSource=\"{Binding Workspace.DashboardDevices}\"", dashboard, StringComparison.Ordinal);
-        Assert.Contains("DashboardRunningDeviceCount", workspace, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding Workspace.DashboardSimulators}\"", dashboard, StringComparison.Ordinal);
+        Assert.Contains("DashboardRunningSimulatorCount", workspace, StringComparison.Ordinal);
         Assert.Contains("DashboardRuntimeEventCount", workspace, StringComparison.Ordinal);
         Assert.Contains("ItemsSource=\"{Binding Workspace.VisibleTraffic}\"", dashboard, StringComparison.Ordinal);
         Assert.Contains("Communication monitor", dashboard, StringComparison.Ordinal);
@@ -437,7 +437,7 @@ public sealed class ArchitectureBoundaryTests
         string xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/MainWindow.xaml"));
         (string View, string Route)[] routes =
         [
-            ("DevicesView", "device-editor"), ("ProfilesView", "workspace"), ("SerialEditorView", "serial"),
+            ("SimulatorsView", "simulator-editor"), ("ProfilesView", "workspace"), ("SerialEditorView", "serial"),
             ("HttpEditorView", "http"), ("ProtocolDesignerView", "protocol"), ("RulesView", "rules"),
             ("StatesEventsView", "states"), ("LiveControlsView", "events"), ("FaultInjectionView", "faults"),
             ("ScenariosView", "scenarios"), ("PluginsView", "plugins"), ("VirtualPortsView", "ports"),
@@ -452,7 +452,7 @@ public sealed class ArchitectureBoundaryTests
             Assert.Contains($"ConverterParameter={route}", xaml, StringComparison.Ordinal);
         }
 
-        Assert.DoesNotContain("Cash Acceptor", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/DevicesView.xaml")), StringComparison.Ordinal);
+        Assert.DoesNotContain("Cash Acceptor", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/SimulatorsView.xaml")), StringComparison.Ordinal);
         Assert.DoesNotContain("COM10", File.ReadAllText(Path.Combine(RepositoryRoot, "src/Apps/SimuKit.Studio.Wpf.Reference/Views/SerialEditorView.xaml")), StringComparison.Ordinal);
     }
 

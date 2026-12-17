@@ -21,7 +21,7 @@ public sealed class ConfigurationLoadOptions
         IExtensionResolver? extensionResolver = null,
         IReadOnlyDictionary<Uri, JsonElement>? pluginSettingsSchemas = null,
         JsonElement? workspaceOverrides = null,
-        IReadOnlyDictionary<string, JsonElement>? deviceProfileOverrides = null,
+        IReadOnlyDictionary<string, JsonElement>? simulatorProfileOverrides = null,
         int maximumDocumentBytes = 4 * 1024 * 1024)
     {
         if (maximumDocumentBytes is < 1024 or > 64 * 1024 * 1024)
@@ -37,7 +37,7 @@ public sealed class ConfigurationLoadOptions
         PluginSettingsSchemas = (pluginSettingsSchemas ?? new Dictionary<Uri, JsonElement>())
             .ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Clone());
         WorkspaceOverrides = workspaceOverrides?.Clone();
-        DeviceProfileOverrides = (deviceProfileOverrides ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal))
+        SimulatorProfileOverrides = (simulatorProfileOverrides ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal))
             .ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
         MaximumDocumentBytes = maximumDocumentBytes;
     }
@@ -72,13 +72,13 @@ public sealed class ConfigurationLoadOptions
         get;
     }
 
-    /// <summary>Optional device overlays keyed by the exact profile reference in the workspace.</summary>
-    public ImmutableDictionary<string, JsonElement> DeviceProfileOverrides
+    /// <summary>Optional simulator overlays keyed by the exact profile reference in the workspace.</summary>
+    public ImmutableDictionary<string, JsonElement> SimulatorProfileOverrides
     {
         get;
     }
 
-    /// <summary>Maximum size of each workspace, device profile, manifest, or supplied plugin schema.</summary>
+    /// <summary>Maximum size of each workspace, simulator profile, manifest, or supplied plugin schema.</summary>
     public int MaximumDocumentBytes
     {
         get;

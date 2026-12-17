@@ -20,7 +20,7 @@ public sealed class ExampleExtension : ISimulatorPlugin
     {
         get;
     } = new(
-        "example.echo", new Version(1, 0), new Version(1, 0));
+        "example.echo", new Version(1, 0), new Version(2, 0));
 
     /// <inheritdoc />
     public void Register(IPluginRegistry registry)

@@ -46,7 +46,7 @@ internal sealed class SimulationSessionRegistry : IAsyncDisposable
             ExtensionDescriptor[] extensions = _plugins.Catalog.Describe<ITransportAdapter>()
                 .Concat(_plugins.Catalog.Describe<IProtocolAdapter>())
                 .Concat(_plugins.Catalog.Describe<IFramingAdapter>())
-                .Concat(_plugins.Catalog.Describe<IDeviceBehaviorAdapter>())
+                .Concat(_plugins.Catalog.Describe<ISimulatorBehaviorAdapter>())
                 .Concat(_plugins.Catalog.Describe<IVirtualSerialPortProvider>())
                 .OrderBy(extension => extension.Id, StringComparer.Ordinal).ToArray();
             return new PluginCatalogResponse(
@@ -211,21 +211,21 @@ internal sealed class SimulationSessionRegistry : IAsyncDisposable
     public static SessionResponse CreateResponse(ManagedSimulationSession session)
     {
         return new SessionResponse(session.Host.Id, session.Host.EngineSession.Lifecycle.ToString(), session.CreatedAt, session.ExpiresAt,
-            session.Host.EngineSession.Devices.Select(device => ToDeviceResponse(device)).ToArray());
+            session.Host.EngineSession.Simulators.Select(simulator => ToSimulatorResponse(simulator)).ToArray());
     }
 
-    public static DeviceResponse ToDeviceResponse(SimulationDevice device)
+    public static SimulatorResponse ToSimulatorResponse(SimulatorInstance simulator)
     {
-        string endpointAddress = device.Endpoint.Address;
+        string endpointAddress = simulator.Endpoint.Address;
         if (Uri.TryCreate(endpointAddress, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https" or "ws" or "wss" or "tcp" or "udp")
             endpointAddress = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty, Query = string.Empty, Fragment = string.Empty }.Uri.AbsoluteUri;
-        Dictionary<string, string> metadata = device.Endpoint.Metadata
+        Dictionary<string, string> metadata = simulator.Endpoint.Metadata
             .Where(pair => !ContainsSensitiveName(pair.Key) && pair.Key.Length <= 128 && pair.Value.Length <= 512)
             .Take(64)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        return new DeviceResponse(device.Id, device.Snapshot.State, device.Snapshot.Revision, device.Endpoint.Kind, endpointAddress,
+        return new SimulatorResponse(simulator.Id, simulator.Snapshot.State, simulator.Snapshot.Revision, simulator.Endpoint.Kind, endpointAddress,
             metadata,
-            device.Snapshot.Variables.Select(pair => new DeviceVariableResponse(pair.Key, pair.Value.ValueKind.ToString())).ToArray());
+            simulator.Snapshot.Variables.Select(pair => new SimulatorVariableResponse(pair.Key, pair.Value.ValueKind.ToString())).ToArray());
     }
 
     private static bool ContainsSensitiveName(string value)

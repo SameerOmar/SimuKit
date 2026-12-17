@@ -25,7 +25,7 @@ public sealed class ReferenceAdapterTests
     [Fact]
     public void ExtensionSettingsSchemaIdsMatchShippedSchemaDocuments()
     {
-        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0)));
+        PluginCatalogBuilder builder = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0)));
         builder.AddPlugin(new SimuKit.Reference.ReferencePlugins());
         using PluginCatalog catalog = builder.Build();
         IReadOnlyList<ExtensionDescriptor> descriptors = catalog.Describe<IFramingAdapter>();
@@ -47,7 +47,7 @@ public sealed class ReferenceAdapterTests
         using JsonDocument valid = JsonDocument.Parse("{\"durationMs\":25}");
         IFaultInjectionStrategy delay = plugins.Catalog.Create<IFaultInjectionStrategy>("fault.delay", valid.RootElement, Context(plugins));
         TransportEnvelope envelope = new("fake", new byte[] { 0x41 });
-        FaultDecision decision = delay.Evaluate(new FaultContext("device", "fault-1", "rule", 1, null, [envelope]), valid.RootElement);
+        FaultDecision decision = delay.Evaluate(new FaultContext("Simulator", "fault-1", "rule", 1, null, [envelope]), valid.RootElement);
         Assert.Equal(25, decision.DelayMilliseconds);
         Assert.Equal("FaultDelayed", decision.OutcomeCode);
         await delay.DisposeAsync();

@@ -16,7 +16,7 @@ Plugins are trusted C# code running in the host process. Profiles and manifests 
 
    await using SimuKitHost host = await SimuKitHost.CreateBuilder()
        .AddDefaultPlugins([new ExamplePlugin()])
-       .LoadDevice("profiles/example-device.json")
+       .LoadSimulator("profiles/example-simulator.json")
        .StartAsync();
    ```
 

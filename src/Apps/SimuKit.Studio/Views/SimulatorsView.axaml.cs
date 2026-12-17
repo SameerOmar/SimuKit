@@ -4,14 +4,14 @@ using SimuKit.Studio.ViewModels;
 
 namespace SimuKit.Studio.Views;
 
-/// <summary>Production workspace device inventory and runtime inspector.</summary>
-public partial class DevicesView : UserControl
+/// <summary>Production workspace simulator inventory and runtime inspector.</summary>
+public partial class SimulatorsView : UserControl
 {
     /// <summary>Creates the view for Avalonia's compiled XAML resource loader.</summary>
-    public DevicesView() => AvaloniaXamlLoader.Load(this);
+    public SimulatorsView() => AvaloniaXamlLoader.Load(this);
 
     /// <summary>Creates the view bound to the production workspace and simulation services.</summary>
-    public DevicesView(StudioShellViewModel shell) : this()
+    public SimulatorsView(StudioShellViewModel shell) : this()
     {
         ArgumentNullException.ThrowIfNull(shell);
         DataContext = shell;

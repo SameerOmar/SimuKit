@@ -8,13 +8,13 @@
     <StackPanel Margin="24,19,24,22" Spacing="14">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Spacing="4">
-          <TextBlock Text="Live Device Controls" FontSize="28" FontWeight="Bold" />
-          <TextBlock Text="Inspect runtime state and trigger device events without physical hardware."
+          <TextBlock Text="Live Simulator Controls" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Inspect runtime state and trigger simulator events without physical hardware."
                      Foreground="{DynamicResource TextSecondaryBrush}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Content="Reset device" Command="{Binding Workspace.ResetDeviceCommand}"
-                  CommandParameter="{Binding Workspace.SelectedDevice.Id}" IsEnabled="{Binding Workspace.IsRunning}" />
+          <Button Content="Reset simulator" Command="{Binding Workspace.ResetSimulatorCommand}"
+                  CommandParameter="{Binding Workspace.SelectedSimulator.Id}" IsEnabled="{Binding Workspace.IsRunning}" />
           <Button Content="■ Stop session" Command="{Binding Workspace.StopCommand}" IsEnabled="{Binding Workspace.IsRunning}" />
         </StackPanel>
       </Grid>
@@ -23,19 +23,19 @@
         <Border Classes="panel" Padding="15,12">
           <StackPanel Spacing="3"><TextBlock Text="Lifecycle" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBlock Text="{Binding Workspace.RuntimeLifecycleLabel}" FontSize="23" FontWeight="Bold" />
-            <TextBlock Text="{Binding Workspace.SelectedDevice.Name, FallbackValue='No selected device'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.SelectedSimulator.Name, FallbackValue='No selected simulator'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
         </Border>
         <Border Grid.Column="1" Classes="panel" Padding="15,12">
           <StackPanel Spacing="3"><TextBlock Text="State" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-            <TextBlock Text="{Binding Workspace.SelectedDevice.State, FallbackValue='—'}" FontSize="23" FontWeight="Bold" />
-            <TextBlock Text="{Binding Workspace.SelectedDevice.Endpoint, FallbackValue='No active endpoint'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.SelectedSimulator.State, FallbackValue='—'}" FontSize="23" FontWeight="Bold" />
+            <TextBlock Text="{Binding Workspace.SelectedSimulator.Endpoint, FallbackValue='No active endpoint'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
         </Border>
         <Border Grid.Column="2" Classes="panel" Padding="15,12">
           <StackPanel Spacing="3"><TextBlock Text="Runtime variables" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-            <TextBlock Text="{Binding Workspace.SelectedDevice.Variables.Count, FallbackValue=0}" FontSize="23" FontWeight="Bold" />
-            <TextBlock Text="Current device snapshot" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding Workspace.SelectedSimulator.Variables.Count, FallbackValue=0}" FontSize="23" FontWeight="Bold" />
+            <TextBlock Text="Current simulator snapshot" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
         </Border>
       </Grid>
@@ -47,16 +47,16 @@
               <TextBlock Text="Live snapshot from the active simulation session" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-              <TextBlock Text="Device" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <ComboBox Grid.Column="1" Name="LiveDeviceSelector" ItemsSource="{Binding Workspace.RuntimeDeviceOptions}" SelectedItem="{Binding Workspace.SelectedLiveDeviceOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
+              <TextBlock Text="Simulator" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox Grid.Column="1" Name="LiveSimulatorSelector" ItemsSource="{Binding Workspace.RuntimeSimulatorOptions}" SelectedItem="{Binding Workspace.SelectedLiveSimulatorOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
             </Grid>
             <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="12">
               <TextBlock Text="Client endpoint" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBox Grid.Column="1" Name="LiveDeviceEndpoint" Text="{Binding Workspace.SelectedDevice.Endpoint, Mode=OneWay}" IsReadOnly="True" />
+              <TextBox Grid.Column="1" Name="LiveSimulatorEndpoint" Text="{Binding Workspace.SelectedSimulator.Endpoint, Mode=OneWay}" IsReadOnly="True" />
             </Grid>
             <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="12">
               <TextBlock Text="Current state" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedDevice.State, Mode=OneWay}" IsReadOnly="True" />
+              <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedSimulator.State, Mode=OneWay}" IsReadOnly="True" />
             </Grid>
             <Border Grid.Row="4" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
               <Grid RowDefinitions="34,Auto">
@@ -66,7 +66,7 @@
                   <TextBlock Grid.Column="2" Text="Type" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
                 </Grid>
                 <ScrollViewer Grid.Row="1" MaxHeight="170" VerticalScrollBarVisibility="Auto">
-                  <ItemsControl ItemsSource="{Binding Workspace.SelectedDevice.Variables}">
+                  <ItemsControl ItemsSource="{Binding Workspace.SelectedSimulator.Variables}">
                     <ItemsControl.ItemTemplate><DataTemplate>
                       <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="9,8">
                         <Grid ColumnDefinitions="*,*,110"><TextBlock Text="{Binding Key}" FontSize="12" />
@@ -83,7 +83,7 @@
               <TextBox Width="180" Text="{Binding Workspace.VariableName}" PlaceholderText="Variable name" />
               <TextBox Width="200" Text="{Binding Workspace.VariableValueJson}" PlaceholderText="JSON value" FontFamily="Consolas" />
               <Button Content="Set variable" Command="{Binding Workspace.SetVariableCommand}" IsEnabled="{Binding Workspace.IsRunning}" />
-              <Button Content="Reset state" Command="{Binding Workspace.ResetDeviceCommand}" CommandParameter="{Binding Workspace.SelectedDevice.Id}" IsEnabled="{Binding Workspace.IsRunning}" />
+              <Button Content="Reset state" Command="{Binding Workspace.ResetSimulatorCommand}" CommandParameter="{Binding Workspace.SelectedSimulator.Id}" IsEnabled="{Binding Workspace.IsRunning}" />
             </StackPanel>
             <TextBlock Grid.Row="6" Text="{Binding Workspace.Status}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
           </Grid>
@@ -92,9 +92,9 @@
         <Border Grid.Row="1" Classes="panel" Padding="15">
           <StackPanel Spacing="8">
             <StackPanel Spacing="3"><TextBlock Text="Recent events" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock Text="Latest device activity · payloads are not retained in this snapshot" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="Latest simulator activity · payloads are not retained in this snapshot" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
-            <TextBlock Text="No runtime activity has been recorded for this device." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoLiveRecentEvents}" />
+            <TextBlock Text="No runtime activity has been recorded for this simulator." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoLiveRecentEvents}" />
             <ItemsControl ItemsSource="{Binding Workspace.LiveRecentEvents}">
               <ItemsControl.ItemTemplate><DataTemplate>
                 <Grid ColumnDefinitions="90,*,70" ColumnSpacing="8" Margin="0,2">
@@ -126,11 +126,11 @@
                   </Grid>
                 </DataTemplate></ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Text="No event controls are available for this selection." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedDeviceEvents}" />
+              <TextBlock Text="No event controls are available for this selection." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedSimulatorEvents}" />
               <Button Content="▶ Execute event" Classes="primary" HorizontalAlignment="Left" Command="{Binding Workspace.TriggerEventCommand}"
-                      IsEnabled="{Binding Workspace.HasSelectedDeviceEvents}" />
+                      IsEnabled="{Binding Workspace.HasSelectedSimulatorEvents}" />
               <Border Background="#17212D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Padding="10" IsVisible="{Binding Workspace.IsRunning}">
-                <TextBlock Text="Event inputs are validated and dispatched to the selected active device." FontSize="11" Foreground="{DynamicResource SuccessBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="Event inputs are validated and dispatched to the selected active simulator." FontSize="11" Foreground="{DynamicResource SuccessBrush}" TextWrapping="Wrap" />
               </Border>
             </StackPanel>
           </Border>
@@ -140,8 +140,8 @@
               <StackPanel Spacing="3"><TextBlock Text="Fault controls" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock Text="Apply runtime failure conditions. Saved profile definitions are retained." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
               </StackPanel>
-              <TextBlock Text="No runtime faults are declared for this device." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoRuntimeFaults}" />
-              <ItemsControl ItemsSource="{Binding Workspace.SelectedDevice.Faults}" IsVisible="{Binding Workspace.HasRuntimeFaults}">
+              <TextBlock Text="No runtime faults are declared for this simulator." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoRuntimeFaults}" />
+              <ItemsControl ItemsSource="{Binding Workspace.SelectedSimulator.Faults}" IsVisible="{Binding Workspace.HasRuntimeFaults}">
                 <ItemsControl.ItemTemplate><DataTemplate>
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,1">
                     <TextBlock Text="{Binding Id}" VerticalAlignment="Center" FontSize="12" />
@@ -150,7 +150,7 @@
                   </Grid>
                 </DataTemplate></ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Button Content="Clear active faults" HorizontalAlignment="Left" Command="{Binding Workspace.ClearSelectedDeviceFaultsCommand}"
+              <Button Content="Clear active faults" HorizontalAlignment="Left" Command="{Binding Workspace.ClearSelectedSimulatorFaultsCommand}"
                       IsEnabled="{Binding Workspace.IsRunning}" />
             </StackPanel>
           </Border>
@@ -174,7 +174,7 @@
         <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="panel" Padding="12" IsVisible="{Binding Workspace.IsNotRunning}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><StackPanel Spacing="3">
             <TextBlock Text="No active simulation" FontWeight="SemiBold" />
-            <TextBlock Text="Start a workspace simulation to inspect live device state and use event, variable, and fault controls." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="Start a workspace simulation to inspect live simulator state and use event, variable, and fault controls." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
           </StackPanel><Button Grid.Column="1" Content="Start simulation" Classes="primary" Command="{Binding Workspace.StartCommand}" VerticalAlignment="Center" /></Grid>
         </Border>
       </Grid>

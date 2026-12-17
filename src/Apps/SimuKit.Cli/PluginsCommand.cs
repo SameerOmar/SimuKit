@@ -63,7 +63,7 @@ internal sealed class PluginsCommand
             (Name: "transport", Items: resolver.Describe<ITransportAdapter>()),
             (Name: "protocol", Items: resolver.Describe<IProtocolAdapter>()),
             (Name: "framing", Items: resolver.Describe<IFramingAdapter>()),
-            (Name: "behavior", Items: resolver.Describe<IDeviceBehaviorAdapter>()),
+            (Name: "behavior", Items: resolver.Describe<ISimulatorBehaviorAdapter>()),
             (Name: "provider", Items: resolver.Describe<IVirtualSerialPortProvider>())
         }.SelectMany(group => group.Items.Select(item => (object)new
         {

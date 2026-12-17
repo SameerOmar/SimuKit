@@ -8,7 +8,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
           <TextBlock Text="Scenario Designer" FontSize="28" FontWeight="Bold" />
-          <TextBlock Text="Build and validate repeatable device workflows, then run them against an active simulation session."
+          <TextBlock Text="Build and validate repeatable simulator workflows, then run them against an active simulation session."
                      Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" ItemSpacing="8">
@@ -23,7 +23,7 @@
 
       <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
         <Border Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Scenario" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.ScenarioId}" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Scenario.StepCount, StringFormat='{}{0} steps'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,3,0,0" /></StackPanel></Border>
-        <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Devices" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.WorkspaceDeviceCount}" FontSize="24" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="Configured in workspace" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+        <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.WorkspaceSimulatorCount}" FontSize="24" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="Configured in workspace" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
         <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Last run" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.LastRunLabel}" FontSize="24" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="{Binding Scenario.LastRunDetail}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis" /></StackPanel></Border>
       </Grid>
 
@@ -50,7 +50,7 @@
             <Grid Grid.Row="1" ColumnDefinitions="1.2*,92,94,1.25*" Background="#202B39" MinHeight="34">
               <TextBlock Text="Step ID" Margin="8" FontWeight="SemiBold" FontSize="12" />
               <TextBlock Grid.Column="1" Text="Action" Margin="8" FontWeight="SemiBold" FontSize="12" />
-              <TextBlock Grid.Column="2" Text="Device" Margin="8" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Grid.Column="2" Text="Simulator" Margin="8" FontWeight="SemiBold" FontSize="12" />
               <TextBlock Grid.Column="3" Text="Details" Margin="8" FontWeight="SemiBold" FontSize="12" />
             </Grid>
             <ListBox Grid.Row="2" ItemsSource="{Binding Scenario.Steps}" SelectedItem="{Binding Scenario.SelectedStep}" Background="Transparent" BorderThickness="0" Padding="0">
@@ -60,7 +60,7 @@
                     <Grid ColumnDefinitions="1.2*,92,94,1.25*" MinHeight="38">
                       <TextBlock Text="{Binding Id}" Margin="8,10" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" />
                       <TextBlock Grid.Column="1" Text="{Binding ActionId}" Margin="8,10" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="2" Text="{Binding DeviceLabel}" Margin="8,10" FontSize="11" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding SimulatorLabel}" Margin="8,10" FontSize="11" TextTrimming="CharacterEllipsis" />
                       <TextBlock Grid.Column="3" Text="{Binding DetailsLabel}" Margin="8,10" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="Configured action setting values" />
                     </Grid>
                   </Border>

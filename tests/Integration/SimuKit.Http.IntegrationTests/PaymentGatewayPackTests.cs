@@ -31,25 +31,25 @@ public sealed class PaymentGatewayPackTests
             using DefaultPluginSet plugins = DefaultPluginSet.Create();
             (SimulationDefinition definition, string id) = CreateDefinition(profile.RootElement);
             await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog)
-                .WithDeviceProfile(id, profile.RootElement)
+                .WithSimulatorProfile(id, profile.RootElement)
                 .StartAsync()
                 .ConfigureAwait(true);
 
             using HttpClient client = new HttpClient
             {
-                BaseAddress = new Uri(session.GetDevice(id).Endpoint.Address),
+                BaseAddress = new Uri(session.GetSimulator(id).Endpoint.Address),
                 Timeout = TimeSpan.FromSeconds(15)
             };
             if (fixture.RootElement.TryGetProperty("setupEvent", out JsonElement setupEvent))
             {
-                await session.GetDevice(id).TriggerEventAsync(new DeviceEvent(setupEvent.GetString()!)).ConfigureAwait(true);
+                await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent(setupEvent.GetString()!)).ConfigureAwait(true);
             }
 
             foreach (JsonElement step in fixture.RootElement.GetProperty("steps").EnumerateArray())
             {
                 if (step.TryGetProperty("triggerEvent", out JsonElement eventName))
                 {
-                    await session.GetDevice(id).TriggerEventAsync(new DeviceEvent(eventName.GetString()!)).ConfigureAwait(true);
+                    await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent(eventName.GetString()!)).ConfigureAwait(true);
                     continue;
                 }
 
@@ -70,7 +70,7 @@ public sealed class PaymentGatewayPackTests
                 }
 
                 if (step.TryGetProperty("expectedFixtureStatus", out JsonElement expectedState)
-                    && session.GetDevice(id).Snapshot.Variables.TryGetValue("status", out JsonElement actualState))
+                    && session.GetSimulator(id).Snapshot.Variables.TryGetValue("status", out JsonElement actualState))
                 {
                     Assert.Equal(expectedState.GetString(), actualState.GetString());
                 }
@@ -88,12 +88,12 @@ public sealed class PaymentGatewayPackTests
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         (SimulationDefinition definition, string id) = CreateDefinition(profile.RootElement);
         await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog)
-            .WithDeviceProfile(id, profile.RootElement)
+            .WithSimulatorProfile(id, profile.RootElement)
             .StartAsync()
             .ConfigureAwait(true);
         using HttpClient client = new HttpClient
         {
-            BaseAddress = new Uri(session.GetDevice(id).Endpoint.Address),
+            BaseAddress = new Uri(session.GetSimulator(id).Endpoint.Address),
             Timeout = TimeSpan.FromSeconds(10)
         };
 
@@ -106,7 +106,7 @@ public sealed class PaymentGatewayPackTests
         }
 
         await ResetAndCreateAsync(session, id, client, createPath).ConfigureAwait(true);
-        await session.GetDevice(id).TriggerEventAsync(new DeviceEvent("DeclinePayments")).ConfigureAwait(true);
+        await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent("DeclinePayments")).ConfigureAwait(true);
         using (HttpResponseMessage declined = await client.PostAsync(confirmPath, new StringContent(string.Empty)).ConfigureAwait(true))
         {
             Assert.Equal(HttpStatusCode.PaymentRequired, declined.StatusCode);
@@ -115,7 +115,7 @@ public sealed class PaymentGatewayPackTests
         }
 
         await ResetAndCreateAsync(session, id, client, createPath).ConfigureAwait(true);
-        await session.GetDevice(id).TriggerEventAsync(new DeviceEvent("PendingPayments")).ConfigureAwait(true);
+        await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent("PendingPayments")).ConfigureAwait(true);
         using (HttpResponseMessage pending = await client.PostAsync(confirmPath, new StringContent(string.Empty)).ConfigureAwait(true))
         {
             Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
@@ -124,7 +124,7 @@ public sealed class PaymentGatewayPackTests
         }
 
         await ResetAndCreateAsync(session, id, client, createPath).ConfigureAwait(true);
-        await session.GetDevice(id).TriggerEventAsync(new DeviceEvent("ErrorPayments")).ConfigureAwait(true);
+        await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent("ErrorPayments")).ConfigureAwait(true);
         using (HttpResponseMessage upstreamError = await client.PostAsync(confirmPath, new StringContent(string.Empty)).ConfigureAwait(true))
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, upstreamError.StatusCode);
@@ -133,12 +133,12 @@ public sealed class PaymentGatewayPackTests
         using JsonDocument delayedProfile = AddShortDelayFault(profile);
         (SimulationDefinition delayedDefinition, string delayedId) = CreateDefinition(delayedProfile.RootElement);
         await using SimulationSession delayedSession = await new SimulationBuilder(delayedDefinition, plugins.Catalog)
-            .WithDeviceProfile(delayedId, delayedProfile.RootElement)
+            .WithSimulatorProfile(delayedId, delayedProfile.RootElement)
             .StartAsync()
             .ConfigureAwait(true);
         using HttpClient delayedClient = new HttpClient
         {
-            BaseAddress = new Uri(delayedSession.GetDevice(delayedId).Endpoint.Address),
+            BaseAddress = new Uri(delayedSession.GetSimulator(delayedId).Endpoint.Address),
             Timeout = TimeSpan.FromSeconds(10)
         };
         await ResetAndCreateAsync(delayedSession, delayedId, delayedClient, createPath).ConfigureAwait(true);
@@ -151,7 +151,7 @@ public sealed class PaymentGatewayPackTests
 
     private static async Task ResetAndCreateAsync(SimulationSession session, string id, HttpClient client, string createPath)
     {
-        await session.GetDevice(id).TriggerEventAsync(new DeviceEvent("ResetFixture")).ConfigureAwait(true);
+        await session.GetSimulator(id).TriggerEventAsync(new SimulatorEvent("ResetFixture")).ConfigureAwait(true);
         using HttpResponseMessage created = await client.PostAsync(createPath, new StringContent(string.Empty)).ConfigureAwait(true);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
     }
@@ -214,12 +214,12 @@ public sealed class PaymentGatewayPackTests
     {
         using JsonDocument empty = JsonDocument.Parse("{}");
         JsonElement transport = profile.GetProperty("transport");
-        DeviceDefinition device = new DeviceDefinition(
+        SimulatorDefinition Simulator = new SimulatorDefinition(
             profile.GetProperty("id").GetString()!,
             profile.GetProperty("name").GetString()!,
             new PluginSelection(transport.GetProperty("plugin").GetString()!, transport.GetProperty("settings")),
             new PluginSelection(profile.GetProperty("protocol").GetProperty("plugin").GetString()!, empty.RootElement),
             new PluginSelection(profile.GetProperty("behavior").GetProperty("plugin").GetString()!, empty.RootElement));
-        return (new SimulationDefinition("1.0", "payment-gateway-fixture", ImmutableArray.Create(device)), device.Id);
+        return (new SimulationDefinition("1.0", "payment-gateway-fixture", ImmutableArray.Create(Simulator)), Simulator.Id);
     }
 }

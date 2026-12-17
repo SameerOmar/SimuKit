@@ -76,7 +76,7 @@ internal sealed class EngineTraceBuffer(int capacity, Guid sessionId, TimeProvid
         return signal.WaitAsync(cancellationToken);
     }
 
-    public void Record(string kind, string? deviceId = null, string? correlationId = null, int? payloadLength = null, long? revision = null, Diagnostic? diagnostic = null)
+    public void Record(string kind, string? simulatorId = null, string? correlationId = null, int? payloadLength = null, long? revision = null, Diagnostic? diagnostic = null)
     {
         TaskCompletionSource<long> changed;
         long sequence;
@@ -89,7 +89,7 @@ internal sealed class EngineTraceBuffer(int capacity, Guid sessionId, TimeProvid
             }
 
             sequence = ++_sequence;
-            _entries.Enqueue(new EngineTraceRecord(sequence, timeProvider.GetUtcNow(), sessionId, deviceId, kind, correlationId, payloadLength, revision, diagnostic));
+            _entries.Enqueue(new EngineTraceRecord(sequence, timeProvider.GetUtcNow(), sessionId, simulatorId, kind, correlationId, payloadLength, revision, diagnostic));
             changed = _changed;
             _changed = NewSignal();
         }

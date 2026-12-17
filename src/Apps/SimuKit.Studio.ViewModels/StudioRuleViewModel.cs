@@ -440,9 +440,9 @@ public partial class StudioRuleActionViewModel : ObservableObject
     /// <summary>Supported generic actions plus the current extension action, when unknown to this editor.</summary>
     public IReadOnlyList<string> ActionTypes => SupportedActionTypes.Contains(Type, StringComparer.Ordinal)
         ? SupportedActionTypes : [.. SupportedActionTypes, Type];
-    /// <summary>Whether this action targets a declared device variable.</summary>
+    /// <summary>Whether this action targets a declared simulator variable.</summary>
     public bool IsVariableAction => Type is "setVariable" or "increment" or "script";
-    /// <summary>Whether this action sets the device state.</summary>
+    /// <summary>Whether this action sets the simulator state.</summary>
     public bool IsStateAction => Type == "setState";
     /// <summary>Whether the value remains a free-form JSON editor.</summary>
     public bool IsValueJsonAction => Type is not ("setState" or "script");

@@ -116,12 +116,12 @@ public sealed class StudioUserSettingsService : IStudioUserSettingsService
         ValidateText(settings.DefaultWorkspaceLocation, nameof(settings.DefaultWorkspaceLocation), 4096);
         ValidateText(settings.PreferredVirtualPortProvider, nameof(settings.PreferredVirtualPortProvider), 256);
         ValidateList(settings.RecentWorkspaces, nameof(settings.RecentWorkspaces), 20, 4096);
-        ValidateList(settings.RecentDeviceProfiles, nameof(settings.RecentDeviceProfiles), 50, 512);
+        ValidateList(settings.RecentSimulatorProfiles, nameof(settings.RecentSimulatorProfiles), 50, 512);
         ValidateList(settings.PluginDiscoveryDirectories, nameof(settings.PluginDiscoveryDirectories), 32, 4096);
         return settings with
         {
             RecentWorkspaces = settings.RecentWorkspaces.Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToArray(),
-            RecentDeviceProfiles = settings.RecentDeviceProfiles.Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray(),
+            RecentSimulatorProfiles = settings.RecentSimulatorProfiles.Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray(),
             PluginDiscoveryDirectories = settings.PluginDiscoveryDirectories.Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray()
         };
     }

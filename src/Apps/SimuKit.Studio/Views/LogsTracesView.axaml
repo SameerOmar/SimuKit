@@ -30,14 +30,14 @@
         <Grid RowDefinitions="Auto,Auto,*,Auto">
           <StackPanel Margin="0,0,0,10"><TextBlock Text="Communication trace" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{Binding Workspace.TraceSessionLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0" /></StackPanel>
           <Grid Grid.Row="1" ColumnDefinitions="*,*,*,1.2*" ColumnSpacing="8" Margin="0,0,0,8">
-            <StackPanel><TextBlock Text="Device" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficDeviceOptions}" SelectedItem="{Binding Workspace.SelectedTrafficDevice}" /></StackPanel>
+            <StackPanel><TextBlock Text="Simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficSimulatorOptions}" SelectedItem="{Binding Workspace.SelectedTrafficSimulator}" /></StackPanel>
             <StackPanel Grid.Column="1"><TextBlock Text="Direction" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficDirectionOptions}" SelectedItem="{Binding Workspace.SelectedTrafficDirection}" /></StackPanel>
             <StackPanel Grid.Column="2"><TextBlock Text="Message type" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><ComboBox ItemsSource="{Binding Workspace.TrafficMessageTypeOptions}" SelectedItem="{Binding Workspace.SelectedTrafficMessageType}" /></StackPanel>
             <StackPanel Grid.Column="3"><TextBlock Text="Metadata search" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" /><TextBox Text="{Binding Workspace.TrafficFilter, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Text or sequence" /></StackPanel>
           </Grid>
           <Grid Grid.Row="2" RowDefinitions="Auto,*">
             <Grid ColumnDefinitions="126,115,78,*,90" Background="#202B39" MinHeight="34">
-              <TextBlock Text="Time" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="1" Text="Device" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="2" Text="Dir" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="3" Text="Message type / correlation" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="4" Text="Bytes" Margin="8" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Text="Time" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="1" Text="Simulator" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="2" Text="Dir" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="3" Text="Message type / correlation" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="4" Text="Bytes" Margin="8" FontWeight="SemiBold" FontSize="12" />
             </Grid>
             <Grid Grid.Row="1">
               <ListBox x:Name="TraceList" ItemsSource="{Binding Workspace.VisibleTraffic}" SelectedItem="{Binding Workspace.SelectedTrafficRecord}"
@@ -51,7 +51,7 @@
                     <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2">
                       <Grid ColumnDefinitions="126,115,78,*,90" MinHeight="34">
                         <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" Margin="8,5" FontFamily="Consolas" FontSize="11" />
-                        <TextBlock Grid.Column="1" Text="{Binding DeviceId}" Margin="8,5" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding SimulatorId}" Margin="8,5" FontSize="11" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2" Text="{Binding Direction}" Margin="8,5" FontSize="11" />
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" Margin="8,5"><TextBlock Text="{Binding Kind}" FontSize="11" /><TextBlock Text="{Binding CorrelationId}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" /></StackPanel>
                         <TextBlock Grid.Column="4" Text="{Binding PayloadLength}" Margin="8,5" FontSize="11" />

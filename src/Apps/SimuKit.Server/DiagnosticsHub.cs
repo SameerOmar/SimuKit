@@ -41,7 +41,7 @@ internal sealed class DiagnosticsHub(SimulationSessionRegistry sessions) : Hub
                 foreach (EngineTraceRecord record in snapshot.Records.Where(record => record.Sequence > cursor))
                 {
                     cursor = record.Sequence;
-                    TrafficRecordResponse trace = new(record.Sequence, record.Timestamp, record.DeviceId, record.Kind, record.CorrelationId,
+                    TrafficRecordResponse trace = new(record.Sequence, record.Timestamp, record.SimulatorId, record.Kind, record.CorrelationId,
                         record.PayloadLength, record.SnapshotRevision, record.Diagnostic?.Code);
                     string target = record.Diagnostic is null ? "Trace" : "Diagnostic";
                     await Clients.Caller.SendAsync(target, trace, cancellationToken).ConfigureAwait(false);

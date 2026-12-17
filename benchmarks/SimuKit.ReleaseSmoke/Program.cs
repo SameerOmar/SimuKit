@@ -19,7 +19,7 @@ using DefaultPluginSet plugins = DefaultPluginSet.Create();
 SimulationSession memorySession = await StartProfileAsync(cashProfile.RootElement, "transport.memory", plugins).ConfigureAwait(false);
 await using (memorySession.ConfigureAwait(false))
 {
-    await using InMemoryTransportClient client = plugins.InMemory.Connect(memorySession.GetDevice("cash-acceptor").Endpoint);
+    await using InMemoryTransportClient client = plugins.InMemory.Connect(memorySession.GetSimulator("cash-acceptor").Endpoint);
     using CancellationTokenSource deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
     await using IAsyncEnumerator<TransportEnvelope> reader = client.ReceiveAsync(deadline.Token).GetAsyncEnumerator(deadline.Token);
     async ValueTask ExchangeAsync()
@@ -37,7 +37,7 @@ await using (memorySession.ConfigureAwait(false))
 SimulationSession httpSession = await StartProfileAsync(paymentProfile.RootElement, "transport.http", plugins).ConfigureAwait(false);
 await using (httpSession.ConfigureAwait(false))
 {
-    using HttpClient client = new HttpClient { BaseAddress = new Uri(httpSession.GetDevice("payment-terminal").Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
+    using HttpClient client = new HttpClient { BaseAddress = new Uri(httpSession.GetSimulator("payment-terminal").Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
     async ValueTask ExchangeAsync()
     {
         using HttpResponseMessage response = await client.PostAsJsonAsync("api/payments", new { amount = 1.25m }).ConfigureAwait(false);
@@ -55,15 +55,15 @@ static async ValueTask<SimulationSession> StartProfileAsync(JsonElement profile,
     JsonElement protocol = profile.GetProperty("protocol");
     JsonElement behavior = profile.GetProperty("behavior");
     JsonElement? framing = profile.TryGetProperty("framing", out JsonElement frame) ? frame : null;
-    DeviceDefinition device = new DeviceDefinition(
+    SimulatorDefinition simulator = new SimulatorDefinition(
         profile.GetProperty("id").GetString()!,
         profile.GetProperty("name").GetString()!,
         new PluginSelection(transportId, transportSettings),
         new PluginSelection(protocol.GetProperty("plugin").GetString()!, protocol.TryGetProperty("settings", out JsonElement protocolSettings) ? protocolSettings : empty.RootElement),
         new PluginSelection(behavior.GetProperty("plugin").GetString()!, behavior.TryGetProperty("settings", out JsonElement behaviorSettings) ? behaviorSettings : empty.RootElement),
         framing is JsonElement frameValue ? new PluginSelection(frameValue.GetProperty("plugin").GetString()!, frameValue.GetProperty("settings")) : null);
-    SimulationDefinition definition = new SimulationDefinition("1.0", "release-benchmark", ImmutableArray.Create(device));
-    return await new SimulationBuilder(definition, plugins.Catalog).WithDeviceProfile(device.Id, profile).StartAsync().ConfigureAwait(false);
+    SimulationDefinition definition = new SimulationDefinition("1.0", "release-benchmark", ImmutableArray.Create(simulator));
+    return await new SimulationBuilder(definition, plugins.Catalog).WithSimulatorProfile(simulator.Id, profile).StartAsync().ConfigureAwait(false);
 }
 
 static async ValueTask<string> MeasureAsync(string name, Func<ValueTask> exchange, int warmup, int count)

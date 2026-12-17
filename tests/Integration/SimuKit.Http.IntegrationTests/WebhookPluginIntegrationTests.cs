@@ -54,20 +54,20 @@ public sealed class WebhookPluginIntegrationTests
                 profileNode["webhooks"]!["callbackUrl"] = callback;
                 using JsonDocument profile = JsonDocument.Parse(profileNode.ToJsonString());
                 using JsonDocument fixture = JsonDocument.Parse(await File.ReadAllBytesAsync(fixturePath).ConfigureAwait(true));
-                (SimulationDefinition definition, string deviceId) = CreateDefinition(profile.RootElement);
+                (SimulationDefinition definition, string simulatorId) = CreateDefinition(profile.RootElement);
                 await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog)
-                    .WithDeviceProfile(deviceId, profile.RootElement)
+                    .WithSimulatorProfile(simulatorId, profile.RootElement)
                     .StartAsync()
                     .ConfigureAwait(true);
-                using HttpClient api = new HttpClient { BaseAddress = new Uri(session.GetDevice(deviceId).Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
+                using HttpClient api = new HttpClient { BaseAddress = new Uri(session.GetSimulator(simulatorId).Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
 
                 if (fixture.RootElement.TryGetProperty("setupEvent", out JsonElement setupEvent))
-                    await session.GetDevice(deviceId).TriggerEventAsync(new DeviceEvent(setupEvent.GetString()!)).ConfigureAwait(true);
+                    await session.GetSimulator(simulatorId).TriggerEventAsync(new SimulatorEvent(setupEvent.GetString()!)).ConfigureAwait(true);
                 foreach (JsonElement step in fixture.RootElement.GetProperty("steps").EnumerateArray())
                 {
                     if (step.TryGetProperty("triggerEvent", out JsonElement eventName))
                     {
-                        await session.GetDevice(deviceId).TriggerEventAsync(new DeviceEvent(eventName.GetString()!)).ConfigureAwait(true);
+                        await session.GetSimulator(simulatorId).TriggerEventAsync(new SimulatorEvent(eventName.GetString()!)).ConfigureAwait(true);
                         continue;
                     }
 
@@ -77,11 +77,11 @@ public sealed class WebhookPluginIntegrationTests
                 }
 
                 if (id == "braintree")
-                    await session.GetDevice(deviceId).TriggerEventAsync(new DeviceEvent("SettleTransaction")).ConfigureAwait(true);
+                    await session.GetSimulator(simulatorId).TriggerEventAsync(new SimulatorEvent("SettleTransaction")).ConfigureAwait(true);
 
                 ReceivedWebhook notification = await WaitForWebhookAsync(received, id, TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 VerifySignature(id, callback, notification, profile.RootElement.GetProperty("webhooks"));
-                ImmutableArray<PluginActionHistoryEntry> history = await WaitForDeliveredHistoryAsync(session.GetDevice(deviceId), TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                ImmutableArray<PluginActionHistoryEntry> history = await WaitForDeliveredHistoryAsync(session.GetSimulator(simulatorId), TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 Assert.Contains(history, entry => entry.Status is "Delivered" or "DuplicateDelivered");
             }
         }
@@ -131,17 +131,17 @@ public sealed class WebhookPluginIntegrationTests
                 profileNode["webhooks"]!["maxAttempts"] = 3;
                 profileNode["webhooks"]!["retryDelaysMs"] = new JsonArray(0, 0);
                 using JsonDocument profile = JsonDocument.Parse(profileNode.ToJsonString());
-                (SimulationDefinition definition, string deviceId) = CreateDefinition(profile.RootElement);
+                (SimulationDefinition definition, string simulatorId) = CreateDefinition(profile.RootElement);
                 await using SimulationSession session = await new SimulationBuilder(definition, plugins.Catalog)
-                    .WithDeviceProfile(deviceId, profile.RootElement).StartAsync().ConfigureAwait(true);
-                using HttpClient api = new HttpClient { BaseAddress = new Uri(session.GetDevice(deviceId).Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
-                await session.GetDevice(deviceId).TriggerEventAsync(new DeviceEvent("ResetFixture")).ConfigureAwait(true);
+                    .WithSimulatorProfile(simulatorId, profile.RootElement).StartAsync().ConfigureAwait(true);
+                using HttpClient api = new HttpClient { BaseAddress = new Uri(session.GetSimulator(simulatorId).Endpoint.Address), Timeout = TimeSpan.FromSeconds(10) };
+                await session.GetSimulator(simulatorId).TriggerEventAsync(new SimulatorEvent("ResetFixture")).ConfigureAwait(true);
                 using HttpRequestMessage request = PaymentGatewayPackTests.CreateRequest(createIntent);
                 using HttpResponseMessage response = await api.SendAsync(request).ConfigureAwait(true);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
                 string finalStatus = mode switch { "drop" => "Dropped", "duplicate" => "DuplicateDelivered", "retry" or "malformed" or "invalid-signature" => "Delivered", _ => "Failed" };
-                ImmutableArray<PluginActionHistoryEntry> history = await WaitForHistoryStatusAsync(session.GetDevice(deviceId), finalStatus, TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                ImmutableArray<PluginActionHistoryEntry> history = await WaitForHistoryStatusAsync(session.GetSimulator(simulatorId), finalStatus, TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 PluginActionHistoryEntry[] deliveryHistory = history.Where(entry => entry.Status is "Retrying" or "Dropped" or "Delivered" or "DuplicateDelivered").ToArray();
 
                 if (mode == "retry")
@@ -279,29 +279,29 @@ public sealed class WebhookPluginIntegrationTests
         throw new TimeoutException($"No local webhook was delivered for {gateway}.");
     }
 
-    private static async Task<ImmutableArray<PluginActionHistoryEntry>> WaitForDeliveredHistoryAsync(SimulationDevice device, TimeSpan timeout)
+    private static async Task<ImmutableArray<PluginActionHistoryEntry>> WaitForDeliveredHistoryAsync(SimulatorInstance Simulator, TimeSpan timeout)
     {
         using CancellationTokenSource cancellation = new CancellationTokenSource(timeout);
         long sequence = 0;
         while (true)
         {
-            ImmutableArray<PluginActionHistoryEntry> history = device.GetPluginActionHistory("action.webhook.enqueue");
+            ImmutableArray<PluginActionHistoryEntry> history = Simulator.GetPluginActionHistory("action.webhook.enqueue");
             if (history.Any(entry => entry.Status is "Delivered" or "DuplicateDelivered")) return history;
             if (!history.IsDefaultOrEmpty) sequence = history[^1].Sequence;
-            await device.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, cancellation.Token).ConfigureAwait(true);
+            await Simulator.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, cancellation.Token).ConfigureAwait(true);
         }
     }
 
-    private static async Task<ImmutableArray<PluginActionHistoryEntry>> WaitForHistoryStatusAsync(SimulationDevice device, string status, TimeSpan timeout)
+    private static async Task<ImmutableArray<PluginActionHistoryEntry>> WaitForHistoryStatusAsync(SimulatorInstance Simulator, string status, TimeSpan timeout)
     {
         using CancellationTokenSource cancellation = new CancellationTokenSource(timeout);
         long sequence = 0;
         while (true)
         {
-            ImmutableArray<PluginActionHistoryEntry> history = device.GetPluginActionHistory("action.webhook.enqueue");
+            ImmutableArray<PluginActionHistoryEntry> history = Simulator.GetPluginActionHistory("action.webhook.enqueue");
             if (history.Any(entry => entry.Status == status)) return history;
             if (!history.IsDefaultOrEmpty) sequence = history[^1].Sequence;
-            await device.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, cancellation.Token).ConfigureAwait(true);
+            await Simulator.WaitForPluginActionHistoryChangeAsync("action.webhook.enqueue", sequence, cancellation.Token).ConfigureAwait(true);
         }
     }
 
@@ -309,11 +309,11 @@ public sealed class WebhookPluginIntegrationTests
     {
         using JsonDocument empty = JsonDocument.Parse("{}");
         JsonElement transport = profile.GetProperty("transport");
-        DeviceDefinition device = new DeviceDefinition(profile.GetProperty("id").GetString()!, profile.GetProperty("name").GetString()!,
+        SimulatorDefinition Simulator = new SimulatorDefinition(profile.GetProperty("id").GetString()!, profile.GetProperty("name").GetString()!,
             new PluginSelection(transport.GetProperty("plugin").GetString()!, transport.GetProperty("settings")),
             new PluginSelection(profile.GetProperty("protocol").GetProperty("plugin").GetString()!, empty.RootElement),
             new PluginSelection(profile.GetProperty("behavior").GetProperty("plugin").GetString()!, empty.RootElement));
-        return (new SimulationDefinition("1.0", "payment-webhook-fixtures", ImmutableArray.Create(device)), device.Id);
+        return (new SimulationDefinition("1.0", "payment-webhook-fixtures", ImmutableArray.Create(Simulator)), Simulator.Id);
     }
 
     private static Dictionary<string, string> ParseForm(byte[] body) => ParseQuery(Encoding.UTF8.GetString(body));

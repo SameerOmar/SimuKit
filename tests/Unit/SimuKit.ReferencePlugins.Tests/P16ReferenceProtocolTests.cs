@@ -73,13 +73,13 @@ public sealed class P16ReferenceProtocolTests
         Assert.Contains(defaults.Catalog.Describe<IProtocolAdapter>(), item => item.Id == "protocol.cctalk");
         Assert.Contains(defaults.Catalog.Describe<IProtocolAdapter>(), item => item.Id == "protocol.escpos");
 
-        using PluginCatalog catalog = new PluginCatalogBuilder(new PluginHostOptions(new Version(1, 0))).AddPlugin(new SimuKit.SamplePlugin.SamplePlugin()).Build();
+        using PluginCatalog catalog = new PluginCatalogBuilder(new PluginHostOptions(new Version(2, 0))).AddPlugin(new SimuKit.SamplePlugin.SamplePlugin()).Build();
         using JsonDocument settings = JsonDocument.Parse("{}");
         IProtocolAdapter adapter = catalog.Create<IProtocolAdapter>("protocol.example.length-prefixed-echo", settings.RootElement, new ExtensionContext(catalog, TimeProvider.System, _ => { }));
         ProtocolMessage message = Message("protocol.example.length-prefixed-echo", "echo", "\"AQID\"");
-        TransportEnvelope encoded = adapter.Encode(message, new ProtocolContext("device", settings.RootElement));
+        TransportEnvelope encoded = adapter.Encode(message, new ProtocolContext("Simulator", settings.RootElement));
         Assert.Equal(new byte[] { 0, 3, 1, 2, 3 }, encoded.Payload.ToArray());
-        Assert.Equal("AQID", adapter.Decode(encoded, new ProtocolContext("device", settings.RootElement)).Message!.Payload.GetString());
+        Assert.Equal("AQID", adapter.Decode(encoded, new ProtocolContext("Simulator", settings.RootElement)).Message!.Payload.GetString());
     }
 
     private static ProtocolContext Context()

@@ -36,15 +36,15 @@ public sealed partial class StudioScenarioStepViewModel : ObservableObject
     public bool IsLoop => StringComparer.Ordinal.Equals(ActionId, SimuKit.Scenarios.ScenarioActionIds.Loop);
     /// <summary>Whether this step is the built-in parallel action.</summary>
     public bool IsParallel => StringComparer.Ordinal.Equals(ActionId, SimuKit.Scenarios.ScenarioActionIds.Parallel);
-    /// <summary>Configured target device shown in the workflow summary.</summary>
-    public string DeviceLabel => Settings.FirstOrDefault(setting => StringComparer.Ordinal.Equals(setting.Name, "deviceId"))?.ValueText ?? "—";
+    /// <summary>Configured target simulator shown in the workflow summary.</summary>
+    public string SimulatorLabel => Settings.FirstOrDefault(setting => StringComparer.Ordinal.Equals(setting.Name, "simulatorId"))?.ValueText ?? "—";
     /// <summary>Compact summary of configured action values, excluding transport-independent timeout settings.</summary>
     public string DetailsLabel
     {
         get
         {
             string[] values = Settings
-                .Where(setting => !StringComparer.Ordinal.Equals(setting.Name, "deviceId") && !StringComparer.Ordinal.Equals(setting.Name, "timeoutMs"))
+                .Where(setting => !StringComparer.Ordinal.Equals(setting.Name, "simulatorId") && !StringComparer.Ordinal.Equals(setting.Name, "timeoutMs"))
                 .Take(2)
                 .Select(setting => $"{setting.Name}: {CompactValue(setting.ValueJson)}")
                 .ToArray();
@@ -73,14 +73,14 @@ public sealed partial class StudioScenarioStepViewModel : ObservableObject
             foreach (StudioScenarioSettingViewModel setting in e.OldItems) setting.Changed -= Setting_Changed;
         if (e.NewItems is not null)
             foreach (StudioScenarioSettingViewModel setting in e.NewItems) setting.Changed += Setting_Changed;
-        OnPropertyChanged(nameof(DeviceLabel));
+        OnPropertyChanged(nameof(SimulatorLabel));
         OnPropertyChanged(nameof(DetailsLabel));
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void Setting_Changed(object? sender, EventArgs e)
     {
-        OnPropertyChanged(nameof(DeviceLabel));
+        OnPropertyChanged(nameof(SimulatorLabel));
         OnPropertyChanged(nameof(DetailsLabel));
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -294,7 +294,7 @@ public sealed partial class StudioScenarioSettingViewModel : ObservableObject
     {
         "delayMs" or "timeoutMs" or "iterations" => "integer",
         "kind" => "choice",
-        "deviceId" or "state" or "ruleId" or "eventId" or "faultId" or "name" => "text",
+        "simulatorId" or "state" or "ruleId" or "eventId" or "faultId" or "name" => "text",
         _ => "json"
     };
 
@@ -322,7 +322,7 @@ public sealed partial class StudioScenarioSettingViewModel : ObservableObject
 
     private static string GetDisplayText(string name, string json)
     {
-        if (name is "kind" or "deviceId" or "state" or "ruleId" or "eventId" or "faultId" or "name")
+        if (name is "kind" or "simulatorId" or "state" or "ruleId" or "eventId" or "faultId" or "name")
         {
             try
             {

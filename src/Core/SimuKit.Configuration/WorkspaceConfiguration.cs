@@ -11,7 +11,7 @@ using SimuKit.Abstractions.Models;
 
 namespace SimuKit.Configuration;
 
-/// <summary>Validated workspace with fully loaded device profiles and original immutable JSON snapshots.</summary>
+/// <summary>Validated workspace with fully loaded simulator profiles and original immutable JSON snapshots.</summary>
 public sealed class WorkspaceConfiguration
 {
     internal WorkspaceConfiguration(
@@ -19,13 +19,13 @@ public sealed class WorkspaceConfiguration
         string workspaceRoot,
         SimulationDefinition definition,
         JsonElement sourceDocument,
-        ImmutableArray<LoadedDeviceProfile> devices)
+        ImmutableArray<LoadedSimulatorProfile> simulators)
     {
         SourcePath = sourcePath;
         WorkspaceRoot = workspaceRoot;
         Definition = definition;
         SourceDocument = sourceDocument.Clone();
-        Devices = devices;
+        Simulators = simulators;
     }
 
     /// <summary>Absolute path of the workspace source.</summary>
@@ -40,29 +40,29 @@ public sealed class WorkspaceConfiguration
         get;
     }
 
-    /// <summary>Immutable workspace name, schema version, and device selections.</summary>
+    /// <summary>Immutable workspace name, schema version, and simulator selections.</summary>
     public SimulationDefinition Definition
     {
         get;
     }
 
-    /// <summary>Immutable merged JSON snapshot after overrides and before device files are opened.</summary>
+    /// <summary>Immutable merged JSON snapshot after overrides and before simulator files are opened.</summary>
     public JsonElement SourceDocument
     {
         get;
     }
 
     /// <summary>Loaded immutable profile snapshots in workspace declaration order.</summary>
-    public ImmutableArray<LoadedDeviceProfile> Devices
+    public ImmutableArray<LoadedSimulatorProfile> Simulators
     {
         get;
     }
 }
 
-/// <summary>Validated device selection paired with its full immutable profile document.</summary>
-public sealed class LoadedDeviceProfile
+/// <summary>Validated simulator selection paired with its full immutable profile document.</summary>
+public sealed class LoadedSimulatorProfile
 {
-    internal LoadedDeviceProfile(string sourcePath, string profileReference, DeviceDefinition definition, JsonElement sourceDocument)
+    internal LoadedSimulatorProfile(string sourcePath, string profileReference, SimulatorDefinition definition, JsonElement sourceDocument)
     {
         SourcePath = sourcePath;
         ProfileReference = profileReference;
@@ -70,7 +70,7 @@ public sealed class LoadedDeviceProfile
         SourceDocument = sourceDocument.Clone();
     }
 
-    /// <summary>Absolute path of the loaded device profile.</summary>
+    /// <summary>Absolute path of the loaded simulator profile.</summary>
     public string SourcePath
     {
         get;
@@ -83,7 +83,7 @@ public sealed class LoadedDeviceProfile
     }
 
     /// <summary>Immutable common transport, protocol, framing, behavior, and enabled selection.</summary>
-    public DeviceDefinition Definition
+    public SimulatorDefinition Definition
     {
         get;
     }

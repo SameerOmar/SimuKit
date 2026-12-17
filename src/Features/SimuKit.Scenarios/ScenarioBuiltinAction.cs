@@ -25,11 +25,11 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
 
         IEnumerable<string> requiredProperties = Id switch
         {
-            ScenarioActionIds.WaitForState => ["deviceId", "state"],
-            ScenarioActionIds.WaitForRule => ["deviceId", "ruleId"],
-            ScenarioActionIds.TriggerEvent => ["deviceId", "eventId"],
+            ScenarioActionIds.WaitForState => ["simulatorId", "state"],
+            ScenarioActionIds.WaitForRule => ["simulatorId", "ruleId"],
+            ScenarioActionIds.TriggerEvent => ["simulatorId", "eventId"],
             ScenarioActionIds.SetVariable => ["name", "value"],
-            ScenarioActionIds.SetFault or ScenarioActionIds.ClearFault => ["deviceId", "faultId"],
+            ScenarioActionIds.SetFault or ScenarioActionIds.ClearFault => ["simulatorId", "faultId"],
             ScenarioActionIds.Delay => ["delayMs"],
             ScenarioActionIds.Assert => ["kind", "expected"],
             ScenarioActionIds.Parallel => ["branches"],
@@ -46,11 +46,11 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
 
         foreach (string property in Id switch
         {
-            ScenarioActionIds.WaitForState => ["deviceId", "state"],
-            ScenarioActionIds.WaitForRule => ["deviceId", "ruleId"],
-            ScenarioActionIds.TriggerEvent => ["deviceId", "eventId"],
+            ScenarioActionIds.WaitForState => ["simulatorId", "state"],
+            ScenarioActionIds.WaitForRule => ["simulatorId", "ruleId"],
+            ScenarioActionIds.TriggerEvent => ["simulatorId", "eventId"],
             ScenarioActionIds.SetVariable => ["name"],
-            ScenarioActionIds.SetFault or ScenarioActionIds.ClearFault => ["deviceId", "faultId"],
+            ScenarioActionIds.SetFault or ScenarioActionIds.ClearFault => ["simulatorId", "faultId"],
             _ => Array.Empty<string>()
         })
         {
@@ -68,7 +68,7 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
             }
             else if (kind.GetString() == "state")
             {
-                foreach (string property in new[] { "deviceId", "expected" })
+                foreach (string property in new[] { "simulatorId", "expected" })
                 {
                     if (!settings.TryGetProperty(property, out JsonElement value) || value.ValueKind != JsonValueKind.String)
                     {
@@ -107,29 +107,29 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
         switch (Id)
         {
             case ScenarioActionIds.WaitForState:
-                await context.Host.GetDevice(GetString(settings, "deviceId")).WaitForStateAsync(GetString(settings, "state"), TimeSpan.FromMilliseconds(GetOptionalInt(settings, "timeoutMs", 30000)), context.TimeProvider, cancellationToken).ConfigureAwait(false);
+                await context.Host.GetSimulator(GetString(settings, "simulatorId")).WaitForStateAsync(GetString(settings, "state"), TimeSpan.FromMilliseconds(GetOptionalInt(settings, "timeoutMs", 30000)), context.TimeProvider, cancellationToken).ConfigureAwait(false);
                 break;
             case ScenarioActionIds.WaitForRule:
-                await context.Host.GetDevice(GetString(settings, "deviceId")).WaitForRuleAsync(GetString(settings, "ruleId"), TimeSpan.FromMilliseconds(GetOptionalInt(settings, "timeoutMs", 30000)), context.TimeProvider, cancellationToken).ConfigureAwait(false);
+                await context.Host.GetSimulator(GetString(settings, "simulatorId")).WaitForRuleAsync(GetString(settings, "ruleId"), TimeSpan.FromMilliseconds(GetOptionalInt(settings, "timeoutMs", 30000)), context.TimeProvider, cancellationToken).ConfigureAwait(false);
                 break;
             case ScenarioActionIds.TriggerEvent:
-                string eventDeviceId = GetString(settings, "deviceId");
+                string eventSimulatorId = GetString(settings, "simulatorId");
                 string eventId = GetString(settings, "eventId");
                 if (settings.TryGetProperty("parameters", out JsonElement parameters))
                 {
-                    await context.Host.GetDevice(eventDeviceId).TriggerEventAsync(eventId, parameters, cancellationToken).ConfigureAwait(false);
+                    await context.Host.GetSimulator(eventSimulatorId).TriggerEventAsync(eventId, parameters, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await context.Host.GetDevice(eventDeviceId).TriggerEventAsync(eventId, cancellationToken).ConfigureAwait(false);
+                    await context.Host.GetSimulator(eventSimulatorId).TriggerEventAsync(eventId, cancellationToken).ConfigureAwait(false);
                 }
                 break;
             case ScenarioActionIds.SetVariable:
                 string name = GetString(settings, "name");
                 JsonElement value = settings.GetProperty("value");
-                if (settings.TryGetProperty("deviceId", out JsonElement deviceId))
+                if (settings.TryGetProperty("simulatorId", out JsonElement simulatorId))
                 {
-                    await context.Host.GetDevice(deviceId.GetString()!).SetVariableAsync(name, value, cancellationToken).ConfigureAwait(false);
+                    await context.Host.GetSimulator(simulatorId.GetString()!).SetVariableAsync(name, value, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
@@ -138,7 +138,7 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
                 break;
             case ScenarioActionIds.SetFault:
             case ScenarioActionIds.ClearFault:
-                await context.Host.GetDevice(GetString(settings, "deviceId")).SetFaultEnabledAsync(GetString(settings, "faultId"), Id == ScenarioActionIds.SetFault, cancellationToken).ConfigureAwait(false);
+                await context.Host.GetSimulator(GetString(settings, "simulatorId")).SetFaultEnabledAsync(GetString(settings, "faultId"), Id == ScenarioActionIds.SetFault, cancellationToken).ConfigureAwait(false);
                 break;
             case ScenarioActionIds.Delay:
                 await Task.Delay(TimeSpan.FromMilliseconds(GetOptionalInt(settings, "delayMs", 0)), context.TimeProvider, cancellationToken).ConfigureAwait(false);
@@ -160,7 +160,7 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
         JsonElement expected = settings.GetProperty("expected");
         if (kind == "state")
         {
-            bool matches = StringComparer.Ordinal.Equals(context.Host.GetDevice(GetString(settings, "deviceId")).Snapshot.State, expected.GetString());
+            bool matches = StringComparer.Ordinal.Equals(context.Host.GetSimulator(GetString(settings, "simulatorId")).Snapshot.State, expected.GetString());
             if (!matches)
             {
                 throw new ScenarioActionFailedException("SCENARIO_ASSERTION_FAILED");
@@ -170,9 +170,9 @@ internal sealed class ScenarioBuiltinAction : IScenarioAction
         {
             string name = GetString(settings, "name");
             JsonElement actual;
-            if (settings.TryGetProperty("deviceId", out JsonElement deviceId))
+            if (settings.TryGetProperty("simulatorId", out JsonElement simulatorId))
             {
-                if (!context.Host.GetDevice(deviceId.GetString()!).Snapshot.Variables.TryGetValue(name, out actual))
+                if (!context.Host.GetSimulator(simulatorId.GetString()!).Snapshot.Variables.TryGetValue(name, out actual))
                 {
                     throw new ScenarioActionFailedException("SCENARIO_VARIABLE_MISSING");
                 }

@@ -1,5 +1,13 @@
 # SimuKit repository instructions
 
+Simulator is the canonical domain abstraction in SimuKit. All new domain models, interfaces, services, APIs, configuration properties, plugin contracts, UI labels, documentation, and tests must use Simulator terminology when referring to SimuKit-managed simulation components.
+
+Device terminology is reserved for actual physical hardware, operating system devices, external protocol definitions, third-party APIs, and explicitly maintained backward-compatibility components.
+
+Never introduce a new Device-based domain abstraction. Preserve the distinction between Simulator, Simulation, Transport, Protocol, Endpoint, Behavior, Scenario, and Simulation Session.
+
+All changes must preserve the Modular Microkernel Architecture, cross-platform runtime, canonical JSON configuration format, and plugin-based UI extension architecture.
+
 P19.23 transitions SimuKit Studio from WPF to the Avalonia UI toolkit. The canonical production desktop project is `src/Apps/SimuKit.Studio` with assembly and application namespace `SimuKit.Studio`; the former WPF app is retained as `SimuKit.Studio.Wpf.Reference` during migration acceptance. Do not add new WPF-specific product features. Implement production UI changes in the existing source projects, never under `design/`. PNG previews are immutable visual references. Reuse portable Studio services and ViewModels, preserve runtime functionality, and validate the canonical desktop app by building, launching, and capturing it.
 
 Implement only the requested phase; read codex/README.md and relevant docs first. Maintain the architecture, do not invent requirements silently. If a contract must change, document the reason and update affected schemas, examples and tests together. Prefer small vertical slices and straightforward code over speculative abstractions.
@@ -10,7 +18,7 @@ Implement only the requested phase; read codex/README.md and relevant docs first
 - JSON is the canonical profile format. Profiles are immutable after validation; each session creates isolated mutable runtime state. Validate structural and semantic configuration before allocating resources.
 - Static registration and manifest-based trusted dynamic loading. Do not execute arbitrary code from profiles. AssemblyLoadContext is not a security boundary. No silent driver installation, privilege escalation, network exposure or in-memory fallback for OS-level serial tests.
 - Async operations honor cancellation; deterministic IAsyncDisposable cleanup; transactional startup with rollback; bounded queues, packet sizes, body sizes, histories and event recursion. Never hold locks during external I/O. Copy buffers crossing async ownership boundaries or explicitly transfer ownership.
-- Per-device state transitions are serialized; never block that actor waiting for a later event it must process. Delayed sends use a scheduler and retain correlation. Define response/state ordering and test it. Use TimeProvider and seeded randomness for engine-controlled timing.
+- Per-simulator state transitions are serialized; never block that actor waiting for a later event it must process. Delayed sends use a scheduler and retain correlation. Define response/state ordering and test it. Use TimeProvider and seeded randomness for engine-controlled timing.
 - Default to loopback, redact secrets, disable callbacks except allowlisted targets, restrict file references to workspace. Never log payment credentials or real card data. Treat external plugins as trusted executable code only with explicit opt-in.
 - Write tests alongside implementation; use real Kestrel and OS-level serial tests where supported. Missing driver tests must be marked skipped with reasons and never silently simulated. Test parallel sessions, malformed inputs, cancellation, startup rollback and cleanup.
 - Use central package management, nullable, analyzers, XML docs on public APIs, deterministic builds, and meaningful typed diagnostics. Pin compatible dependencies; verify current upstream docs and licenses before adopting. Avoid placeholder production methods, fake success, and unnecessary packages.

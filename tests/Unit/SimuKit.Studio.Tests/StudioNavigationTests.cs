@@ -19,7 +19,7 @@ public sealed class StudioNavigationTests
     {
         Assert.Equal(
         [
-            "dashboard", "device-editor", "serial", "http", "workspace", "protocol", "rules", "states",
+            "dashboard", "simulator-editor", "serial", "http", "workspace", "protocol", "rules", "states",
             "events", "faults", "scenarios", "plugins", "ports", "reports", "traffic", "settings"
         ], StudioShellViewModel.OrderedNavigationModules.Select(module => module.Id));
     }

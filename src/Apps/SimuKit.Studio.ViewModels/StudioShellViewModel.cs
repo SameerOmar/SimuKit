@@ -56,13 +56,13 @@ public sealed partial class StudioShellViewModel : ObservableObject
     /// <summary>Whether the Dashboard route is currently selected.</summary>
     public bool IsDashboardSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "dashboard");
 
-    /// <summary>Whether the device inventory route is currently selected.</summary>
-    public bool IsDevicesSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "device-editor");
+    /// <summary>Whether the simulator inventory route is currently selected.</summary>
+    public bool IsSimulatorsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "simulator-editor");
 
     /// <summary>Whether the Serial editor route is currently selected.</summary>
     public bool IsSerialEditorSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "serial");
 
-    /// <summary>Whether the HTTP Device Editor route is currently selected.</summary>
+    /// <summary>Whether the HTTP Simulator Editor route is currently selected.</summary>
     public bool IsHttpEditorSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "http");
 
     /// <summary>Whether the graphical Protocol Designer route is selected.</summary>
@@ -74,7 +74,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
     /// <summary>Whether the graphical State Machines and Events route is selected.</summary>
     public bool IsStateDesignerSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "states");
 
-    /// <summary>Whether the Live Device Controls runtime route is selected.</summary>
+    /// <summary>Whether the Live Simulator Controls runtime route is selected.</summary>
     public bool IsLiveControlsSelected => StringComparer.Ordinal.Equals(SelectedModule?.Id, "events");
 
     /// <summary>Whether the workspace and profile management route is currently selected.</summary>
@@ -108,25 +108,25 @@ public sealed partial class StudioShellViewModel : ObservableObject
         StudioModuleViewModel? module = Modules.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Id, moduleId));
         if (module is null) return;
         SelectedModule = module;
-        if (module.Id == "workspace") Workspace.Status = "Edit the workspace JSON to add or remove device profile references, then save and validate.";
+        if (module.Id == "workspace") Workspace.Status = "Edit the workspace JSON to add or remove simulator profile references, then save and validate.";
     }
 
-    /// <summary>Selects a device and opens its graphical transport editor.</summary>
+    /// <summary>Selects a simulator and opens its graphical transport editor.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void EditDevice(StudioDashboardDeviceViewModel? device)
+    private void EditSimulator(StudioDashboardSimulatorViewModel? simulator)
     {
-        if (device is null) return;
-        Workspace.SelectedDashboardDevice = Workspace.DashboardDevices.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, device.Id));
-        SelectModule(StringComparer.OrdinalIgnoreCase.Equals(device.Transport, "HTTP") ? "http" :
-            StringComparer.OrdinalIgnoreCase.Equals(device.Transport, "Serial") ? "serial" : "protocol");
+        if (simulator is null) return;
+        Workspace.SelectedDashboardSimulator = Workspace.DashboardSimulators.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, simulator.Id));
+        SelectModule(StringComparer.OrdinalIgnoreCase.Equals(simulator.Transport, "HTTP") ? "http" :
+            StringComparer.OrdinalIgnoreCase.Equals(simulator.Transport, "Serial") ? "serial" : "protocol");
     }
 
-    /// <summary>Selects a device and opens its live runtime controls.</summary>
+    /// <summary>Selects a simulator and opens its live runtime controls.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void OpenDeviceLiveControls(StudioDashboardDeviceViewModel? device)
+    private void OpenSimulatorLiveControls(StudioDashboardSimulatorViewModel? simulator)
     {
-        if (device is null) return;
-        Workspace.SelectedDashboardDevice = Workspace.DashboardDevices.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, device.Id));
+        if (simulator is null) return;
+        Workspace.SelectedDashboardSimulator = Workspace.DashboardSimulators.FirstOrDefault(row => StringComparer.Ordinal.Equals(row.Id, simulator.Id));
         SelectModule("events");
     }
 
@@ -157,7 +157,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
     partial void OnSelectedModuleChanged(StudioModuleViewModel? value)
     {
         OnPropertyChanged(nameof(IsDashboardSelected));
-        OnPropertyChanged(nameof(IsDevicesSelected));
+        OnPropertyChanged(nameof(IsSimulatorsSelected));
         OnPropertyChanged(nameof(IsSerialEditorSelected));
         OnPropertyChanged(nameof(IsHttpEditorSelected));
         OnPropertyChanged(nameof(IsProtocolDesignerSelected));
@@ -176,7 +176,7 @@ public sealed partial class StudioShellViewModel : ObservableObject
 
     private static readonly Dictionary<string, int> NavigationOrder = new(StringComparer.Ordinal)
     {
-        ["dashboard"] = 0, ["device-editor"] = 1, ["serial"] = 2, ["http"] = 3,
+        ["dashboard"] = 0, ["simulator-editor"] = 1, ["serial"] = 2, ["http"] = 3,
         ["workspace"] = 4, ["protocol"] = 5, ["rules"] = 6, ["states"] = 7,
         ["events"] = 8, ["faults"] = 9, ["scenarios"] = 10, ["plugins"] = 11,
         ["ports"] = 12, ["reports"] = 13, ["traffic"] = 14, ["settings"] = 15
@@ -187,22 +187,22 @@ public sealed partial class StudioShellViewModel : ObservableObject
     /// <summary>All P19.01–P19.18 navigation surfaces.</summary>
     public static IReadOnlyList<StudioModuleViewModel> ModulesForP19 { get; } =
     [
-        new("dashboard", "Dashboard", "Manage virtual devices, run simulations and monitor communication in real time.", "\uE80F"),
-        new("device-editor", "Devices", "Edit device profiles with safe defaults and canonical JSON.", "\uE7F4"),
-        new("workspace", "Profiles", "Open, create and organize JSON simulation workspaces and device profiles.", "\uE8A5"),
+        new("dashboard", "Dashboard", "Manage virtual simulators, run simulations and monitor communication in real time.", "\uE80F"),
+        new("simulator-editor", "Simulators", "Edit simulator profiles with safe defaults and canonical JSON.", "\uE7F4"),
+        new("workspace", "Profiles", "Open, create and organize JSON simulation workspaces and simulator profiles.", "\uE8A5"),
         new("plugins", "Plugins", "Inspect registered extensions and manage explicitly trusted plugins.", "\uE8D7"),
         new("scenarios", "Scenarios", "Browse and validate data-only scenario documents.", "\uE768"),
         new("reports", "Test Sessions", "Review sanitized runtime outcomes and validation diagnostics.", "\uE9D9"),
-        new("traffic", "Logs & Traces", "Review bounded, payload-free device and transport traces.", "\uE9D9"),
+        new("traffic", "Logs & Traces", "Review bounded, payload-free simulator and transport traces.", "\uE9D9"),
         new("ports", "Virtual Ports", "Inspect virtual-port provider availability and endpoint ownership.", "\uE756"),
         new("settings", "Settings", "View the Studio settings surface and current settings availability.", "\uE713"),
         new("json", "JSON and validation", "Edit canonical JSON and review file and JSON pointer diagnostics.", "2"),
-        new("serial", "Serial Device Editor", "Configure physical or virtual serial settings and inspect providers.", "\uE7F4"),
-        new("http", "HTTP Device Editor", "Edit HTTP transport routes, matchers and responses.", "\uE774"),
+        new("serial", "Serial Simulator Editor", "Configure physical or virtual serial settings and inspect providers.", "\uE7F4"),
+        new("http", "HTTP Simulator Editor", "Edit HTTP transport routes, matchers and responses.", "\uE774"),
         new("protocol", "Protocol Designer", "Inspect protocol and framing selections and ordered packet fields.", "\uE8A5"),
         new("rules", "Rules & Responses", "Review rule priorities, matchers, actions and response declarations.", "\uE713"),
         new("states", "State Machines & Events", "Inspect live state and edit declared typed variables.", "\uE9D9"),
-        new("events", "Live Device Controls", "Trigger declared device events with JSON parameters.", "\uE814"),
+        new("events", "Live Simulator Controls", "Trigger declared simulator events with JSON parameters.", "\uE814"),
         new("faults", "Fault Injection", "Enable and disable profile-declared runtime faults.", "\uE7BA"),
         new("export", "Workspace export", "Copy workspace and referenced profiles to a portable folder.", "E"),
         new("install", "Install and publish", "Prepare a portable Studio publish folder without installing drivers.", "\uE8B7")

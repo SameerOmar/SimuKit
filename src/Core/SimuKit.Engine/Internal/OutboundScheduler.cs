@@ -57,20 +57,20 @@ internal sealed class OutboundScheduler : IAsyncDisposable
 
         if (Volatile.Read(ref _disposed) != 0)
         {
-            throw new SimulationEngineException("OUTBOX_STOPPED", "Device outbound queue is stopping.");
+            throw new SimulationEngineException("OUTBOX_STOPPED", "Simulator outbound queue is stopping.");
         }
 
         lock (_gate)
         {
             if (Volatile.Read(ref _disposed) != 0)
             {
-                throw new SimulationEngineException("OUTBOX_STOPPED", "Device outbound queue is stopping.");
+                throw new SimulationEngineException("OUTBOX_STOPPED", "Simulator outbound queue is stopping.");
             }
 
             if (_queued >= _options.OutboxCapacity)
             {
                 _report("QUEUE_LIMIT", envelope.CorrelationId, envelope.Payload.Length);
-                throw new SimulationEngineException("QUEUE_LIMIT", "Device outbound queue is full.");
+                throw new SimulationEngineException("QUEUE_LIMIT", "Simulator outbound queue is full.");
             }
 
             try

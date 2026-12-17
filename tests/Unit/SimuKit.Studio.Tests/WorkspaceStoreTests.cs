@@ -22,7 +22,7 @@ public sealed class WorkspaceStoreTests
         try
         {
             string path = Path.Combine(root, "workspace.json");
-            await File.WriteAllTextAsync(path, "{\"devices\":[{\"profile\":\"../outside.json\"}]}");
+            await File.WriteAllTextAsync(path, "{\"simulators\":[{\"profile\":\"../outside.json\"}]}");
             await Assert.ThrowsAsync<InvalidDataException>(() => new WorkspaceStore().LoadAsync(path));
         }
         finally { Directory.Delete(root, recursive: true); }

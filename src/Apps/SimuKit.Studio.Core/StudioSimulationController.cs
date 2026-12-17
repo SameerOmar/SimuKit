@@ -22,22 +22,22 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SimuKitHost? _host;
-    private ImmutableDictionary<string, ImmutableArray<string>> _eventsByDevice = ImmutableDictionary<string, ImmutableArray<string>>.Empty;
-    private ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>> _declaredFaultsByDevice = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
-    private ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>> _faultsByDevice = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
+    private ImmutableDictionary<string, ImmutableArray<string>> _eventsBySimulator = ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+    private ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>> _declaredFaultsBySimulator = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
+    private ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>> _faultsBySimulator = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
 
     /// <inheritdoc />
     public Task<StudioSessionSnapshot> StartAsync(string workspacePath, CancellationToken cancellationToken = default) =>
         StartCoreAsync(workspacePath, null, cancellationToken);
 
     /// <inheritdoc />
-    public Task<StudioSessionSnapshot> StartDeviceSessionAsync(string workspacePath, string deviceId, CancellationToken cancellationToken = default)
+    public Task<StudioSessionSnapshot> StartSimulatorSessionAsync(string workspacePath, string simulatorId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
-        return StartCoreAsync(workspacePath, [deviceId], cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulatorId);
+        return StartCoreAsync(workspacePath, [simulatorId], cancellationToken);
     }
 
-    private async Task<StudioSessionSnapshot> StartCoreAsync(string workspacePath, IEnumerable<string>? initiallyStartedDeviceIds, CancellationToken cancellationToken)
+    private async Task<StudioSessionSnapshot> StartCoreAsync(string workspacePath, IEnumerable<string>? initiallyStartedSimulatorIds, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspacePath);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -49,22 +49,22 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
             ConfigurationLoadResult<WorkspaceConfiguration> validated = await new SimulationConfigurationLoader()
                 .LoadWorkspaceAsync(workspacePath, options, cancellationToken).ConfigureAwait(false);
             if (!validated.IsValid) throw new SimuKitConfigurationException(validated.Diagnostics);
-            _eventsByDevice = validated.Value!.Devices.ToImmutableDictionary(profile => profile.Definition.Id,
+            _eventsBySimulator = validated.Value!.Simulators.ToImmutableDictionary(profile => profile.Definition.Id,
                 profile => ReadIds(profile.SourceDocument, "events"), StringComparer.Ordinal);
-            _faultsByDevice = validated.Value.Devices.ToImmutableDictionary(profile => profile.Definition.Id,
+            _faultsBySimulator = validated.Value.Simulators.ToImmutableDictionary(profile => profile.Definition.Id,
                 profile => ReadFaults(profile.SourceDocument), StringComparer.Ordinal);
-            _declaredFaultsByDevice = _faultsByDevice;
+            _declaredFaultsBySimulator = _faultsBySimulator;
 
             SimuKitHostBuilder builder = SimuKitHost.CreateBuilder().UseResolver(resolver)
                 .WithConfigurationOptions(options).LoadWorkspace(workspacePath);
-            _host = await builder.StartAsync(initiallyStartedDeviceIds, cancellationToken).ConfigureAwait(false);
+            _host = await builder.StartAsync(initiallyStartedSimulatorIds, cancellationToken).ConfigureAwait(false);
             return CreateSnapshot(_host);
         }
         catch
         {
-            _eventsByDevice = ImmutableDictionary<string, ImmutableArray<string>>.Empty;
-            _declaredFaultsByDevice = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
-            _faultsByDevice = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
+            _eventsBySimulator = ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+            _declaredFaultsBySimulator = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
+            _faultsBySimulator = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
             throw;
         }
         finally { _gate.Release(); }
@@ -79,9 +79,9 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
             SimuKitHost? host = _host;
             _host = null;
             if (host is not null) await host.DisposeAsync().ConfigureAwait(false);
-            _eventsByDevice = ImmutableDictionary<string, ImmutableArray<string>>.Empty;
-            _declaredFaultsByDevice = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
-            _faultsByDevice = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
+            _eventsBySimulator = ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+            _declaredFaultsBySimulator = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
+            _faultsBySimulator = ImmutableDictionary<string, ImmutableArray<StudioFaultSnapshot>>.Empty;
         }
         finally { _gate.Release(); }
     }
@@ -90,20 +90,20 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
     public StudioSessionSnapshot? GetSnapshot() => _host is null ? null : CreateSnapshot(_host);
 
     /// <inheritdoc />
-    public async Task StartDeviceAsync(string deviceId, CancellationToken cancellationToken = default)
+    public async Task StartSimulatorAsync(string simulatorId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
-        SimuKitHost host = _host ?? throw new InvalidOperationException("Start the workspace session before starting an individual device.");
-        await host.EngineSession.StartDeviceAsync(deviceId, cancellationToken).ConfigureAwait(false);
-        _faultsByDevice = _faultsByDevice.SetItem(deviceId, _declaredFaultsByDevice.GetValueOrDefault(deviceId, []));
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulatorId);
+        SimuKitHost host = _host ?? throw new InvalidOperationException("Start the workspace session before starting an individual simulator.");
+        await host.EngineSession.StartSimulatorAsync(simulatorId, cancellationToken).ConfigureAwait(false);
+        _faultsBySimulator = _faultsBySimulator.SetItem(simulatorId, _declaredFaultsBySimulator.GetValueOrDefault(simulatorId, []));
     }
 
     /// <inheritdoc />
-    public async Task StopDeviceAsync(string deviceId, CancellationToken cancellationToken = default)
+    public async Task StopSimulatorAsync(string simulatorId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
-        SimuKitHost host = _host ?? throw new InvalidOperationException("Start the workspace session before stopping an individual device.");
-        await host.EngineSession.StopDeviceAsync(deviceId, cancellationToken).ConfigureAwait(false);
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulatorId);
+        SimuKitHost host = _host ?? throw new InvalidOperationException("Start the workspace session before stopping an individual simulator.");
+        await host.EngineSession.StopSimulatorAsync(simulatorId, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -116,42 +116,42 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
     }
 
     /// <inheritdoc />
-    public async Task TriggerEventAsync(string deviceId, string eventId, string parametersJson, CancellationToken cancellationToken = default)
+    public async Task TriggerEventAsync(string simulatorId, string eventId, string parametersJson, CancellationToken cancellationToken = default)
     {
         using JsonDocument parameters = JsonDocument.Parse(parametersJson);
         if (parameters.RootElement.ValueKind != JsonValueKind.Object) throw new ArgumentException("Event parameters must be a JSON object.", nameof(parametersJson));
-        await GetDevice(deviceId).TriggerEventAsync(eventId, parameters.RootElement, cancellationToken).ConfigureAwait(false);
+        await GetSimulator(simulatorId).TriggerEventAsync(eventId, parameters.RootElement, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async Task SetVariableAsync(string deviceId, string name, string valueJson, CancellationToken cancellationToken = default)
+    public async Task SetVariableAsync(string simulatorId, string name, string valueJson, CancellationToken cancellationToken = default)
     {
         using JsonDocument value = JsonDocument.Parse(valueJson);
-        await GetDevice(deviceId).SetVariableAsync(name, value.RootElement, cancellationToken).ConfigureAwait(false);
+        await GetSimulator(simulatorId).SetVariableAsync(name, value.RootElement, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async Task SetFaultAsync(string deviceId, string faultId, bool enabled, CancellationToken cancellationToken = default)
+    public async Task SetFaultAsync(string simulatorId, string faultId, bool enabled, CancellationToken cancellationToken = default)
     {
-        await GetDevice(deviceId).SetFaultEnabledAsync(faultId, enabled, cancellationToken).ConfigureAwait(false);
-        if (!_faultsByDevice.TryGetValue(deviceId, out ImmutableArray<StudioFaultSnapshot> faults))
-            throw new InvalidOperationException($"Runtime fault snapshot for device '{deviceId}' is unavailable.");
+        await GetSimulator(simulatorId).SetFaultEnabledAsync(faultId, enabled, cancellationToken).ConfigureAwait(false);
+        if (!_faultsBySimulator.TryGetValue(simulatorId, out ImmutableArray<StudioFaultSnapshot> faults))
+            throw new InvalidOperationException($"Runtime fault snapshot for simulator '{simulatorId}' is unavailable.");
         int index = -1;
         for (int candidate = 0; candidate < faults.Length; candidate++)
             if (StringComparer.Ordinal.Equals(faults[candidate].Id, faultId)) { index = candidate; break; }
-        if (index < 0) throw new InvalidOperationException($"Runtime fault '{faultId}' is not declared for device '{deviceId}'.");
+        if (index < 0) throw new InvalidOperationException($"Runtime fault '{faultId}' is not declared for simulator '{simulatorId}'.");
         ImmutableArray<StudioFaultSnapshot> updatedFaults = faults.SetItem(index, faults[index] with { Enabled = enabled });
-        _faultsByDevice = _faultsByDevice.SetItem(deviceId, updatedFaults);
+        _faultsBySimulator = _faultsBySimulator.SetItem(simulatorId, updatedFaults);
         StudioSessionSnapshot snapshot = CreateSnapshot(_host!);
-        bool projectedState = snapshot.Devices.First(device => StringComparer.Ordinal.Equals(device.Id, deviceId))
+        bool projectedState = snapshot.Simulators.First(simulator => StringComparer.Ordinal.Equals(simulator.Id, simulatorId))
             .Faults.Any(fault => StringComparer.Ordinal.Equals(fault.Id, faultId) && fault.Enabled == enabled);
         if (!projectedState) throw new InvalidOperationException($"Runtime fault '{faultId}' state did not update in the session snapshot.");
     }
 
     /// <inheritdoc />
-    public async Task ResetDeviceAsync(string deviceId, CancellationToken cancellationToken = default)
+    public async Task ResetSimulatorAsync(string simulatorId, CancellationToken cancellationToken = default)
     {
-        await GetDevice(deviceId).ResetAsync(cancellationToken).ConfigureAwait(false);
+        await GetSimulator(simulatorId).ResetAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -171,23 +171,23 @@ public sealed class StudioSimulationController(IExtensionResolver resolver, IRea
         _gate.Dispose();
     }
 
-    private SimuKitTestDevice GetDevice(string deviceId) =>
-        (_host ?? throw new InvalidOperationException("Start a workspace before controlling devices.")).GetDevice(deviceId);
+    private SimuKitTestSimulator GetSimulator(string simulatorId) =>
+        (_host ?? throw new InvalidOperationException("Start a workspace before controlling simulators.")).GetSimulator(simulatorId);
 
     private StudioSessionSnapshot CreateSnapshot(SimuKitHost host)
     {
-        StudioDeviceSnapshot[] devices = host.EngineSession.Devices.Select(device =>
+        StudioSimulatorSnapshot[] simulators = host.EngineSession.Simulators.Select(simulator =>
         {
-            DeviceSnapshot snapshot = device.Snapshot;
-            DeviceDefinition definition = host.EngineSession.Definition.Devices.First(item => item.Id == device.Id);
-            return new StudioDeviceSnapshot(device.Id, definition.Name, device.IsRunning ? snapshot.State : "Stopped",
-                device.IsRunning ? device.Endpoint.Address : string.Empty, snapshot.Variables,
-                _eventsByDevice.GetValueOrDefault(device.Id, []), _faultsByDevice.GetValueOrDefault(device.Id, []), device.IsRunning);
+            SimulatorSnapshot snapshot = simulator.Snapshot;
+            SimulatorDefinition definition = host.EngineSession.Definition.Simulators.First(item => item.Id == simulator.Id);
+            return new StudioSimulatorSnapshot(simulator.Id, definition.Name, simulator.IsRunning ? snapshot.State : "Stopped",
+                simulator.IsRunning ? simulator.Endpoint.Address : string.Empty, snapshot.Variables,
+                _eventsBySimulator.GetValueOrDefault(simulator.Id, []), _faultsBySimulator.GetValueOrDefault(simulator.Id, []), simulator.IsRunning);
         }).ToArray();
         EngineTraceSnapshot traceSnapshot = host.GetTraceSnapshot();
         StudioTraceSnapshot[] trace = traceSnapshot.Records.Select(record => new StudioTraceSnapshot(record.Sequence, record.Timestamp,
-            record.DeviceId, record.Kind, record.CorrelationId, record.PayloadLength ?? 0, record.Diagnostic?.Code)).ToArray();
-        return new StudioSessionSnapshot(host.Id, host.EngineSession.Lifecycle.ToString(), devices.ToImmutableArray(), trace.ToImmutableArray(),
+            record.SimulatorId, record.Kind, record.CorrelationId, record.PayloadLength ?? 0, record.Diagnostic?.Code)).ToArray();
+        return new StudioSessionSnapshot(host.Id, host.EngineSession.Lifecycle.ToString(), simulators.ToImmutableArray(), trace.ToImmutableArray(),
             traceSnapshot.DroppedRecordCount > int.MaxValue ? int.MaxValue : (int)traceSnapshot.DroppedRecordCount);
     }
 

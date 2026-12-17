@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:studio="clr-namespace:SimuKit.Studio"
         xmlns:studioViews="clr-namespace:SimuKit.Studio.Views"
-        Title="SimuKit Studio — Device Simulation &amp; Integration Testing" Width="1536" Height="1024" MinWidth="1120" MinHeight="760"
+        Title="SimuKit Studio — Simulator Simulation &amp; Integration Testing" Width="1536" Height="1024" MinWidth="1120" MinHeight="760"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResizeWithGrip"
         Background="#111923" Foreground="#F1F5F9" FontFamily="Segoe UI" FontSize="14"
-        UseLayoutRounding="True" SnapsToDevicePixels="True" AutomationProperties.Name="SimuKit Studio workspace">
+        UseLayoutRounding="True" SnapsToSimulatorPixels="True" AutomationProperties.Name="SimuKit Studio workspace">
   <Window.Resources>
     <studio:ModuleVisibilityConverter x:Key="ModuleVisibility" />
   </Window.Resources>
@@ -37,7 +37,7 @@
             <TextBlock Text="S" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" />
           </Border>
           <TextBlock Text="SimuKit Studio" FontSize="17" FontWeight="Medium" />
-          <TextBlock Text=" — Device Simulation &amp; Integration Testing" Foreground="#A4B2C5" FontSize="16" />
+          <TextBlock Text=" — Simulator Simulation &amp; Integration Testing" Foreground="#A4B2C5" FontSize="16" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -57,7 +57,7 @@
       </MenuItem>
       <MenuItem Header="_View">
         <MenuItem Header="Dashboard" Command="{Binding SelectModuleCommand}" CommandParameter="dashboard" />
-        <MenuItem Header="Devices" Command="{Binding SelectModuleCommand}" CommandParameter="device-editor" />
+        <MenuItem Header="Simulators" Command="{Binding SelectModuleCommand}" CommandParameter="simulator-editor" />
         <MenuItem Header="Profiles" Command="{Binding SelectModuleCommand}" CommandParameter="workspace" />
         <MenuItem Header="Logs &amp; Traces" Command="{Binding SelectModuleCommand}" CommandParameter="traffic" />
         <MenuItem Header="More workspace tools">
@@ -74,7 +74,7 @@
           <MenuItem Header="Settings" Command="{Binding SelectModuleCommand}" CommandParameter="settings" />
         </MenuItem>
       </MenuItem>
-      <MenuItem Header="_Devices" Command="{Binding SelectModuleCommand}" CommandParameter="device-editor" />
+      <MenuItem Header="_Simulators" Command="{Binding SelectModuleCommand}" CommandParameter="simulator-editor" />
       <MenuItem Header="_Simulation">
         <MenuItem Header="Start all" Command="{Binding Workspace.StartCommand}" />
         <MenuItem Header="Stop all" Command="{Binding Workspace.StopCommand}" />
@@ -163,14 +163,14 @@
         </DockPanel>
 
         <studioViews:DashboardView Grid.Row="1" DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=dashboard}" AutomationProperties.Name="Simulation dashboard" />
-        <studioViews:DevicesView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=device-editor}" AutomationProperties.Name="Device manager" />
+        <studioViews:SimulatorsView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=simulator-editor}" AutomationProperties.Name="Simulator manager" />
         <studioViews:ProfilesView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=workspace}" AutomationProperties.Name="Profiles and workspace" />
-        <studioViews:SerialEditorView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=serial}" AutomationProperties.Name="Serial device editor" />
-        <studioViews:HttpEditorView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=http}" AutomationProperties.Name="HTTP device editor" />
+        <studioViews:SerialEditorView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=serial}" AutomationProperties.Name="Serial simulator editor" />
+        <studioViews:HttpEditorView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=http}" AutomationProperties.Name="HTTP simulator editor" />
         <studioViews:ProtocolDesignerView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=protocol}" AutomationProperties.Name="Protocol designer" />
         <studioViews:RulesView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=rules}" AutomationProperties.Name="Rules and responses" />
         <studioViews:StatesEventsView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=states}" AutomationProperties.Name="States and variables" />
-        <studioViews:LiveControlsView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=events}" AutomationProperties.Name="Live device controls and events" />
+        <studioViews:LiveControlsView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=events}" AutomationProperties.Name="Live simulator controls and events" />
         <studioViews:FaultInjectionView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=faults}" AutomationProperties.Name="Fault injection" />
         <studioViews:ScenariosView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=scenarios}" AutomationProperties.Name="Scenario designer" />
         <studioViews:PluginsView Grid.Row="1" Visibility="{Binding SelectedModule.Id, Converter={StaticResource ModuleVisibility}, ConverterParameter=plugins}" AutomationProperties.Name="Plugin manager" />
@@ -197,7 +197,7 @@
       <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <TextBlock Text="{Binding Workspace.Session.Lifecycle, TargetNullValue=Stopped}" Foreground="{StaticResource MutedBrush}" Margin="12,0" />
-          <TextBlock Text="{Binding Workspace.Session.Devices.Length, TargetNullValue=0, StringFormat={}{0} devices}" Foreground="{StaticResource MutedBrush}" Margin="12,0" />
+          <TextBlock Text="{Binding Workspace.Session.Simulators.Length, TargetNullValue=0, StringFormat={}{0} simulators}" Foreground="{StaticResource MutedBrush}" Margin="12,0" />
           <TextBlock Text="{Binding Workspace.Session.DroppedTraceRecords, TargetNullValue=0, StringFormat={}{0} dropped trace records}" Foreground="{StaticResource MutedBrush}" Margin="12,0" />
         </StackPanel>
         <TextBlock Text="{Binding Workspace.Status}" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" />

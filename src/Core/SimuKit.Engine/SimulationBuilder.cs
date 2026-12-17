@@ -20,7 +20,7 @@ public sealed class SimulationBuilder
     private readonly SimulationDefinition _definition;
     private readonly IExtensionResolver _resolver;
     private readonly SimulationEngineOptions _options;
-    private readonly Dictionary<string, JsonElement> _deviceDocuments = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, JsonElement> _simulatorDocuments = new(StringComparer.Ordinal);
     private int _started;
 
     /// <summary>Creates a builder for validated immutable definitions.</summary>
@@ -34,34 +34,34 @@ public sealed class SimulationBuilder
         ValidateDefinition(definition, _options);
     }
 
-    /// <summary>Attaches a cloned full device profile for initial state and variables not represented by common contracts.</summary>
-    public SimulationBuilder WithDeviceProfile(string deviceId, JsonElement profileDocument)
+    /// <summary>Attaches a cloned full simulator profile for initial state and variables not represented by common contracts.</summary>
+    public SimulationBuilder WithSimulatorProfile(string simulatorId, JsonElement profileDocument)
     {
         if (Volatile.Read(ref _started) != 0)
         {
             throw new InvalidOperationException("A started builder cannot be changed.");
         }
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
-        if (!_definition.Devices.Any(device => StringComparer.Ordinal.Equals(device.Id, deviceId)))
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulatorId);
+        if (!_definition.Simulators.Any(simulator => StringComparer.Ordinal.Equals(simulator.Id, simulatorId)))
         {
-            throw new ArgumentException("Device ID is not part of this simulation definition.", nameof(deviceId));
+            throw new ArgumentException("Simulator ID is not part of this simulation definition.", nameof(simulatorId));
         }
 
         if (profileDocument.ValueKind != JsonValueKind.Object)
         {
-            throw new ArgumentException("Device profile must be a JSON object.", nameof(profileDocument));
+            throw new ArgumentException("Simulator profile must be a JSON object.", nameof(profileDocument));
         }
 
-        _deviceDocuments[deviceId] = profileDocument.Clone();
+        _simulatorDocuments[simulatorId] = profileDocument.Clone();
         return this;
     }
 
-    /// <summary>Creates a session only after every selected initial device is ready.</summary>
+    /// <summary>Creates a session only after every selected initial simulator is ready.</summary>
     public ValueTask<SimulationSession> StartAsync(CancellationToken cancellationToken = default) => StartAsync(null, cancellationToken);
 
-    /// <summary>Creates a session with only the requested enabled devices initially started.</summary>
-    public async ValueTask<SimulationSession> StartAsync(IEnumerable<string>? initiallyStartedDeviceIds, CancellationToken cancellationToken = default)
+    /// <summary>Creates a session with only the requested enabled simulators initially started.</summary>
+    public async ValueTask<SimulationSession> StartAsync(IEnumerable<string>? initiallyStartedSimulatorIds, CancellationToken cancellationToken = default)
     {
         if (Interlocked.Exchange(ref _started, 1) != 0)
         {
@@ -71,24 +71,24 @@ public sealed class SimulationBuilder
         cancellationToken.ThrowIfCancellationRequested();
 
         Guid sessionId = Guid.NewGuid();
-        HashSet<string> startIds = initiallyStartedDeviceIds is null
-            ? _definition.Devices.Where(device => device.Enabled).Select(device => device.Id).ToHashSet(StringComparer.Ordinal)
-            : initiallyStartedDeviceIds.ToHashSet(StringComparer.Ordinal);
-        HashSet<string> enabledIds = _definition.Devices.Where(device => device.Enabled).Select(device => device.Id).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> startIds = initiallyStartedSimulatorIds is null
+            ? _definition.Simulators.Where(simulator => simulator.Enabled).Select(simulator => simulator.Id).ToHashSet(StringComparer.Ordinal)
+            : initiallyStartedSimulatorIds.ToHashSet(StringComparer.Ordinal);
+        HashSet<string> enabledIds = _definition.Simulators.Where(simulator => simulator.Enabled).Select(simulator => simulator.Id).ToHashSet(StringComparer.Ordinal);
         if (!startIds.IsSubsetOf(enabledIds))
-            throw new ArgumentException("Initially started device IDs must refer to enabled devices in this simulation definition.", nameof(initiallyStartedDeviceIds));
+            throw new ArgumentException("Initially started simulator IDs must refer to enabled simulators in this simulation definition.", nameof(initiallyStartedSimulatorIds));
         EngineTraceBuffer trace = new EngineTraceBuffer(_options.TraceCapacity, sessionId, _options.TimeProvider);
         using CancellationTokenSource startupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationTokenSource sessionLifetime = new CancellationTokenSource();
-        List<DeviceRuntime> runtimes = new List<DeviceRuntime>();
+        List<SimulatorRuntime> runtimes = new List<SimulatorRuntime>();
         try
         {
             trace.Record("SessionStarting");
-            foreach (DeviceDefinition definition in _definition.Devices.Where(device => device.Enabled))
+            foreach (SimulatorDefinition definition in _definition.Simulators.Where(simulator => simulator.Enabled))
             {
                 startupCancellation.Token.ThrowIfCancellationRequested();
-                _deviceDocuments.TryGetValue(definition.Id, out JsonElement profile);
-                DeviceRuntime runtime = await DeviceRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace,
+                _simulatorDocuments.TryGetValue(definition.Id, out JsonElement profile);
+                SimulatorRuntime runtime = await SimulatorRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace,
                     startupCancellation.Token, sessionLifetime.Token).ConfigureAwait(false);
                 runtimes.Add(runtime);
             }
@@ -102,43 +102,43 @@ public sealed class SimulationBuilder
 
             for (int index = runtimes.Count - 1; index >= 0; index--)
             {
-                if (startIds.Contains(runtimes[index].DeviceId)) continue;
+                if (startIds.Contains(runtimes[index].SimulatorId)) continue;
                 await runtimes[index].StopAndDisposeAsync().ConfigureAwait(false);
                 runtimes.RemoveAt(index);
             }
 
-            foreach (DeviceRuntime runtime in runtimes)
+            foreach (SimulatorRuntime runtime in runtimes)
             {
                 startupCancellation.Token.ThrowIfCancellationRequested();
                 await runtime.StartTransportAsync(startupCancellation.Token).ConfigureAwait(false);
             }
 
-            foreach (DeviceRuntime runtime in runtimes)
+            foreach (SimulatorRuntime runtime in runtimes)
             {
                 startupCancellation.Token.ThrowIfCancellationRequested();
                 await runtime.InitializeBehaviorAsync(startupCancellation.Token).ConfigureAwait(false);
             }
 
-            foreach (DeviceRuntime runtime in runtimes)
+            foreach (SimulatorRuntime runtime in runtimes)
             {
                 await runtime.StartWorkersAsync(startupCancellation.Token).ConfigureAwait(false);
             }
 
             startupCancellation.Token.ThrowIfCancellationRequested();
             SimulationSession session = new SimulationSession(sessionId, _definition, runtimes.ToImmutableArray(),
-                async (deviceId, token) =>
+                async (simulatorId, token) =>
                 {
                     token.ThrowIfCancellationRequested();
-                    DeviceDefinition definition = _definition.Devices.First(device => StringComparer.Ordinal.Equals(device.Id, deviceId));
-                    _deviceDocuments.TryGetValue(deviceId, out JsonElement profile);
-                    return await DeviceRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace, token, sessionLifetime.Token)
+                    SimulatorDefinition definition = _definition.Simulators.First(simulator => StringComparer.Ordinal.Equals(simulator.Id, simulatorId));
+                    _simulatorDocuments.TryGetValue(simulatorId, out JsonElement profile);
+                    return await SimulatorRuntime.CreateAsync(sessionId, definition, profile, _resolver, _options, trace, token, sessionLifetime.Token)
                         .ConfigureAwait(false);
                 }, trace, _options.TimeProvider, sessionLifetime);
             await session.StartIngressAsync(startupCancellation.Token).ConfigureAwait(false);
             startupCancellation.Token.ThrowIfCancellationRequested();
             if (session.Lifecycle != SimulationLifecycle.Running)
             {
-                throw new SimulationEngineException("ENGINE_NOT_READY", "A device failed before the session readiness barrier completed.", session.Diagnostics);
+                throw new SimulationEngineException("ENGINE_NOT_READY", "A simulator failed before the session readiness barrier completed.", session.Diagnostics);
             }
 
             trace.Record("SessionReady");
@@ -175,27 +175,27 @@ public sealed class SimulationBuilder
     private static void ValidateDefinition(SimulationDefinition definition, SimulationEngineOptions options)
     {
         HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
-        int enabledDevices = 0;
-        foreach (DeviceDefinition device in definition.Devices)
+        int enabledSimulators = 0;
+        foreach (SimulatorDefinition simulator in definition.Simulators)
         {
-            if (!ids.Add(device.Id))
+            if (!ids.Add(simulator.Id))
             {
-                throw new ArgumentException($"Duplicate device ID '{device.Id}'.", nameof(definition));
+                throw new ArgumentException($"Duplicate simulator ID '{simulator.Id}'.", nameof(definition));
             }
 
-            if (device.Enabled)
+            if (simulator.Enabled)
             {
-                enabledDevices++;
+                enabledSimulators++;
             }
         }
 
-        if (enabledDevices > options.MaximumDevices)
+        if (enabledSimulators > options.MaximumSimulators)
         {
-            throw new ArgumentException($"Enabled device count exceeds the configured limit of {options.MaximumDevices}.", nameof(definition));
+            throw new ArgumentException($"Enabled simulator count exceeds the configured limit of {options.MaximumSimulators}.", nameof(definition));
         }
     }
 
-    private static async ValueTask RollbackAsync(List<DeviceRuntime> runtimes, EngineTraceBuffer trace)
+    private static async ValueTask RollbackAsync(List<SimulatorRuntime> runtimes, EngineTraceBuffer trace)
     {
         for (int index = runtimes.Count - 1; index >= 0; index--)
         {
@@ -203,7 +203,7 @@ public sealed class SimulationBuilder
             {
                 await runtimes[index].StopAndDisposeAsync().ConfigureAwait(false);
             }
-            catch { trace.Record("RollbackCleanupFailed", runtimes[index].DeviceId); }
+            catch { trace.Record("RollbackCleanupFailed", runtimes[index].SimulatorId); }
         }
     }
 

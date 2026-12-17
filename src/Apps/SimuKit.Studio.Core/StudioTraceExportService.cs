@@ -37,14 +37,14 @@ public sealed class StudioTraceExportService
     {
         Validate(records);
         StringBuilder csv = new();
-        csv.AppendLine("SessionId,Sequence,Timestamp,DeviceId,Direction,Kind,CorrelationId,PayloadLength,DiagnosticCode");
+        csv.AppendLine("SessionId,Sequence,Timestamp,SimulatorId,Direction,Kind,CorrelationId,PayloadLength,DiagnosticCode");
         string session = sessionId?.ToString("D") ?? string.Empty;
         foreach (StudioTraceSnapshot record in records)
         {
             csv.Append(Csv(session)).Append(',')
                 .Append(record.Sequence.ToString(CultureInfo.InvariantCulture)).Append(',')
                 .Append(Csv(record.Timestamp.ToString("O", CultureInfo.InvariantCulture))).Append(',')
-                .Append(Csv(record.DeviceId ?? string.Empty)).Append(',')
+                .Append(Csv(record.SimulatorId ?? string.Empty)).Append(',')
                 .Append(Csv(record.Direction)).Append(',')
                 .Append(Csv(record.Kind)).Append(',')
                 .Append(Csv(record.CorrelationId ?? string.Empty)).Append(',')
@@ -66,7 +66,7 @@ public sealed class StudioTraceExportService
             text.Append(record.Timestamp.ToString("O", CultureInfo.InvariantCulture)).Append(" #")
                 .Append(record.Sequence.ToString(CultureInfo.InvariantCulture)).Append(' ')
                 .Append(record.Direction).Append(' ')
-                .Append(record.DeviceId ?? "(no device)").Append(' ')
+                .Append(record.SimulatorId ?? "(no simulator)").Append(' ')
                 .Append(record.Kind).Append(" bytes=")
                 .Append(record.PayloadLength.ToString(CultureInfo.InvariantCulture));
             if (!string.IsNullOrWhiteSpace(record.CorrelationId)) text.Append(" correlation=").Append(record.CorrelationId);
@@ -113,7 +113,7 @@ public sealed class StudioTraceExportService
         foreach (StudioTraceSnapshot record in records)
         {
             if (record is null || record.PayloadLength < 0) throw new InvalidDataException("Trace export contains an invalid record.");
-            foreach (string? field in new[] { record.DeviceId, record.Kind, record.CorrelationId, record.DiagnosticCode })
+            foreach (string? field in new[] { record.SimulatorId, record.Kind, record.CorrelationId, record.DiagnosticCode })
             {
                 if (field is null) continue;
                 if (field.Length > MaximumFieldCharacters) throw new InvalidDataException("Trace export contains a metadata field longer than 4,096 characters.");

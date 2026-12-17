@@ -82,7 +82,7 @@ profiles/ schemas/ docs/ codex/
 Braces denote separate projects; create only as needed. Use Directory.Build.props, Directory.Packages.props, global.json, solution filters, CI. Public SDK should not expose third-party concrete types. Package names proposed, verify before publication.
 
 ## Runtime composition
-Workspace -> validated immutable device definitions -> session factory -> adapter factories -> each device instance owns transport, framing context per connection, protocol session, behavior instance, bounded mailbox and cancellation scope. Session owns timer scheduler, trace budget, endpoint leases and device registry. Global host owns immutable registry and plugin load contexts. Configuration override produces a new immutable definition. No mutable singleton device state.
+Workspace -> validated immutable simulator definitions -> session factory -> adapter factories -> each simulator instance owns transport, framing context per connection, protocol session, behavior instance, bounded mailbox and cancellation scope. Session owns timer scheduler, trace budget, endpoint leases and simulator registry. Global host owns immutable registry and plugin load contexts. Configuration override produces a new immutable definition. No mutable singleton simulator state.
 
 ## Deployment
 | Mode | Components | Platform |
@@ -99,7 +99,7 @@ Management and simulated traffic endpoints are separate; server APIs authenticat
 ## Architectural decisions
 - ADR-001 Microkernel with adapter contracts; avoid reflection in hot path; dynamic discovery at startup. New compatible plugin needs no core modification. Novel transport semantics may require versioned contract evolution.
 - ADR-002 JSON-first; explicit semantics, schema extension hooks, no executable arbitrary code in profile.
-- ADR-003 Per-device single-reader actor; parallel across devices; I/O independent from state mutation; bounded queues.
+- ADR-003 Per-simulator single-reader actor; parallel across simulators; I/O independent from state mutation; bounded queues.
 - ADR-004 Virtual ports independent lease providers, not driver dependencies; no silent fallback.
 - ADR-005 records the historical WPF/MVVM consumer decision; superseded for the Studio presentation by ADR-024. No UI types in runtime contracts.
 - ADR-006 In-process trusted plugins only in MVP; later process isolation for untrusted code; dynamic loading not sandbox.

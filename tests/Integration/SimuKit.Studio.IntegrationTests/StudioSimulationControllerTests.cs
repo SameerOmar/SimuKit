@@ -27,7 +27,7 @@ public sealed class StudioSimulationControllerTests
         {
             StudioSessionSnapshot snapshot = await controller.StartAsync(workspace).ConfigureAwait(true);
             Assert.Equal("Running", snapshot.Lifecycle, ignoreCase: true);
-            Assert.Contains(snapshot.Devices, device => device.Id == "payment-terminal");
+            Assert.Contains(snapshot.Simulators, Simulator => Simulator.Id == "payment-terminal");
 
             await controller.StopAsync().ConfigureAwait(true);
             Assert.Null(controller.GetSnapshot());
@@ -35,13 +35,13 @@ public sealed class StudioSimulationControllerTests
         finally { await controller.DisposeAsync().ConfigureAwait(true); }
     }
 
-    /// <summary>Starts one device initially and independently starts and stops peers in the same live session.</summary>
+    /// <summary>Starts one Simulator initially and independently starts and stops peers in the same live session.</summary>
     [Fact]
-    public async Task IndividualDeviceLifecycleRetainsOtherSessionDevices()
+    public async Task IndividualSimulatorLifecycleRetainsOtherSessionSimulators()
     {
         using DefaultPluginSet plugins = DefaultPluginSet.Create();
         StudioSimulationController controller = new(plugins.Catalog, LoadSchemas());
-        string root = Path.Combine(Path.GetTempPath(), "simukit-studio-device-lifecycle", Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "simukit-studio-Simulator-lifecycle", Guid.NewGuid().ToString("N"));
         string profileSource = Path.Combine(AppContext.BaseDirectory, "profiles", "payment-terminal.json");
         Directory.CreateDirectory(root);
         try
@@ -54,20 +54,20 @@ public sealed class StudioSimulationControllerTests
             profile["name"] = "Terminal Two";
             await File.WriteAllTextAsync(Path.Combine(root, "two.json"), profile.ToJsonString()).ConfigureAwait(true);
             string workspace = Path.Combine(root, "workspace.json");
-            await File.WriteAllTextAsync(workspace, """{"schemaVersion":"1.0","name":"Two terminals","devices":[{"profile":"one.json","enabled":true},{"profile":"two.json","enabled":true}]}""").ConfigureAwait(true);
+            await File.WriteAllTextAsync(workspace, """{"schemaVersion":"1.0","name":"Two terminals","simulators":[{"profile":"one.json","enabled":true},{"profile":"two.json","enabled":true}]}""").ConfigureAwait(true);
 
-            StudioSessionSnapshot snapshot = await controller.StartDeviceSessionAsync(workspace, "terminal-one").ConfigureAwait(true);
-            Assert.True(snapshot.Devices.Single(device => device.Id == "terminal-one").IsRunning);
-            Assert.False(snapshot.Devices.Single(device => device.Id == "terminal-two").IsRunning);
-            Assert.Empty(snapshot.Devices.Single(device => device.Id == "terminal-two").Endpoint);
+            StudioSessionSnapshot snapshot = await controller.StartSimulatorSessionAsync(workspace, "terminal-one").ConfigureAwait(true);
+            Assert.True(snapshot.Simulators.Single(Simulator => Simulator.Id == "terminal-one").IsRunning);
+            Assert.False(snapshot.Simulators.Single(Simulator => Simulator.Id == "terminal-two").IsRunning);
+            Assert.Empty(snapshot.Simulators.Single(Simulator => Simulator.Id == "terminal-two").Endpoint);
 
-            await controller.StartDeviceAsync("terminal-two").ConfigureAwait(true);
+            await controller.StartSimulatorAsync("terminal-two").ConfigureAwait(true);
             snapshot = Assert.IsType<StudioSessionSnapshot>(controller.GetSnapshot());
-            Assert.Equal(2, snapshot.Devices.Count(device => device.IsRunning));
-            await controller.StopDeviceAsync("terminal-one").ConfigureAwait(true);
+            Assert.Equal(2, snapshot.Simulators.Count(Simulator => Simulator.IsRunning));
+            await controller.StopSimulatorAsync("terminal-one").ConfigureAwait(true);
             snapshot = Assert.IsType<StudioSessionSnapshot>(controller.GetSnapshot());
-            Assert.False(snapshot.Devices.Single(device => device.Id == "terminal-one").IsRunning);
-            Assert.True(snapshot.Devices.Single(device => device.Id == "terminal-two").IsRunning);
+            Assert.False(snapshot.Simulators.Single(Simulator => Simulator.Id == "terminal-one").IsRunning);
+            Assert.True(snapshot.Simulators.Single(Simulator => Simulator.Id == "terminal-two").IsRunning);
         }
         finally
         {

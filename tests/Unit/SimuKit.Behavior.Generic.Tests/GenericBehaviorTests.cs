@@ -33,8 +33,8 @@ public sealed class GenericBehaviorTests
     {
         using JsonDocument document = JsonDocument.Parse(Profile);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceSnapshot snapshot = new DeviceSnapshot("test", "Off", Vars(("count", "0"), ("flag", "true")));
-        DeviceActionPlan result = await adapter.HandleMessageAsync(Message("go"), snapshot, default);
+        SimulatorSnapshot snapshot = new SimulatorSnapshot("test", "Off", Vars(("count", "0"), ("flag", "true")));
+        SimulatorActionPlan result = await adapter.HandleMessageAsync(Message("go"), snapshot, default);
         Assert.Equal("On", result.TransitionTo);
         Assert.Equal(1, result.VariableUpdates!["count"].GetInt32());
         Assert.Equal("1-On-0A", Encoding.ASCII.GetString(result.Outgoing[0].Payload.AsSpan()));
@@ -47,7 +47,7 @@ public sealed class GenericBehaviorTests
         const string profile = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{}},"rules":[{"id":"disabled","enabled":false,"priority":100,"match":{"type":"ascii","value":"go"},"response":{"encoding":"ascii","value":"wrong"}},{"id":"fallback","priority":1,"match":{"type":"ascii","value":"go"},"response":{"encoding":"ascii","value":"fallback"}}]}""";
         using JsonDocument document = JsonDocument.Parse(profile);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceActionPlan result = await adapter.HandleMessageAsync(Message("go"), new DeviceSnapshot("test", "Ready", Vars()), default);
+        SimulatorActionPlan result = await adapter.HandleMessageAsync(Message("go"), new SimulatorSnapshot("test", "Ready", Vars()), default);
         Assert.Equal("fallback", Encoding.ASCII.GetString(result.Outgoing.Single().Payload.AsSpan()));
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "BEHAVIOR_RULE_MATCHED" && diagnostic.Message.Contains("fallback", StringComparison.Ordinal));
     }
@@ -58,10 +58,10 @@ public sealed class GenericBehaviorTests
     {
         using JsonDocument document = JsonDocument.Parse(Profile);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceSnapshot off = new DeviceSnapshot("test", "Off", Vars(("count", "0"), ("flag", "true")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleEventAsync(new DeviceEvent("Pulse", Vars(("amount", "2"))), off, default).AsTask());
-        DeviceSnapshot on = new DeviceSnapshot("test", "On", off.Variables);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleEventAsync(new DeviceEvent("Pulse", Vars(("amount", "\"2\""))), on, default).AsTask());
+        SimulatorSnapshot off = new SimulatorSnapshot("test", "Off", Vars(("count", "0"), ("flag", "true")));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleEventAsync(new SimulatorEvent("Pulse", Vars(("amount", "2"))), off, default).AsTask());
+        SimulatorSnapshot on = new SimulatorSnapshot("test", "On", off.Variables);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleEventAsync(new SimulatorEvent("Pulse", Vars(("amount", "\"2\""))), on, default).AsTask());
         await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleMessageAsync(Message("fail"), on, default).AsTask());
         Assert.Equal(0, on.Variables["count"].GetInt32());
     }
@@ -72,8 +72,8 @@ public sealed class GenericBehaviorTests
     {
         using JsonDocument document = JsonDocument.Parse(Profile);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceSnapshot on = new DeviceSnapshot("test", "On", Vars(("count", "0"), ("flag", "true")));
-        DeviceActionPlan plan = await adapter.HandleEventAsync(new DeviceEvent("Pulse", Vars(("amount", "3"))), on, default);
+        SimulatorSnapshot on = new SimulatorSnapshot("test", "On", Vars(("count", "0"), ("flag", "true")));
+        SimulatorActionPlan plan = await adapter.HandleEventAsync(new SimulatorEvent("Pulse", Vars(("amount", "3"))), on, default);
         Assert.Equal(3, plan.VariableUpdates!["count"].GetInt32());
     }
 
@@ -84,8 +84,8 @@ public sealed class GenericBehaviorTests
         const string profile = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{}},"events":[{"id":"Start","parameters":{},"actions":[{"type":"scheduleEvent","event":"Finish","delayMs":25,"parameters":{"reason":"timer"}}]},{"id":"Finish","parameters":{"reason":{"type":"string"}},"actions":[] }]}""";
         using JsonDocument document = JsonDocument.Parse(profile);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceActionPlan plan = await adapter.HandleEventAsync(new DeviceEvent("Start"), new DeviceSnapshot("test", "Ready", Vars()), default);
-        ScheduledDeviceEvent scheduled = Assert.Single(plan.ScheduledEvents);
+        SimulatorActionPlan plan = await adapter.HandleEventAsync(new SimulatorEvent("Start"), new SimulatorSnapshot("test", "Ready", Vars()), default);
+        ScheduledSimulatorEvent scheduled = Assert.Single(plan.ScheduledEvents);
         Assert.Equal("Finish", scheduled.Event.Name);
         Assert.Equal("timer", scheduled.Event.Parameters["reason"].GetString());
         Assert.Equal(TimeSpan.FromMilliseconds(25), scheduled.Delay);
@@ -98,7 +98,7 @@ public sealed class GenericBehaviorTests
         const string typed = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"count":0}},"rules":[{"id":"x","match":{"type":"ascii","value":"x"},"actions":[{"type":"setVariable","variable":"count","value":"wrong"}]}]}""";
         using JsonDocument document = JsonDocument.Parse(typed);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleMessageAsync(Message("x"), new DeviceSnapshot("test", "Ready", Vars(("count", "0"))), default).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleMessageAsync(Message("x"), new SimulatorSnapshot("test", "Ready", Vars(("count", "0"))), default).AsTask());
     }
 
     /// <summary>Allows a null variable to acquire its first JSON type and resolves HTTP route and query metadata.</summary>
@@ -115,7 +115,7 @@ public sealed class GenericBehaviorTests
             .Add("simukit.http.query", """{"mode":["test"]}""")
             .Add("simukit.http.query.mode", """["test"]""");
         ProtocolMessage message = new ProtocolMessage("protocol.http", "GET /items/42", [], JsonDocument.Parse("null").RootElement, metadata, "http-1");
-        DeviceActionPlan plan = await adapter.HandleMessageAsync(message, new DeviceSnapshot("test", "Ready", Vars(("itemId", "null"))), default);
+        SimulatorActionPlan plan = await adapter.HandleMessageAsync(message, new SimulatorSnapshot("test", "Ready", Vars(("itemId", "null"))), default);
         Assert.Equal("42", plan.VariableUpdates!["itemId"].GetString());
         using JsonDocument response = JsonDocument.Parse(plan.Outgoing[0].Payload.ToArray());
         Assert.Equal("42", response.RootElement.GetProperty("id").GetString());
@@ -128,7 +128,7 @@ public sealed class GenericBehaviorTests
     {
         using JsonDocument document = JsonDocument.Parse(Profile);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceActionPlan result = await adapter.HandleMessageAsync(Message("unknown"), new DeviceSnapshot("test", "Off"), default);
+        SimulatorActionPlan result = await adapter.HandleMessageAsync(Message("unknown"), new SimulatorSnapshot("test", "Off"), default);
         Assert.Equal("NAK", Encoding.ASCII.GetString(result.Outgoing[0].Payload.AsSpan()));
     }
 
@@ -142,7 +142,7 @@ public sealed class GenericBehaviorTests
         Assert.Contains(diagnostics, d => d.Code == "BEHAVIOR_VARIABLE_UNKNOWN");
     }
 
-    /// <summary>Uses the same seeded UUID expression output for equivalent devices.</summary>
+    /// <summary>Uses the same seeded UUID expression output for equivalent Simulators.</summary>
     [Fact]
     public async Task SeededUuidFunctionIsRepeatable()
     {
@@ -150,9 +150,9 @@ public sealed class GenericBehaviorTests
         using JsonDocument document = JsonDocument.Parse(deterministic);
         GenericBehaviorAdapter left = Create(document.RootElement);
         GenericBehaviorAdapter right = Create(document.RootElement);
-        DeviceSnapshot snapshot = new DeviceSnapshot("same", "Ready");
-        DeviceActionPlan first = await left.HandleMessageAsync(Message("x"), snapshot, default);
-        DeviceActionPlan second = await right.HandleMessageAsync(Message("x"), snapshot, default);
+        SimulatorSnapshot snapshot = new SimulatorSnapshot("same", "Ready");
+        SimulatorActionPlan first = await left.HandleMessageAsync(Message("x"), snapshot, default);
+        SimulatorActionPlan second = await right.HandleMessageAsync(Message("x"), snapshot, default);
         Assert.Equal(Encoding.UTF8.GetString(first.Outgoing[0].Payload.AsSpan()), Encoding.UTF8.GetString(second.Outgoing[0].Payload.AsSpan()));
     }
 
@@ -163,7 +163,7 @@ public sealed class GenericBehaviorTests
         const string scripted = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"count":0,"access":""},"scripting":{"enabled":true}},"rules":[{"id":"script","match":{"type":"ascii","value":"x"},"actions":[{"type":"script","variable":"count","expression":"simukitContext.variables.count + 3"},{"type":"script","variable":"access","expression":"typeof System + ':' + typeof process"}]}]}""";
         using JsonDocument document = JsonDocument.Parse(scripted);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        DeviceActionPlan result = await adapter.HandleMessageAsync(Message("x"), new DeviceSnapshot("script-device", "Ready", Vars(("count", "0"), ("access", "\"\""))), default);
+        SimulatorActionPlan result = await adapter.HandleMessageAsync(Message("x"), new SimulatorSnapshot("script-Simulator", "Ready", Vars(("count", "0"), ("access", "\"\""))), default);
         Assert.Equal(3, result.VariableUpdates!["count"].GetInt32());
         Assert.Equal("undefined:undefined", result.VariableUpdates["access"].GetString());
     }
@@ -195,14 +195,14 @@ public sealed class GenericBehaviorTests
         const string scripted = """{"behavior":{"initialState":"Ready","states":["Ready"],"variables":{"value":0},"scripting":{"enabled":true,"maximumStatements":200}},"rules":[{"id":"script","match":{"type":"ascii","value":"x"},"actions":[{"type":"script","variable":"value","expression":"(() => { while (true) {} })()"}]}]}""";
         using JsonDocument document = JsonDocument.Parse(scripted);
         GenericBehaviorAdapter adapter = Create(document.RootElement);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleMessageAsync(Message("x"), new DeviceSnapshot("script-device", "Ready", Vars(("value", "0"))), default).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => adapter.HandleMessageAsync(Message("x"), new SimulatorSnapshot("script-Simulator", "Ready", Vars(("value", "0"))), default).AsTask());
     }
 
     private static GenericBehaviorAdapter Create(JsonElement profile)
     {
         GenericBehaviorAdapter adapter = new GenericBehaviorAdapter(TimeProvider.System);
         Assert.Empty(adapter.ValidateProfile(profile));
-        adapter.InitializeAsync(new DeviceContext("test", JsonDocument.Parse("{}").RootElement, TimeProvider.System), default).GetAwaiter().GetResult();
+        adapter.InitializeAsync(new SimulatorContext("test", JsonDocument.Parse("{}").RootElement, TimeProvider.System), default).GetAwaiter().GetResult();
         return adapter;
     }
     private static ProtocolMessage Message(string text)

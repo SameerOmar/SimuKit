@@ -16,13 +16,13 @@ public sealed class EditorExtensionTests
     {
         StudioEditorCatalog catalog = new(
         [
-            new TestContribution(new StudioEditorDescriptor("studio.editor.zeta", "Zeta", "device-profile", 2)),
-            new TestContribution(new StudioEditorDescriptor("studio.editor.alpha", "Alpha", "device-profile", 1))
+            new TestContribution(new StudioEditorDescriptor("studio.editor.zeta", "Zeta", "simulator-profile", 2)),
+            new TestContribution(new StudioEditorDescriptor("studio.editor.alpha", "Alpha", "simulator-profile", 1))
         ]);
 
         Assert.Equal(["studio.editor.alpha", "studio.editor.zeta"], catalog.Contributions.Select(item => item.Descriptor.Id));
         Assert.False(catalog.TryResolve("STUDIO.EDITOR.ALPHA", out _));
-        Assert.Equal(2, catalog.ForDocumentKind("device-profile").Count);
+        Assert.Equal(2, catalog.ForDocumentKind("simulator-profile").Count);
     }
 
     /// <summary>Verifies duplicate and malformed identifiers are rejected.</summary>
@@ -31,12 +31,12 @@ public sealed class EditorExtensionTests
     {
         Assert.Throws<InvalidDataException>(() => new StudioEditorCatalog(
         [
-            new TestContribution(new StudioEditorDescriptor("studio.editor.serial", "Serial", "device-profile")),
-            new TestContribution(new StudioEditorDescriptor("studio.editor.serial", "Duplicate", "device-profile"))
+            new TestContribution(new StudioEditorDescriptor("studio.editor.serial", "Serial", "simulator-profile")),
+            new TestContribution(new StudioEditorDescriptor("studio.editor.serial", "Duplicate", "simulator-profile"))
         ]));
 
         Assert.Throws<InvalidDataException>(() => new StudioEditorCatalog(
-        [new TestContribution(new StudioEditorDescriptor("Studio.Editor.Serial", "Serial", "device-profile"))]));
+        [new TestContribution(new StudioEditorDescriptor("Studio.Editor.Serial", "Serial", "simulator-profile"))]));
     }
 
     /// <summary>Verifies JSON Pointer edits retain unknown fields and invalid JSON does not replace a valid draft.</summary>
@@ -157,7 +157,7 @@ public sealed class EditorExtensionTests
     [Fact]
     public async Task AvaloniaPresenterCatalogCreatesJsonFallbackAndRejectsOrphanViews()
     {
-        IStudioEditorContribution[] contributions = [new TestContribution(new StudioEditorDescriptor("studio.editor.serial", "Serial", "device-profile"))];
+        IStudioEditorContribution[] contributions = [new TestContribution(new StudioEditorDescriptor("studio.editor.serial", "Serial", "simulator-profile"))];
         AvaloniaStudioEditorPresenterCatalog catalog = new(contributions, []);
 
         Assert.False(catalog.TryResolve("studio.editor.serial", out _));

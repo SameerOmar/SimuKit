@@ -24,7 +24,7 @@ public sealed class SerialTransportTests
     {
         FakePortFactory factory = new FakePortFactory();
         await using SerialTransportAdapter adapter = Create("""{"portMode":"physical","portName":"COM-fake","maximumWriteBytes":16}""", factory);
-        SimulationEndpoint endpoint = await adapter.StartAsync(new("device", CancellationToken.None), CancellationToken.None);
+        SimulationEndpoint endpoint = await adapter.StartAsync(new("Simulator", CancellationToken.None), CancellationToken.None);
         Assert.Equal("COM-fake", endpoint.Address);
         Assert.Equal("physical", endpoint.Metadata["portMode"]);
         IAsyncEnumerator<TransportEnvelope> reading = adapter.ReceiveAsync(CancellationToken.None).GetAsyncEnumerator();
@@ -50,7 +50,7 @@ public sealed class SerialTransportTests
         FakePortFactory factory = new FakePortFactory();
         FakeResolver resolver = new FakeResolver();
         SerialTransportAdapter adapter = Create("""{"portMode":"virtual","virtualPort":{"plugin":"provider.fake","requiredCapabilities":{"parallelSessions":true},"settings":{"clientPort":"CLIENT","simulatorPort":"SIM","deleteOnDispose":true}}}""", factory, resolver);
-        SimulationEndpoint endpoint = await adapter.StartAsync(new("device", CancellationToken.None), CancellationToken.None);
+        SimulationEndpoint endpoint = await adapter.StartAsync(new("Simulator", CancellationToken.None), CancellationToken.None);
         Assert.Equal("CLIENT", endpoint.Address);
         Assert.Equal("SIM", factory.Port!.PortName);
         Assert.Equal("provider.fake", endpoint.Metadata["providerId"]);
@@ -63,7 +63,7 @@ public sealed class SerialTransportTests
 
     /// <summary>Maps zero timeout settings to the operating system serial API's infinite timeout.</summary>
     [Fact]
-    public async Task SystemPortAcceptsZeroAsNoTimeoutWithoutOpeningTheDevice()
+    public async Task SystemPortAcceptsZeroAsNoTimeoutWithoutOpeningTheSimulator()
     {
         using JsonDocument document = JsonDocument.Parse("""{"portMode":"physical","portName":"COM-no-open"}""");
         SerialPortConfiguration configuration = SerialPortConfiguration.Parse(document.RootElement);
@@ -77,7 +77,7 @@ public sealed class SerialTransportTests
     {
         FakePortFactory factory = new FakePortFactory();
         await using SerialTransportAdapter adapter = Create("""{"portMode":"physical","portName":"COM-fake"}""", factory);
-        await adapter.StartAsync(new("device", CancellationToken.None), CancellationToken.None);
+        await adapter.StartAsync(new("Simulator", CancellationToken.None), CancellationToken.None);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         IAsyncEnumerator<TransportEnvelope> enumeration = adapter.ReceiveAsync(cancellation.Token).GetAsyncEnumerator();
         Task<bool> pending = enumeration.MoveNextAsync().AsTask();
@@ -95,7 +95,7 @@ public sealed class SerialTransportTests
         FakePortFactory factory = new FakePortFactory();
         FakeResolver resolver = new FakeResolver("provider.offline", "provider.available");
         SerialTransportAdapter adapter = Create("""{"portMode":"virtual","virtualPort":{"plugin":"auto","preferredProviders":["provider.offline","provider.available"],"requiredCapabilities":{"parallelSessions":true},"settings":{"clientPort":"CLIENT","simulatorPort":"SIM","deleteOnDispose":true},"providerSettings":{"provider.available":{"marker":"provider-only"}}}}""", factory, resolver);
-        SimulationEndpoint endpoint = await adapter.StartAsync(new("device", CancellationToken.None), CancellationToken.None);
+        SimulationEndpoint endpoint = await adapter.StartAsync(new("Simulator", CancellationToken.None), CancellationToken.None);
         Assert.Equal("CLIENT", endpoint.Address);
         Assert.Equal(new[] { "provider.offline", "provider.available" }, resolver.CreationOrder);
         Assert.Equal("provider-only", resolver.LastProviderSettings!.Value.GetProperty("marker").GetString());

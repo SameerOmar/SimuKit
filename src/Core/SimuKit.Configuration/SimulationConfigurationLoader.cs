@@ -16,13 +16,13 @@ using SimuKit.Configuration.Internal;
 
 namespace SimuKit.Configuration;
 
-/// <summary>Loads versioned JSON workspaces and device profiles without allocating or starting runtime resources.</summary>
+/// <summary>Loads versioned JSON workspaces and simulator profiles without allocating or starting runtime resources.</summary>
 public sealed class SimulationConfigurationLoader
 {
     private static readonly JsonElement EmptyObject = JsonDocument.Parse("{}").RootElement.Clone();
     private readonly EmbeddedSchemaValidator _schemaValidator = new();
 
-    /// <summary>Loads, structurally validates, semantically validates, and freezes a workspace and its referenced device profiles.</summary>
+    /// <summary>Loads, structurally validates, semantically validates, and freezes a workspace and its referenced simulator profiles.</summary>
     public async ValueTask<ConfigurationLoadResult<WorkspaceConfiguration>> LoadWorkspaceAsync(
         string workspacePath,
         ConfigurationLoadOptions? options = null,
@@ -56,6 +56,12 @@ public sealed class SimulationConfigurationLoader
             workspace = ConfigurationJson.DeepMerge(workspace, workspaceOverrides);
         }
 
+        (workspace, Diagnostic? terminologyDiagnostic) = NormalizeWorkspaceTerminology(workspace, fullWorkspacePath!);
+        if (terminologyDiagnostic is not null)
+        {
+            return Invalid<WorkspaceConfiguration>(terminologyDiagnostic);
+        }
+
         diagnostics.AddRange(ValidateBuiltIn("simulator", workspace, fullWorkspacePath!));
         if (HasErrors(diagnostics))
         {
@@ -71,19 +77,19 @@ public sealed class SimulationConfigurationLoader
 
         ValidateWorkspacePaths(workspace, fullWorkspacePath!, workspaceRoot!, options, diagnostics);
 
-        ImmutableArray<LoadedDeviceProfile>.Builder loadedProfiles = ImmutableArray.CreateBuilder<LoadedDeviceProfile>();
-        ImmutableArray<DeviceDefinition>.Builder definitions = ImmutableArray.CreateBuilder<DeviceDefinition>();
-        HashSet<string> deviceIds = new HashSet<string>(StringComparer.Ordinal);
-        JsonElement deviceSelections = workspace.GetProperty("devices");
-        int deviceIndex = 0;
-        foreach (JsonElement workspaceDevice in deviceSelections.EnumerateArray())
+        ImmutableArray<LoadedSimulatorProfile>.Builder loadedProfiles = ImmutableArray.CreateBuilder<LoadedSimulatorProfile>();
+        ImmutableArray<SimulatorDefinition>.Builder definitions = ImmutableArray.CreateBuilder<SimulatorDefinition>();
+        HashSet<string> simulatorIds = new HashSet<string>(StringComparer.Ordinal);
+        JsonElement simulatorSelections = workspace.GetProperty("simulators");
+        int simulatorIndex = 0;
+        foreach (JsonElement workspaceSimulator in simulatorSelections.EnumerateArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string profileReference = workspaceDevice.GetProperty("profile").GetString()!;
-            string profilePointer = ConfigurationJson.AppendPointer(ConfigurationJson.AppendPointer("/devices", deviceIndex.ToString(CultureInfo.InvariantCulture)), "profile");
-            deviceIndex++;
+            string profileReference = workspaceSimulator.GetProperty("profile").GetString()!;
+            string profilePointer = ConfigurationJson.AppendPointer(ConfigurationJson.AppendPointer("/simulators", simulatorIndex.ToString(CultureInfo.InvariantCulture)), "profile");
+            simulatorIndex++;
 
-            (string? devicePath, Diagnostic? referenceDiagnostic) = ConfigurationPathGuard.ResolveWorkspaceReference(
+            (string? simulatorPath, Diagnostic? referenceDiagnostic) = ConfigurationPathGuard.ResolveWorkspaceReference(
                 profileReference, workspaceRoot!, options, fullWorkspacePath!, profilePointer);
             if (referenceDiagnostic is not null)
             {
@@ -91,68 +97,68 @@ public sealed class SimulationConfigurationLoader
                 continue;
             }
 
-            if (!File.Exists(devicePath!))
+            if (!File.Exists(simulatorPath!))
             {
-                diagnostics.Add(Error("CFG_PROFILE_NOT_FOUND", "Referenced device profile was not found.", fullWorkspacePath!, profilePointer));
+                diagnostics.Add(Error("CFG_PROFILE_NOT_FOUND", "Referenced simulator profile was not found.", fullWorkspacePath!, profilePointer));
                 continue;
             }
 
-            (JsonElement? deviceSource, IReadOnlyList<Diagnostic>? deviceReadDiagnostics) = await ConfigurationJson.ReadFileAsync(
-                devicePath!, options.MaximumDocumentBytes, cancellationToken).ConfigureAwait(false);
-            diagnostics.AddRange(deviceReadDiagnostics);
-            if (deviceSource is null)
+            (JsonElement? simulatorSource, IReadOnlyList<Diagnostic>? simulatorReadDiagnostics) = await ConfigurationJson.ReadFileAsync(
+                simulatorPath!, options.MaximumDocumentBytes, cancellationToken).ConfigureAwait(false);
+            diagnostics.AddRange(simulatorReadDiagnostics);
+            if (simulatorSource is null)
             {
                 continue;
             }
 
-            JsonElement device = deviceSource.Value;
-            if (options.DeviceProfileOverrides.TryGetValue(profileReference, out JsonElement deviceOverride))
+            JsonElement simulator = simulatorSource.Value;
+            if (options.SimulatorProfileOverrides.TryGetValue(profileReference, out JsonElement simulatorOverride))
             {
-                if (deviceOverride.ValueKind != JsonValueKind.Object)
+                if (simulatorOverride.ValueKind != JsonValueKind.Object)
                 {
-                    diagnostics.Add(Error("CFG_OVERRIDE_INVALID", "Device profile overrides must be JSON objects.", fullWorkspacePath!, profilePointer));
+                    diagnostics.Add(Error("CFG_OVERRIDE_INVALID", "Simulator profile overrides must be JSON objects.", fullWorkspacePath!, profilePointer));
                     continue;
                 }
 
-                device = ConfigurationJson.DeepMerge(device, deviceOverride);
+                simulator = ConfigurationJson.DeepMerge(simulator, simulatorOverride);
             }
 
-            IReadOnlyList<Diagnostic> deviceDiagnostics = ValidateBuiltIn("device", device, devicePath!);
-            diagnostics.AddRange(deviceDiagnostics);
-            if (deviceDiagnostics.Count > 0)
+            IReadOnlyList<Diagnostic> simulatorDiagnostics = ValidateBuiltIn("simulator-profile", simulator, simulatorPath!);
+            diagnostics.AddRange(simulatorDiagnostics);
+            if (simulatorDiagnostics.Count > 0)
             {
                 continue;
             }
 
-            string deviceSchemaVersion = device.GetProperty("schemaVersion").GetString()!;
-            if (!StringComparer.Ordinal.Equals(deviceSchemaVersion, "1.0"))
+            string simulatorSchemaVersion = simulator.GetProperty("schemaVersion").GetString()!;
+            if (!StringComparer.Ordinal.Equals(simulatorSchemaVersion, "1.0"))
             {
-                diagnostics.Add(Error("CFG_SCHEMA_VERSION", "Device schema version is not supported.", devicePath!, "/schemaVersion"));
+                diagnostics.Add(Error("CFG_SCHEMA_VERSION", "Simulator schema version is not supported.", simulatorPath!, "/schemaVersion"));
                 continue;
             }
 
-            ValidateDeviceSemantics(device, devicePath!, diagnostics);
-            ValidatePluginSelections(device, devicePath!, options, diagnostics);
+            ValidateSimulatorSemantics(simulator, simulatorPath!, diagnostics);
+            ValidatePluginSelections(simulator, simulatorPath!, options, diagnostics);
 
-            string id = device.GetProperty("id").GetString()!;
-            if (!deviceIds.Add(id))
+            string id = simulator.GetProperty("id").GetString()!;
+            if (!simulatorIds.Add(id))
             {
-                diagnostics.Add(Error("CFG_DEVICE_ID_DUPLICATE", "Device IDs must be unique within a workspace.", devicePath!, "/id"));
+                diagnostics.Add(Error("CFG_SIMULATOR_ID_DUPLICATE", "Simulator IDs must be unique within a workspace.", simulatorPath!, "/id"));
             }
 
-            bool enabled = workspaceDevice.TryGetProperty("enabled", out JsonElement workspaceEnabled)
+            bool enabled = workspaceSimulator.TryGetProperty("enabled", out JsonElement workspaceEnabled)
                 ? workspaceEnabled.GetBoolean()
-                : !device.TryGetProperty("enabled", out JsonElement profileEnabled) || profileEnabled.GetBoolean();
+                : !simulator.TryGetProperty("enabled", out JsonElement profileEnabled) || profileEnabled.GetBoolean();
 
             try
             {
-                DeviceDefinition definition = CreateDeviceDefinition(device, enabled, workspace);
+                SimulatorDefinition definition = CreateSimulatorDefinition(simulator, enabled, workspace);
                 definitions.Add(definition);
-                loadedProfiles.Add(new LoadedDeviceProfile(devicePath!, profileReference, definition, device));
+                loadedProfiles.Add(new LoadedSimulatorProfile(simulatorPath!, profileReference, definition, simulator));
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
             {
-                diagnostics.Add(Error("CFG_DEVICE_INVALID", "Device profile could not be represented as an immutable definition.", devicePath!, "/id"));
+                diagnostics.Add(Error("CFG_SIMULATOR_INVALID", "Simulator profile could not be represented as an immutable definition.", simulatorPath!, "/id"));
             }
         }
 
@@ -168,6 +174,35 @@ public sealed class SimulationConfigurationLoader
         return new ConfigurationLoadResult<WorkspaceConfiguration>(
             new WorkspaceConfiguration(fullWorkspacePath!, workspaceRoot!, simulationDefinition, workspace, loadedProfiles.ToImmutable()),
             diagnostics);
+    }
+
+    private static (JsonElement Workspace, Diagnostic? Diagnostic) NormalizeWorkspaceTerminology(JsonElement workspace, string file)
+    {
+        if (workspace.ValueKind != JsonValueKind.Object)
+        {
+            return (workspace, null);
+        }
+
+        bool hasCanonical = workspace.TryGetProperty("simulators", out JsonElement canonical);
+        bool hasLegacy = workspace.TryGetProperty("devices", out JsonElement legacy);
+        if (hasCanonical && hasLegacy && !JsonNode.DeepEquals(
+                JsonNode.Parse(canonical.GetRawText()), JsonNode.Parse(legacy.GetRawText())))
+        {
+            return (workspace, Error("CFG_WORKSPACE_ALIAS_CONFLICT",
+                "Workspace contains both 'simulators' and legacy 'devices' with different values. Keep only 'simulators' and merge any needed entries.",
+                file, "/devices"));
+        }
+
+        if (!hasLegacy)
+        {
+            return (workspace, null);
+        }
+
+        JsonObject normalized = JsonNode.Parse(workspace.GetRawText()) as JsonObject ?? new JsonObject();
+        normalized.Remove("devices");
+        normalized["simulators"] ??= JsonNode.Parse(legacy.GetRawText());
+        using JsonDocument document = JsonDocument.Parse(normalized.ToJsonString());
+        return (document.RootElement.Clone(), null);
     }
 
     /// <summary>Loads and validates a plugin manifest as data. The entry assembly is checked for containment but never loaded.</summary>
@@ -337,16 +372,16 @@ public sealed class SimulationConfigurationLoader
         }
     }
 
-    private void ValidateDeviceSemantics(JsonElement device, string file, List<Diagnostic> diagnostics)
+    private void ValidateSimulatorSemantics(JsonElement simulator, string file, List<Diagnostic> diagnostics)
     {
-        JsonElement transport = device.GetProperty("transport");
+        JsonElement transport = simulator.GetProperty("transport");
         if (transport.TryGetProperty("settings", out JsonElement transportSettings) &&
             transportSettings.ValueKind == JsonValueKind.Object && transportSettings.TryGetProperty("virtualPort", out _))
         {
             diagnostics.Add(Error("CFG_VIRTUAL_PORT_LOCATION", "Configure a virtual serial provider in transport.virtualPort, not inside transport.settings.", file, "/transport/settings/virtualPort"));
         }
 
-        JsonElement behavior = device.GetProperty("behavior");
+        JsonElement behavior = simulator.GetProperty("behavior");
         HashSet<string> declaredStates = new HashSet<string>(StringComparer.Ordinal);
         if (behavior.TryGetProperty("states", out JsonElement states))
         {
@@ -369,11 +404,11 @@ public sealed class SimulationConfigurationLoader
             diagnostics.Add(Error("CFG_STATE_UNKNOWN", "initialState must name a declared behavior state.", file, "/behavior/initialState"));
         }
 
-        ValidateUniqueIds(device, "rules", file, "CFG_RULE_ID_DUPLICATE", diagnostics);
-        ValidateUniqueIds(device, "events", file, "CFG_EVENT_ID_DUPLICATE", diagnostics);
-        ValidateUniqueIds(device, "faults", file, "CFG_FAULT_ID_DUPLICATE", diagnostics);
+        ValidateUniqueIds(simulator, "rules", file, "CFG_RULE_ID_DUPLICATE", diagnostics);
+        ValidateUniqueIds(simulator, "events", file, "CFG_EVENT_ID_DUPLICATE", diagnostics);
+        ValidateUniqueIds(simulator, "faults", file, "CFG_FAULT_ID_DUPLICATE", diagnostics);
 
-        if (device.TryGetProperty("rules", out JsonElement rules))
+        if (simulator.TryGetProperty("rules", out JsonElement rules))
         {
             int index = 0;
             foreach (JsonElement rule in rules.EnumerateArray())
@@ -387,12 +422,12 @@ public sealed class SimulationConfigurationLoader
             }
         }
 
-        if (device.TryGetProperty("events", out JsonElement events))
+        if (simulator.TryGetProperty("events", out JsonElement events))
         {
             int index = 0;
-            foreach (JsonElement deviceEvent in events.EnumerateArray())
+            foreach (JsonElement simulatorEvent in events.EnumerateArray())
             {
-                if (deviceEvent.TryGetProperty("requiredState", out JsonElement requiredState) && declaredStates.Count > 0 && !declaredStates.Contains(requiredState.GetString()!))
+                if (simulatorEvent.TryGetProperty("requiredState", out JsonElement requiredState) && declaredStates.Count > 0 && !declaredStates.Contains(requiredState.GetString()!))
                 {
                     diagnostics.Add(Error("CFG_STATE_UNKNOWN", "Event requiredState must name a declared behavior state.", file, $"/events/{index}/requiredState"));
                 }
@@ -402,22 +437,22 @@ public sealed class SimulationConfigurationLoader
         }
     }
 
-    private void ValidatePluginSelections(JsonElement device, string file, ConfigurationLoadOptions options, List<Diagnostic> diagnostics)
+    private void ValidatePluginSelections(JsonElement simulator, string file, ConfigurationLoadOptions options, List<Diagnostic> diagnostics)
     {
         if (options.ExtensionResolver is null)
         {
             return;
         }
 
-        ValidateSelection<ITransportAdapter>(device.GetProperty("transport"), "/transport", file, options, diagnostics);
-        ValidateSelection<IProtocolAdapter>(device.GetProperty("protocol"), "/protocol", file, options, diagnostics);
-        ValidateSelection<IDeviceBehaviorAdapter>(device.GetProperty("behavior"), "/behavior", file, options, diagnostics);
-        if (device.TryGetProperty("framing", out JsonElement framing))
+        ValidateSelection<ITransportAdapter>(simulator.GetProperty("transport"), "/transport", file, options, diagnostics);
+        ValidateSelection<IProtocolAdapter>(simulator.GetProperty("protocol"), "/protocol", file, options, diagnostics);
+        ValidateSelection<ISimulatorBehaviorAdapter>(simulator.GetProperty("behavior"), "/behavior", file, options, diagnostics);
+        if (simulator.TryGetProperty("framing", out JsonElement framing))
         {
             ValidateSelection<IFramingAdapter>(framing, "/framing", file, options, diagnostics);
         }
 
-        JsonElement transport = device.GetProperty("transport");
+        JsonElement transport = simulator.GetProperty("transport");
         if (transport.TryGetProperty("virtualPort", out JsonElement virtualPort))
         {
             string providerId = virtualPort.GetProperty("plugin").GetString()!;
@@ -578,15 +613,15 @@ public sealed class SimulationConfigurationLoader
         return platforms.Contains(current, StringComparer.Ordinal);
     }
 
-    private static DeviceDefinition CreateDeviceDefinition(JsonElement device, bool enabled, JsonElement workspace)
+    private static SimulatorDefinition CreateSimulatorDefinition(JsonElement simulator, bool enabled, JsonElement workspace)
     {
         return new(
-            device.GetProperty("id").GetString()!,
-            device.TryGetProperty("name", out JsonElement name) ? name.GetString()! : device.GetProperty("id").GetString()!,
-            CreateTransportSelection(device.GetProperty("transport"), workspace),
-            CreateSelection(device.GetProperty("protocol")),
-            CreateSelection(device.GetProperty("behavior")),
-            device.TryGetProperty("framing", out JsonElement framing) ? CreateSelection(framing) : null,
+            simulator.GetProperty("id").GetString()!,
+            simulator.TryGetProperty("name", out JsonElement name) ? name.GetString()! : simulator.GetProperty("id").GetString()!,
+            CreateTransportSelection(simulator.GetProperty("transport"), workspace),
+            CreateSelection(simulator.GetProperty("protocol")),
+            CreateSelection(simulator.GetProperty("behavior")),
+            simulator.TryGetProperty("framing", out JsonElement framing) ? CreateSelection(framing) : null,
             enabled);
     }
 
@@ -631,9 +666,9 @@ public sealed class SimulationConfigurationLoader
             : null;
     }
 
-    private static void ValidateUniqueIds(JsonElement device, string property, string file, string code, List<Diagnostic> diagnostics)
+    private static void ValidateUniqueIds(JsonElement simulator, string property, string file, string code, List<Diagnostic> diagnostics)
     {
-        if (!device.TryGetProperty(property, out JsonElement entries))
+        if (!simulator.TryGetProperty(property, out JsonElement entries))
         {
             return;
         }
@@ -645,7 +680,7 @@ public sealed class SimulationConfigurationLoader
             string id = item.GetProperty("id").GetString()!;
             if (!seen.Add(id))
             {
-                diagnostics.Add(Error(code, $"{property} IDs must be unique within a device profile.", file, $"/{property}/{index}/id"));
+                diagnostics.Add(Error(code, $"{property} IDs must be unique within a simulator profile.", file, $"/{property}/{index}/id"));
             }
 
             index++;
