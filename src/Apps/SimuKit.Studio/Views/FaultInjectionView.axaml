@@ -8,7 +8,7 @@
   <Grid Margin="24,19,24,22" RowDefinitions="Auto,Auto,*" RowSpacing="14">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="4">
-        <TextBlock Text="Fault Injection" FontSize="28" FontWeight="Bold" />
+        <TextBlock Text="Fault Injection" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" />
         <TextBlock Text="Edit saved fault definitions and manage runtime instances for the selected simulator."
                    Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
       </StackPanel>
@@ -20,15 +20,15 @@
     </Grid>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
-      <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Saved definitions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.FaultDefinitions.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Profile configuration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
-      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Runtime faults" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.ActiveRuntimeFaultCount}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Active on selected simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
-      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Fault events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Workspace.RuntimeFaultHistory.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Bounded session history" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Saved definitions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Workspace.FaultDefinitions.Count}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" /><TextBlock Text="Profile configuration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Runtime faults" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Workspace.ActiveRuntimeFaultCount}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" /><TextBlock Text="Active on selected simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Fault events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Workspace.RuntimeFaultHistory.Count}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" /><TextBlock Text="Bounded session history" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
     </Grid>
 
     <Grid Grid.Row="2" ColumnDefinitions="1.45*,12,1*">
       <Border Classes="panel" Padding="14">
         <Grid RowDefinitions="Auto,*">
-          <StackPanel Margin="0,0,0,10" Spacing="3"><TextBlock Text="Saved fault definitions" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Changes synchronize to the selected profile. Runtime activation does not change saved definitions." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+          <StackPanel Margin="0,0,0,10" Spacing="3"><TextBlock Text="Saved fault definitions" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Changes synchronize to the selected profile. Runtime activation does not change saved definitions." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" /></StackPanel>
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding Workspace.FaultDefinitions}">
               <ItemsControl.ItemTemplate>
@@ -75,7 +75,7 @@
                       <Expander Grid.Row="4" Header="Advanced strategy settings (JSON)">
                         <StackPanel Spacing="4" Margin="0,6,0,0">
                           <TextBox Text="{Binding SettingsJson}" AcceptsReturn="True" MinHeight="72" FontFamily="Consolas" TextWrapping="NoWrap" />
-                          <TextBlock Text="{Binding SettingsError}" Foreground="{DynamicResource ErrorBrush}" FontSize="11" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding SettingsError}" Foreground="{DynamicResource ErrorBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" />
                         </StackPanel>
                       </Expander>
 
@@ -85,7 +85,7 @@
                         <Button Content="Clear from runtime" Command="{Binding #FaultRoot.DataContext.Workspace.ClearRuntimeFaultCommand}"
                                 CommandParameter="{Binding}" IsEnabled="{Binding #FaultRoot.DataContext.Workspace.IsRunning}" />
                       </WrapPanel>
-                      <TextBlock Grid.Row="6" Text="Strategy-specific settings remain editable above; plugin strategy parameters are preserved in the canonical profile." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" />
+                      <TextBlock Grid.Row="6" Text="Strategy-specific settings remain editable above; plugin strategy parameters are preserved in the canonical profile." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize10}" TextWrapping="Wrap" />
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -100,16 +100,16 @@
       <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,*" RowSpacing="12">
         <Border Classes="panel" Padding="14">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="Runtime instance" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Applied to the active simulation session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel><Button Grid.Column="1" Content="Clear all active" Command="{Binding Workspace.ClearSelectedSimulatorFaultsCommand}" IsEnabled="{Binding Workspace.IsRunning}" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="Runtime instance" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Applied to the active simulation session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" /></StackPanel><Button Grid.Column="1" Content="Clear all active" Command="{Binding Workspace.ClearSelectedSimulatorFaultsCommand}" IsEnabled="{Binding Workspace.IsRunning}" /></Grid>
             <ComboBox ItemsSource="{Binding Workspace.RuntimeSimulatorOptions}" SelectedItem="{Binding Workspace.SelectedLiveSimulatorOption}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding Workspace.IsRunning}" />
-            <TextBlock Text="{Binding Workspace.SelectedSimulator.Id, FallbackValue='No active runtime simulator'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="11" />
-            <TextBlock Text="{Binding Workspace.Status}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Workspace.SelectedSimulator.Id, FallbackValue='No active runtime simulator'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" />
+            <TextBlock Text="{Binding Workspace.Status}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 
         <Border Grid.Row="1" Classes="panel" Padding="14">
           <Grid RowDefinitions="Auto,*">
-            <StackPanel Margin="0,0,0,8"><TextBlock Text="Active runtime faults" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Session-scoped instances on the selected simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+            <StackPanel Margin="0,0,0,8"><TextBlock Text="Active runtime faults" FontSize="{DynamicResource StudioFontSize17}" FontWeight="SemiBold" /><TextBlock Text="Session-scoped instances on the selected simulator" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" /></StackPanel>
             <ListBox Grid.Row="1" ItemsSource="{Binding Workspace.SelectedSimulator.Faults}" Background="Transparent" BorderThickness="0">
               <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioFaultSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Id}" FontWeight="SemiBold" /><CheckBox Grid.Column="1" Content="Active" IsChecked="{Binding Enabled}" IsEnabled="False" VerticalAlignment="Center" /></Grid></Border></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
@@ -118,12 +118,12 @@
         </Border>
 
         <Border Grid.Row="2" Classes="panel" Padding="14">
-          <StackPanel Spacing="7"><TextBlock Text="Recent fault activity" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Fault-related session diagnostics" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+          <StackPanel Spacing="7"><TextBlock Text="Recent fault activity" FontSize="{DynamicResource StudioFontSize17}" FontWeight="SemiBold" /><TextBlock Text="Fault-related session diagnostics" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" /></StackPanel>
         </Border>
         <Border Grid.Row="3" Classes="panel" Padding="10">
           <Grid>
             <ListBox ItemsSource="{Binding Workspace.RuntimeFaultHistory}" Background="Transparent" BorderThickness="0">
-              <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioTraceSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5"><StackPanel Spacing="2"><TextBlock Text="{Binding Kind}" FontWeight="SemiBold" FontSize="11" /><TextBlock Text="{Binding DiagnosticCode}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" /><TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="10" /></StackPanel></Border></DataTemplate>
+              <ListBox.ItemTemplate><DataTemplate x:DataType="core:StudioTraceSnapshot"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5"><StackPanel Spacing="2"><TextBlock Text="{Binding Kind}" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" /><TextBlock Text="{Binding DiagnosticCode}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize10}" /><TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize10}" /></StackPanel></Border></DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
             <TextBlock Text="No fault events recorded in this session." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !Workspace.HasRuntimeFaultHistory}" IsHitTestVisible="False" />

@@ -5,9 +5,81 @@
              x:Class="SimuKit.Studio.Views.PluginsView"
              x:Name="PluginRoot"
              x:DataType="vm:StudioShellViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:SettingsFieldViewModel">
+      <Grid ColumnDefinitions="210,*" ColumnSpacing="8" Margin="0,2">
+        <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Description}" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" /></StackPanel>
+        <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6"><ComboBox Grid.Column="0" ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding Type}" AutomationProperties.Name="Scalar type" IsVisible="{Binding HasTypeChoices}" /><TextBox Grid.Column="1" Text="{Binding Value}" AutomationProperties.Name="{Binding Name}" PasswordChar="{Binding PasswordCharacter}" IsVisible="{Binding !HasAllowedValues}" /><ComboBox Grid.Column="2" ItemsSource="{Binding AllowedValues}" SelectedItem="{Binding Value}" AutomationProperties.Name="{Binding Name}" IsVisible="{Binding HasAllowedValues}" /></Grid>
+      </Grid>
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsSchemaObjectViewModel">
+      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3" Padding="7" Margin="0,3">
+        <StackPanel Spacing="5">
+          <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Description}" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" /></StackPanel>
+          <ItemsControl ItemsSource="{Binding Form.Fields}" />
+          <ItemsControl ItemsSource="{Binding Form.ObjectFields}" />
+          <ItemsControl ItemsSource="{Binding Form.ArrayFields}" />
+          <ItemsControl ItemsSource="{Binding Form.MapFields}" />
+          <TextBlock Text="{Binding Form.ValidationMessage}" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsSchemaMapViewModel">
+      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,8">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize10}" TextWrapping="Wrap" /></StackPanel>
+            <Button Grid.Column="1" Content="+ Add entry" Command="{Binding AddEntryCommand}" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Entries}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SettingsSchemaMapEntryViewModel">
+                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6" Margin="0,2">
+                  <TextBox Text="{Binding Name}" AutomationProperties.Name="Map key" PlaceholderText="Key" MaxLength="256" />
+                  <Grid Grid.Column="1"><TextBox Text="{Binding Value.Value}" AutomationProperties.Name="Map value" PasswordChar="{Binding ValuePasswordCharacter}" IsVisible="{Binding IsFreeScalarValue}" /><ComboBox ItemsSource="{Binding Value.AllowedValues}" SelectedItem="{Binding Value.Value}" AutomationProperties.Name="Map value" IsVisible="{Binding Value.HasAllowedValues}" /><ContentControl Content="{Binding StructuredObject}" IsVisible="{Binding UsesStructuredObject}" /><TextBox Text="{Binding ObjectJson}" AutomationProperties.Name="Map object value" PasswordChar="{Binding ObjectValuePasswordCharacter}" AcceptsReturn="True" MinHeight="64" FontFamily="Consolas" TextWrapping="Wrap" IsVisible="{Binding UsesJsonObjectEditor}" /></Grid>
+                  <Button Grid.Column="2" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove map entry" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsSchemaArrayViewModel">
+      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,8">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize10}" TextWrapping="Wrap" /></StackPanel>
+            <Button Grid.Column="1" Content="+ Add item" Command="{Binding AddItemCommand}" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Items}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsSchemaArrayItemViewModel">
+      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3" Padding="7" Margin="0,3">
+        <StackPanel Spacing="5">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <TextBox Text="{Binding Value}" PlaceholderText="Array item" PasswordChar="{Binding PasswordCharacter}" IsVisible="{Binding IsFreeScalar}" />
+            <ComboBox Grid.Column="0" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding HasChoices}" />
+            <Button Grid.Column="1" Content="+ Nested item" Command="{Binding AddItemCommand}" IsVisible="{Binding IsArray}" />
+            <Button Grid.Column="2" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove array item" />
+          </Grid>
+          <StackPanel Spacing="6" IsVisible="{Binding IsObject}">
+            <ItemsControl ItemsSource="{Binding ObjectForm.Fields}" />
+            <ItemsControl ItemsSource="{Binding ObjectForm.ObjectFields}" />
+            <ItemsControl ItemsSource="{Binding ObjectForm.ArrayFields}" />
+            <ItemsControl ItemsSource="{Binding ObjectForm.MapFields}" />
+            <TextBlock Text="{Binding ObjectForm.ValidationMessage}" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding IsArray}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
   <Grid Margin="24,19,24,22" RowDefinitions="Auto,Auto,*" RowSpacing="14">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <StackPanel Spacing="4"><TextBlock Text="Plugin Manager" FontSize="28" FontWeight="Bold" /><TextBlock Text="Inspect registered extensions and explicitly approve external executable plugins." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" /></StackPanel>
+      <StackPanel Spacing="4"><TextBlock Text="Plugin Manager" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" /><TextBlock Text="Inspect registered extensions and explicitly approve external executable plugins." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" /></StackPanel>
       <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
         <Button Content="Load settings schema" Command="{Binding PluginManager.LoadSettingsSchemaCommand}" IsEnabled="{Binding PluginManager.HasSelectedSettingsSchema}" />
         <Button Classes="primary" Content="Trust plugin directory…" Command="{Binding PluginManager.TrustPluginDirectoryCommand}" IsEnabled="{Binding !Workspace.IsRunning}" />
@@ -15,9 +87,9 @@
     </Grid>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
-      <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Plugins" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding PluginManager.PluginDescriptors.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Registered by the host" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
-      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Extensions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding PluginManager.Extensions.Count}" FontSize="24" FontWeight="Bold" /><TextBlock Text="Contracts discovered" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
-      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Trust boundary" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="Explicit approval" FontSize="18" FontWeight="Bold" /><TextBlock Text="External code runs in-process" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
+      <Border Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Plugins" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding PluginManager.PluginDescriptors.Count}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" /><TextBlock Text="Registered by the host" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
+      <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Extensions" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding PluginManager.Extensions.Count}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" /><TextBlock Text="Contracts discovered" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
+      <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel Spacing="3"><TextBlock Text="Trust boundary" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="Explicit approval" FontSize="{DynamicResource StudioFontSize18}" FontWeight="Bold" /><TextBlock Text="External code runs in-process" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
     </Grid>
 
     <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="12">
@@ -25,16 +97,16 @@
       <Grid Grid.Row="1" ColumnDefinitions="1*,12,1.15*">
         <Border Classes="panel" Padding="14">
           <Grid RowDefinitions="Auto,Auto,*">
-            <StackPanel Margin="0,0,0,9" Spacing="3"><TextBlock Text="Registered plugin catalog" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Static and explicitly trusted plugins currently loaded by this host." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" /></StackPanel>
+            <StackPanel Margin="0,0,0,9" Spacing="3"><TextBlock Text="Registered plugin catalog" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Static and explicitly trusted plugins currently loaded by this host." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" /></StackPanel>
             <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,10"><TextBlock Text="Extension" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Grid.Column="1" ItemsSource="{Binding PluginManager.Extensions}" SelectedItem="{Binding PluginManager.SelectedExtension}" DisplayMemberBinding="{Binding Id}" PlaceholderText="Select a registered extension" /></Grid>
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="125,*,110,110" Background="#202B39" MinHeight="34"><TextBlock Text="Plugin ID" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="1" Text="Version" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="2" Text="Contract min" Margin="8" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="3" Text="Contract max" Margin="8" FontWeight="SemiBold" FontSize="12" /></Grid>
+                <Grid ColumnDefinitions="125,*,110,110" Background="#202B39" MinHeight="34"><TextBlock Text="Plugin ID" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Grid.Column="1" Text="Version" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Grid.Column="2" Text="Contract min" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Grid.Column="3" Text="Contract max" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" /></Grid>
                 <ItemsControl ItemsSource="{Binding PluginManager.PluginDescriptors}">
-                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="plugin:PluginDescriptor"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2"><Grid ColumnDefinitions="125,*,110,110" MinHeight="34"><TextBlock Text="{Binding Id}" Margin="8,6" FontSize="11" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Text="{Binding Version}" Margin="8,6" FontFamily="Consolas" FontSize="11" /><TextBlock Grid.Column="2" Text="{Binding MinimumContractVersion}" Margin="8,6" FontFamily="Consolas" FontSize="11" /><TextBlock Grid.Column="3" Text="{Binding MaximumContractVersion, TargetNullValue='Unbounded'}" Margin="8,6" FontFamily="Consolas" FontSize="11" /></Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="plugin:PluginDescriptor"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2"><Grid ColumnDefinitions="125,*,110,110" MinHeight="34"><TextBlock Text="{Binding Id}" ToolTip.Tip="{Binding Id}" AutomationProperties.Name="{Binding Id}" Margin="8,6" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Text="{Binding Version}" Margin="8,6" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" /><TextBlock Grid.Column="2" Text="{Binding MinimumContractVersion}" Margin="8,6" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" /><TextBlock Grid.Column="3" Text="{Binding MaximumContractVersion, TargetNullValue='Unbounded'}" Margin="8,6" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" /></Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Text="No plugins are registered in the current host." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !PluginManager.HasPlugins}" />
-                <TextBlock Text="External plugin directories are inspected before code is loaded. Loading is unavailable while a simulation is active." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <TextBlock Text="External plugin directories are inspected before code is loaded. Loading is unavailable while a simulation is active." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" Margin="0,8,0,0" />
               </StackPanel>
             </ScrollViewer>
           </Grid>
@@ -42,17 +114,19 @@
 
         <Border Grid.Column="2" Classes="panel" Padding="14">
           <Grid RowDefinitions="Auto,Auto,*">
-            <StackPanel Margin="0,0,0,10" Spacing="3"><TextBlock Text="Extension settings" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Schema-backed fields preserve unsupported values and mask secret properties in the JSON preview." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" /></StackPanel>
-            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,8"><TextBlock Text="Selected extension" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding PluginManager.SelectedExtension.Id, FallbackValue='No extension selected'}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" /></Grid>
+            <StackPanel Margin="0,0,0,10" Spacing="3"><TextBlock Text="Extension settings" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Schema-backed fields preserve unsupported values and mask secret properties in the JSON preview." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" /></StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,8"><TextBlock Text="Selected extension" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding PluginManager.SelectedExtension.Id, FallbackValue='No extension selected'}" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" VerticalAlignment="Center" /></Grid>
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="8">
                 <ItemsControl ItemsSource="{Binding PluginManager.SettingsForm.Fields}">
-                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsFieldViewModel"><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,8"><Grid ColumnDefinitions="160,*" ColumnSpacing="10"><StackPanel Spacing="3"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" /><TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" /></StackPanel><Grid Grid.Column="1"><TextBox Text="{Binding Value}" PasswordChar="●" IsVisible="{Binding !HasAllowedValues}" PlaceholderText="Value" /><ComboBox ItemsSource="{Binding AllowedValues}" SelectedItem="{Binding Value}" IsVisible="{Binding HasAllowedValues}" /></Grid></Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="{Binding PluginManager.SettingsForm.ValidationMessage}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding PluginManager.SettingsForm.ObjectFields}" />
+                <ItemsControl ItemsSource="{Binding PluginManager.SettingsForm.ArrayFields}" />
+                <ItemsControl ItemsSource="{Binding PluginManager.SettingsForm.MapFields}" />
+                <TextBlock Text="{Binding PluginManager.SettingsForm.ValidationMessage}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" />
                 <WrapPanel ItemSpacing="8"><Button Content="Validate settings" Command="{Binding PluginManager.SettingsForm.ValidateFormCommand}" /><Button Content="Refresh JSON preview" Command="{Binding PluginManager.SettingsForm.RefreshJsonCommand}" /></WrapPanel>
-                <TextBox Text="{Binding PluginManager.SettingsForm.ResultJson}" IsReadOnly="True" AcceptsReturn="True" MinHeight="150" FontFamily="Consolas" FontSize="11" TextWrapping="NoWrap" VerticalContentAlignment="Top" />
-                <TextBlock Text="Settings are previewed only. This catalog does not silently change plugin-owned runtime configuration." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" />
+                <TextBox Text="{Binding PluginManager.SettingsForm.ResultJson}" IsReadOnly="True" AcceptsReturn="True" MinHeight="150" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="NoWrap" VerticalContentAlignment="Top" />
+                <TextBlock Text="Settings are previewed only. This catalog does not silently change plugin-owned runtime configuration." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize10}" TextWrapping="Wrap" />
               </StackPanel>
             </ScrollViewer>
           </Grid>

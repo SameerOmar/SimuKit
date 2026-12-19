@@ -5,7 +5,9 @@
     <Color x:Key="StudioPanelBackground">#1B2431</Color>
     <Color x:Key="StudioBorder">#384454</Color>
     <Color x:Key="StudioPrimary">#1478F2</Color>
+    <Color x:Key="StudioPrimaryForeground">#FFFFFF</Color>
     <Color x:Key="StudioSuccess">#27C752</Color>
+    <Color x:Key="StudioSuccessForeground">#FFFFFF</Color>
     <Color x:Key="StudioWarning">#F2B65D</Color>
     <Color x:Key="StudioError">#F17680</Color>
     <Color x:Key="StudioTextPrimary">#F1F5F9</Color>
@@ -16,7 +18,9 @@
     <SolidColorBrush x:Key="PanelBackgroundBrush" Color="{DynamicResource StudioPanelBackground}" />
     <SolidColorBrush x:Key="BorderBrush" Color="{DynamicResource StudioBorder}" />
     <SolidColorBrush x:Key="PrimaryBrush" Color="{DynamicResource StudioPrimary}" />
+    <SolidColorBrush x:Key="PrimaryForegroundBrush" Color="{DynamicResource StudioPrimaryForeground}" />
     <SolidColorBrush x:Key="SuccessBrush" Color="{DynamicResource StudioSuccess}" />
+    <SolidColorBrush x:Key="SuccessForegroundBrush" Color="{DynamicResource StudioSuccessForeground}" />
     <SolidColorBrush x:Key="WarningBrush" Color="{DynamicResource StudioWarning}" />
     <SolidColorBrush x:Key="ErrorBrush" Color="{DynamicResource StudioError}" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{DynamicResource StudioTextPrimary}" />
@@ -45,11 +49,13 @@
   <Style Selector="Button.primary">
     <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryForegroundBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.success">
-    <Setter Property="Background" Value="#168738" />
-    <Setter Property="BorderBrush" Value="#168738" />
+    <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SuccessForegroundBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.nav-item">

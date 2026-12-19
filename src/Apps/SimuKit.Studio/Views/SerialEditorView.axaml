@@ -7,7 +7,7 @@
     <Grid Margin="24,20,24,20" RowDefinitions="Auto,*">
       <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
         <StackPanel>
-          <TextBlock Text="Serial Simulator Editor" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Serial Simulator Editor" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" />
           <TextBlock Text="Configure physical or virtual serial settings and inspect provider availability."
                      Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
         </StackPanel>
@@ -20,18 +20,18 @@
         <StackPanel Spacing="14">
           <Border Classes="panel" Padding="16">
             <StackPanel Spacing="9">
-              <TextBlock Text="Profile selection" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Profile selection" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <ComboBox ItemsSource="{Binding Workspace.Profiles}"
                         SelectedItem="{Binding Workspace.SelectedProfile}"
                         DisplayMemberBinding="{Binding Reference}" />
               <TextBlock Text="Serial settings are stored in the canonical JSON profile. Unknown settings remain preserved."
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize12}" />
             </StackPanel>
           </Border>
           <Border Classes="panel" Padding="16">
             <StackPanel Spacing="8">
-              <TextBlock Text="Provider availability" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding ProviderManager.Status}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+              <TextBlock Text="Provider availability" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding ProviderManager.Status}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize12}" />
               <ItemsControl ItemsSource="{Binding ProviderManager.Providers}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ProviderStatusViewModel">
@@ -39,8 +39,8 @@
                       <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2">
                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding Capabilities}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Capabilities}" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Status}" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding IsAvailable}" VerticalAlignment="Center" Foreground="{DynamicResource SuccessBrush}" />
                       </Grid>
@@ -49,7 +49,7 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <TextBlock Text="Provider checks report capabilities and availability; they do not open endpoints."
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="11" />
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize11}" />
             </StackPanel>
           </Border>
         </StackPanel>
@@ -57,7 +57,7 @@
         <Border Grid.Column="2" Classes="panel" Padding="18">
           <StackPanel Spacing="14">
             <StackPanel Spacing="4">
-              <TextBlock Text="Physical serial endpoint" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="Physical serial endpoint" FontSize="{DynamicResource StudioFontSize20}" FontWeight="SemiBold" />
               <TextBlock Text="Port enumeration, a temporary open test, and verified communication are distinct checks."
                          Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>
@@ -113,13 +113,13 @@
             <Border Background="#17212D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10">
               <TextBlock Text="{Binding Workspace.SerialDiagnosticsStatus}" TextWrapping="Wrap" />
             </Border>
-            <TextBlock x:Name="EditorSessionStatus" TextWrapping="Wrap" FontSize="12"
+            <TextBlock x:Name="EditorSessionStatus" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize12}"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBlock Text="A successful open test only confirms that the endpoint opened. It does not verify bidirectional communication."
-                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" />
             <Expander Header="Advanced profile JSON">
               <StackPanel Spacing="8" Margin="0,10,0,0">
-                <TextBox Text="{Binding Workspace.ProfileJson}" FontFamily="Consolas" FontSize="12" MinHeight="220"
+                <TextBox Text="{Binding Workspace.ProfileJson}" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize12}" MinHeight="220"
                          AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
                 <Button Content="Format JSON" HorizontalAlignment="Left" Command="{Binding Workspace.FormatProfileJsonCommand}" />

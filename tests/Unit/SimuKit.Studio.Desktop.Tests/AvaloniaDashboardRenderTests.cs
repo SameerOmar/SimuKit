@@ -171,6 +171,7 @@ public sealed class AvaloniaDashboardRenderTests
 
             string workspacePath = Path.Combine(temporaryDirectory, "simulator.json");
             PumpUntilComplete(shell.Workspace.LoadAsync(workspacePath));
+            Assert.Equal("Workspace has not been validated.", shell.Workspace.ValidationStatus);
             shell.Workspace.SelectedProfile = shell.Workspace.Profiles.Single(profile => profile.Reference == "cash-acceptor.json");
             shell.SelectModuleCommand.Execute("workspace");
             Assert.True(shell.IsProfilesSelected);
@@ -180,7 +181,7 @@ public sealed class AvaloniaDashboardRenderTests
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Profiles & Workspace"));
-            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Generic Cash Acceptor"));
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBox>(), textBox => textBox.Name == "SelectedProfileNameEditor" && Equals(textBox.Text, "Generic Cash Acceptor"));
             ListBox profiles = window.GetVisualDescendants().OfType<ListBox>()
                 .Single(list => ReferenceEquals(list.ItemsSource, shell.Workspace.Profiles));
             Assert.Equal(2, profiles.ItemCount);
@@ -200,6 +201,7 @@ public sealed class AvaloniaDashboardRenderTests
             Button validateSelectedRow = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Validate") && Equals(button.CommandParameter, selectedCashAcceptor));
             Assert.Same(shell.Workspace.ValidateProfileCommand, validateSelectedRow.Command);
             PumpUntilComplete(shell.Workspace.ValidateProfileCommand.ExecuteAsync(selectedCashAcceptor));
+            Assert.StartsWith("Validation passed", shell.Workspace.ValidationStatus, StringComparison.Ordinal);
             Assert.Equal("cash-acceptor.json", shell.Workspace.SelectedProfile?.Reference);
             Assert.Contains("cash-acceptor.json", shell.Workspace.Status, StringComparison.Ordinal);
             Dispatcher.UIThread.RunJobs();
@@ -207,7 +209,7 @@ public sealed class AvaloniaDashboardRenderTests
             Button open = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Open workspace"));
             Button create = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "New workspace"));
             Button saveWorkspace = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save workspace"));
-            Button save = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save profile"));
+            Button save = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save changes"));
             Button validate = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Validate all"));
             Assert.Same(shell.Workspace.OpenCommand, open.Command);
             Assert.Same(shell.Workspace.NewCommand, create.Command);
@@ -215,6 +217,29 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.True(saveWorkspace.IsEnabled);
             Assert.Same(shell.Workspace.SaveCommand, save.Command);
             Assert.Same(shell.Workspace.ValidateCommand, validate.Command);
+            Button editWorkspaceFile = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                Equals(button.Content, "Edit") && Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Edit workspace file"));
+            Button validateWorkspaceFile = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                Equals(button.Content, "Validate") && Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Validate workspace file"));
+            Assert.Same(shell.Workspace.EditWorkspaceJsonCommand, editWorkspaceFile.Command);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, Path.GetFileName(workspacePath)));
+            Button formatJson = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Format JSON"));
+            Assert.Same(shell.Workspace.FormatActiveJsonCommand, formatJson.Command);
+            editWorkspaceFile.Command!.Execute(null);
+            Assert.True(shell.Workspace.IsWorkspaceJsonEditorSelected);
+            Assert.Equal(shell.Workspace.WorkspaceJson, shell.Workspace.ActiveJsonEditorText);
+            Assert.Contains(Path.GetFileName(workspacePath), shell.Workspace.ActiveJsonFileName, StringComparison.Ordinal);
+            formatJson.Command!.Execute(null);
+            PumpUntilComplete(shell.Workspace.SaveCommand.ExecuteAsync(null));
+            Assert.True(shell.Workspace.IsWorkspaceJsonEditorSelected);
+            Assert.Equal(shell.Workspace.WorkspaceJson, shell.Workspace.ActiveJsonEditorText);
+            shell.Workspace.SelectedProfile = shell.Workspace.Profiles.Single(profile => profile.Reference == "payment-terminal.json");
+            Assert.False(shell.Workspace.IsWorkspaceJsonEditorSelected);
+            shell.Workspace.SelectedProfile = shell.Workspace.Profiles.Single(profile => profile.Reference == "cash-acceptor.json");
+            Assert.Same(shell.Workspace.ValidateCommand, validateWorkspaceFile.Command);
+            Button addSimulator = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Add simulator"));
+            Assert.Same(shell.Workspace.AddSimulatorCommand, addSimulator.Command);
+            Assert.True(addSimulator.IsEnabled);
 
             using (global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
                 throw new InvalidOperationException("The production Profiles route did not produce a rendered frame."))
@@ -230,11 +255,62 @@ public sealed class AvaloniaDashboardRenderTests
             editedProfile["name"] = "Modified in Profiles route";
             profileJsonEditor.Text = editedProfile.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             Dispatcher.UIThread.RunJobs();
+            Assert.Contains("out of date", shell.Workspace.ValidationStatus, StringComparison.Ordinal);
             Assert.Equal("Modified in Profiles route", shell.Workspace.SelectedProfileName);
             PumpUntilComplete(shell.Workspace.SaveCommand.ExecuteAsync(null));
             Assert.True(shell.Workspace.LastSaveSucceeded);
             using JsonDocument savedProfile = JsonDocument.Parse(File.ReadAllText(Path.Combine(temporaryDirectory, "cash-acceptor.json")));
             Assert.Equal("Modified in Profiles route", savedProfile.RootElement.GetProperty("name").GetString());
+            TextBox metadataName = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SelectedProfileNameEditor");
+            TextBox metadataDescription = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "SelectedProfileDescriptionEditor");
+            CheckBox metadataEnabled = window.GetVisualDescendants().OfType<CheckBox>().Single(checkBox => checkBox.Name == "SelectedProfileEnabledEditor");
+            Assert.Equal("Simulator profile name", Avalonia.Automation.AutomationProperties.GetName(metadataName));
+            Assert.Equal("Simulator profile description", Avalonia.Automation.AutomationProperties.GetName(metadataDescription));
+            Assert.Equal("Simulator profile enabled", Avalonia.Automation.AutomationProperties.GetName(metadataEnabled));
+            Assert.Equal("Modified in Profiles route", metadataName.Text);
+            metadataDescription.Text = "Edited through graphical profile metadata.";
+            metadataEnabled.IsChecked = false;
+            Dispatcher.UIThread.RunJobs();
+            using (JsonDocument graphicalDraft = JsonDocument.Parse(shell.Workspace.ProfileJson))
+            {
+                Assert.Equal("Edited through graphical profile metadata.", graphicalDraft.RootElement.GetProperty("description").GetString());
+                Assert.False(graphicalDraft.RootElement.GetProperty("enabled").GetBoolean());
+            }
+            PumpUntilComplete(shell.Workspace.SaveCommand.ExecuteAsync(null));
+            using JsonDocument savedGraphicalMetadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(temporaryDirectory, "cash-acceptor.json")));
+            Assert.Equal("Edited through graphical profile metadata.", savedGraphicalMetadata.RootElement.GetProperty("description").GetString());
+            Assert.False(savedGraphicalMetadata.RootElement.GetProperty("enabled").GetBoolean());
+            Button cloneProfile = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Clone selected profile"));
+            Assert.Same(shell.Workspace.CloneSelectedProfileCommand, cloneProfile.Command);
+            Assert.True(cloneProfile.IsEnabled);
+            cloneProfile.Command!.Execute(null);
+            WorkspaceProfileDocument clonedProfile = Assert.Single(shell.Workspace.Profiles, profile => profile.Reference == "cash-acceptor-copy.json");
+            Assert.Same(clonedProfile, shell.Workspace.SelectedProfile);
+            using (JsonDocument cloneJson = JsonDocument.Parse(clonedProfile.Json))
+            {
+                Assert.Equal("cash-acceptor-copy", cloneJson.RootElement.GetProperty("id").GetString());
+                Assert.Equal("Modified in Profiles route copy", cloneJson.RootElement.GetProperty("name").GetString());
+            }
+            PumpUntilComplete(shell.Workspace.SaveCommand.ExecuteAsync(null));
+            Assert.True(File.Exists(Path.Combine(temporaryDirectory, "cash-acceptor-copy.json")));
+            Button removeClone = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                Equals(button.Content, "Remove") && Equals(button.CommandParameter, clonedProfile));
+            Assert.Equal("Remove simulator from workspace", Avalonia.Automation.AutomationProperties.GetName(removeClone));
+            Assert.Same(shell.Workspace.RemoveSimulatorFromWorkspaceCommand, removeClone.Command);
+            removeClone.Command!.Execute(removeClone.CommandParameter);
+            Assert.DoesNotContain(shell.Workspace.Profiles, profile => profile.Reference == "cash-acceptor-copy.json");
+            Assert.Contains("profile file is retained", shell.Workspace.Status, StringComparison.Ordinal);
+            PumpUntilComplete(shell.Workspace.SaveCommand.ExecuteAsync(null));
+            WorkspaceDocument reloadedWorkspace = await new WorkspaceStore().LoadAsync(workspacePath).ConfigureAwait(true);
+            Assert.DoesNotContain(reloadedWorkspace.Profiles, profile => profile.Reference == "cash-acceptor-copy.json");
+            Assert.True(File.Exists(Path.Combine(temporaryDirectory, "cash-acceptor-copy.json")));
+            shell.Workspace.SelectedProfile = null;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("No profile selected", metadataName.Text);
+            Assert.Empty(metadataDescription.Text);
+            Assert.False(metadataName.IsEnabled);
+            Assert.False(metadataDescription.IsEnabled);
+            Assert.False(metadataEnabled.IsEnabled);
             window.Close();
         }
         finally
@@ -597,7 +673,41 @@ public sealed class AvaloniaDashboardRenderTests
             Dispatcher.UIThread.RunJobs();
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "+ Add branch") &&
                 ReferenceEquals(button.Command, shell.Scenario.AddParallelBranchCommand));
+            StudioScenarioStepViewModel editableBranchStep = firstAddedParallelBranch.Steps[0];
+            StudioScenarioStepViewModel selectedTopLevelRow = shell.Scenario.SelectedWorkflowStep!;
+            Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Edit") &&
+                ReferenceEquals(button.Command, editableBranchStep.SelectCommand));
+            editableBranchStep.SelectCommand!.Execute(null);
+            Assert.Same(editableBranchStep, shell.Scenario.SelectedStep);
+            Assert.Same(selectedTopLevelRow, shell.Scenario.SelectedWorkflowStep);
             window.Close();
+
+            JsonObject deepestLoop = new()
+            {
+                ["id"] = "depth-16",
+                ["action"] = "loop",
+                ["settings"] = new JsonObject { ["iterations"] = 1, ["steps"] = new JsonArray() }
+            };
+            for (int depth = 15; depth >= 0; depth--)
+                deepestLoop = new JsonObject
+                {
+                    ["id"] = $"depth-{depth}",
+                    ["action"] = "loop",
+                    ["settings"] = new JsonObject { ["iterations"] = 1, ["steps"] = new JsonArray(deepestLoop) }
+                };
+            string depthLimitedScenarioPath = Path.Combine(temporaryDirectory, "depth-limit.json");
+            JsonObject depthLimitedScenario = new()
+            {
+                ["schemaVersion"] = "1.0", ["id"] = "depth-limit", ["timeoutMs"] = 1000, ["stepBudget"] = 100,
+                ["steps"] = new JsonArray(deepestLoop)
+            };
+            await File.WriteAllTextAsync(depthLimitedScenarioPath, depthLimitedScenario.ToJsonString()).ConfigureAwait(true);
+            await shell.Scenario.LoadScenarioAsync(depthLimitedScenarioPath).ConfigureAwait(true);
+            StudioScenarioStepViewModel depthLimitedParent = shell.Scenario.Steps.Single();
+            for (int depth = 0; depth < 15; depth++) depthLimitedParent = depthLimitedParent.NestedSteps.Single();
+            Assert.True(depthLimitedParent.AddNestedStepCommand!.CanExecute(null));
+            StudioScenarioStepViewModel depthLimitedLoop = depthLimitedParent.NestedSteps.Single();
+            Assert.False(depthLimitedLoop.AddNestedStepCommand!.CanExecute(null));
         }
         finally
         {
@@ -839,12 +949,275 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Plugin Manager"));
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Trust plugin directory…") && ReferenceEquals(button.Command, shell.PluginManager.TrustPluginDirectoryCommand));
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Load settings schema") && ReferenceEquals(button.Command, shell.PluginManager.LoadSettingsSchemaCommand));
+            string fullPluginId = shell.PluginManager.PluginDescriptors.OrderByDescending(plugin => plugin.Id.Length).First().Id;
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, fullPluginId) &&
+                Equals(ToolTip.GetTip(text), fullPluginId) &&
+                Equals(global::Avalonia.Automation.AutomationProperties.GetName(text), fullPluginId));
             using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
                 throw new InvalidOperationException("The production Plugin Manager route did not produce a rendered frame.");
             Assert.Equal(new PixelSize(1536, 1024), frame.PixelSize);
             string output = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "plugins-headless.png");
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             frame.Save(output, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Renders nested array schema controls and verifies their commands update the form JSON.</summary>
+    [AvaloniaFact]
+    public async Task PluginSettingsSchemaFormRendersNestedArrayControls()
+    {
+        using IHost host = StudioComposition.CreateHost();
+        await host.StartAsync().ConfigureAwait(true);
+        EnsureHeadlessPlatform();
+        StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
+        shell.PluginManager.SettingsForm.Load(
+            """{"type":"object","properties":{"matrix":{"type":"array","items":{"type":"array","items":{"type":"integer","minimum":0,"maximum":9}}},"endpoints":{"type":"array","items":{"type":"object","required":["host"],"properties":{"host":{"type":"string"},"port":{"type":"integer","minimum":1,"maximum":65535},"tls":{"type":"object","x-secret":true,"properties":{"enabled":{"type":"boolean"}}}}}},"callbackAllowlist":{"type":"object","propertyNames":{"pattern":"^[a-zA-Z0-9][a-zA-Z0-9._-]*$"},"additionalProperties":{"type":"string","format":"uri"}}}}""",
+            "{}");
+        shell.SelectModuleCommand.Execute("plugins");
+        MainWindow window = new(shell) { Width = 1536, Height = 1024 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            SettingsSchemaArrayViewModel matrix = shell.PluginManager.SettingsForm.ArrayFields.Single(field => field.Name == "matrix");
+            SettingsSchemaArrayViewModel endpoints = shell.PluginManager.SettingsForm.ArrayFields.Single(field => field.Name == "endpoints");
+            Button addRootItem = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                Equals(button.Content, "+ Add item") && ReferenceEquals(button.Command, matrix.AddItemCommand));
+            addRootItem.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            SettingsSchemaArrayItemViewModel nested = Assert.Single(matrix.Items);
+            Button addNestedItem = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                Equals(button.Content, "+ Nested item") && ReferenceEquals(button.Command, nested.AddItemCommand));
+            addNestedItem.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(nested.Items);
+            using JsonDocument saved = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            Assert.Equal(0, saved.RootElement.GetProperty("matrix")[0][0].GetInt32());
+
+            endpoints.AddItemCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            SettingsSchemaArrayItemViewModel endpoint = Assert.Single(endpoints.Items);
+            SettingsFieldViewModel hostField = endpoint.ObjectForm!.Fields.Single(field => field.Name == "host");
+            Assert.Equal("host", hostField.Name);
+            TextBox hostEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor => ReferenceEquals(editor.DataContext, hostField));
+            Assert.Equal("host", Avalonia.Automation.AutomationProperties.GetName(hostEditor));
+            hostEditor.Text = "gateway.local";
+            Dispatcher.UIThread.RunJobs();
+            using JsonDocument objectSaved = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            Assert.Equal("gateway.local", objectSaved.RootElement.GetProperty("endpoints")[0].GetProperty("host").GetString());
+            SettingsSchemaObjectViewModel tls = Assert.Single(endpoint.ObjectForm.ObjectFields);
+            SettingsFieldViewModel tlsEnabled = Assert.Single(tls.Form.Fields);
+            Assert.Equal('●', tlsEnabled.PasswordCharacter);
+            TextBox tlsEnabledEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor => ReferenceEquals(editor.DataContext, tlsEnabled));
+            Assert.Equal('●', tlsEnabledEditor.PasswordChar);
+            tlsEnabledEditor.Text = "true";
+            Dispatcher.UIThread.RunJobs();
+            using JsonDocument nestedObjectSaved = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            Assert.True(nestedObjectSaved.RootElement.GetProperty("endpoints")[0].GetProperty("tls").GetProperty("enabled").GetBoolean());
+
+            SettingsSchemaMapViewModel callbackMap = Assert.Single(shell.PluginManager.SettingsForm.MapFields);
+            Button addCallback = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                Equals(button.Content, "+ Add entry") && ReferenceEquals(button.Command, callbackMap.AddEntryCommand));
+            addCallback.Command!.Execute(null);
+            SettingsSchemaMapEntryViewModel callback = Assert.Single(callbackMap.Entries);
+            Dispatcher.UIThread.RunJobs();
+            TextBox callbackKeyEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor =>
+                Equals(Avalonia.Automation.AutomationProperties.GetName(editor), "Map key"));
+            TextBox callbackValueEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor =>
+                Equals(Avalonia.Automation.AutomationProperties.GetName(editor), "Map value"));
+            callbackKeyEditor.Text = "payment-hook";
+            callbackValueEditor.Text = "https://hooks.example.test/payment";
+            Dispatcher.UIThread.RunJobs();
+            using JsonDocument mapSaved = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            Assert.Equal("https://hooks.example.test/payment", mapSaved.RootElement.GetProperty("callbackAllowlist").GetProperty("payment-hook").GetString());
+            using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The production Plugin Manager route did not render object array controls.");
+            string screenshot = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "plugins-object-array-headless.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);
+            frame.Save(screenshot, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Renders the HTTP transport's schema-backed callback target map.</summary>
+    [AvaloniaFact]
+    public async Task PluginSettingsSchemaFormRendersHttpCallbackAllowlistMap()
+    {
+        using IHost host = StudioComposition.CreateHost();
+        await host.StartAsync().ConfigureAwait(true);
+        EnsureHeadlessPlatform();
+        StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
+        string repository = FindRepositoryRoot();
+        string schema = File.ReadAllText(Path.Combine(repository, "schemas", "transport-http-settings.schema.json"));
+        shell.PluginManager.SettingsForm.Load(schema, """{"callbackAllowlist":{"payment-hook":"https://hooks.example.test/payment"}}""");
+        shell.SelectModuleCommand.Execute("plugins");
+        MainWindow window = new(shell) { Width = 1536, Height = 1024 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            SettingsFieldViewModel hostField = shell.PluginManager.SettingsForm.Fields.Single(field => field.Name == "host");
+            Assert.Equal(new[] { "127.0.0.1", "::1" }, hostField.AllowedValues);
+            SettingsSchemaMapViewModel callbackMap = Assert.Single(shell.PluginManager.SettingsForm.MapFields);
+            Assert.Equal("callbackAllowlist", callbackMap.Name);
+            SettingsSchemaMapEntryViewModel callback = Assert.Single(callbackMap.Entries);
+            Assert.Equal("payment-hook", callback.Name);
+            Assert.Equal("https://hooks.example.test/payment", callback.Value.Value);
+            TextBox keyEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor =>
+                Equals(Avalonia.Automation.AutomationProperties.GetName(editor), "Map key"));
+            TextBox valueEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor =>
+                Equals(Avalonia.Automation.AutomationProperties.GetName(editor), "Map value"));
+            Assert.Equal("payment-hook", keyEditor.Text);
+            Assert.Equal("https://hooks.example.test/payment", valueEditor.Text);
+            Button addEntry = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                Equals(button.Content, "+ Add entry") && ReferenceEquals(button.Command, callbackMap.AddEntryCommand));
+            Assert.True(addEntry.IsEnabled);
+            using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The production HTTP settings form did not render its callback map.");
+            string screenshot = Path.Combine(repository, "docs", "studio", "avalonia-migration", "screenshots", "plugins-callback-allowlist-headless.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);
+            frame.Save(screenshot, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Renders actual Serial settings and enforces their physical-port conditional requirement.</summary>
+    [AvaloniaFact]
+    public async Task PluginSettingsSchemaFormEnforcesSerialPortModeCondition()
+    {
+        using IHost host = StudioComposition.CreateHost();
+        await host.StartAsync().ConfigureAwait(true);
+        EnsureHeadlessPlatform();
+        StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
+        string repository = FindRepositoryRoot();
+        string schema = File.ReadAllText(Path.Combine(repository, "schemas", "transport-serial-settings.schema.json"));
+        shell.PluginManager.SettingsForm.Load(schema, """{"portMode":"virtual"}""");
+        shell.SelectModuleCommand.Execute("plugins");
+        MainWindow window = new(shell) { Width = 1536, Height = 1024 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            SettingsFieldViewModel mode = shell.PluginManager.SettingsForm.Fields.Single(field => field.Name == "portMode");
+            SettingsFieldViewModel portName = shell.PluginManager.SettingsForm.Fields.Single(field => field.Name == "portName");
+            Assert.Equal(new[] { "physical", "virtual" }, mode.AllowedValues);
+            Assert.True(shell.PluginManager.SettingsForm.Validate());
+            mode.Value = "physical";
+            Assert.False(shell.PluginManager.SettingsForm.Validate());
+            Assert.Contains("portName", shell.PluginManager.SettingsForm.ValidationMessage, StringComparison.Ordinal);
+            portName.Value = "COM3";
+            Assert.True(shell.PluginManager.SettingsForm.Validate());
+            using JsonDocument settings = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            Assert.Equal("COM3", settings.RootElement.GetProperty("portName").GetString());
+            Dispatcher.UIThread.RunJobs();
+
+            using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The production Serial settings form did not render.");
+            string screenshot = Path.Combine(repository, "docs", "studio", "avalonia-migration", "screenshots", "plugins-serial-settings-headless.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);
+            frame.Save(screenshot, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Loads the registered packet protocol schema and renders a type selector for its integer/string value.</summary>
+    [AvaloniaFact]
+    public async Task PluginSettingsSchemaFormEditsPacketProtocolUnionTypedValue()
+    {
+        using IHost host = StudioComposition.CreateHost();
+        await host.StartAsync().ConfigureAwait(true);
+        EnsureHeadlessPlatform();
+        StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
+        shell.PluginManager.SelectedExtension = shell.PluginManager.Extensions.Single(extension => extension.Id == "protocol.packet");
+        shell.PluginManager.LoadSettingsSchemaCommand.Execute(null);
+        Assert.Contains("Loaded schema for protocol.packet", shell.PluginManager.Status, StringComparison.Ordinal);
+        shell.SelectModuleCommand.Execute("plugins");
+        MainWindow window = new(shell) { Width = 1536, Height = 1024 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            SettingsSchemaArrayViewModel fields = shell.PluginManager.SettingsForm.ArrayFields.Single(field => field.Name == "fields");
+            fields.AddItemCommand.Execute(null);
+            SettingsSchemaFormViewModel field = fields.Items.Single().ObjectForm!;
+            field.Fields.Single(input => input.Name == "name").Value = "literal";
+            field.Fields.Single(input => input.Name == "offset").Value = "0";
+            SettingsFieldViewModel fieldType = field.Fields.Single(input => input.Name == "type");
+            fieldType.Value = "uint8";
+            field.Fields.Single(input => input.Name == "source").Value = "constant";
+            SettingsFieldViewModel constantValue = field.Fields.Single(input => input.Name == "constantValue");
+            Assert.True(constantValue.HasTypeChoices);
+            constantValue.Type = "string";
+            constantValue.Value = "A";
+            Assert.True(shell.PluginManager.SettingsForm.Validate());
+            fieldType.Value = "ascii";
+            Assert.True(shell.PluginManager.SettingsForm.Validate());
+            SettingsFieldViewModel source = field.Fields.Single(input => input.Name == "source");
+            source.Value = "length";
+            Assert.Equal(new[] { "uint8", "uint16", "uint32" }, fieldType.AllowedValues);
+            Assert.False(shell.PluginManager.SettingsForm.Validate());
+            fieldType.Value = "uint16";
+            field.Fields.Single(input => input.Name == "lengthOf").Value = "payload";
+            Assert.True(shell.PluginManager.SettingsForm.Validate());
+            foreach (ScrollViewer scroll in window.GetVisualDescendants().OfType<ScrollViewer>())
+                scroll.Offset = new Avalonia.Vector(scroll.Offset.X, scroll.Extent.Height);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            ComboBox typeSelector = Assert.Single(window.GetVisualDescendants().OfType<ComboBox>(), combo =>
+                Equals(Avalonia.Automation.AutomationProperties.GetName(combo), "Scalar type") &&
+                combo.ItemsSource is IEnumerable<string> options && options.SequenceEqual(new[] { "integer", "string" }));
+            Assert.Equal("string", typeSelector.SelectedItem);
+
+            using JsonDocument settings = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            JsonElement packetField = settings.RootElement.GetProperty("fields")[0];
+            Assert.Equal("uint16", packetField.GetProperty("type").GetString());
+            Assert.Equal("payload", packetField.GetProperty("lengthOf").GetString());
+            Dispatcher.UIThread.RunJobs();
+            using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The packet protocol settings form did not render.");
+            string screenshot = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "plugins-packet-union-settings-headless.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);
+            frame.Save(screenshot, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Renders object-valued provider maps with schema forms or advanced JSON editors as available.</summary>
+    [AvaloniaFact]
+    public async Task PluginSettingsSchemaFormRendersObjectMapValues()
+    {
+        using IHost host = StudioComposition.CreateHost();
+        await host.StartAsync().ConfigureAwait(true);
+        EnsureHeadlessPlatform();
+        StudioShellViewModel shell = host.Services.GetRequiredService<StudioShellViewModel>();
+        shell.PluginManager.SettingsForm.Load(
+            """{"type":"object","properties":{"providerSettings":{"type":"object","additionalProperties":{"type":"object"}},"typedProviders":{"type":"object","additionalProperties":{"type":"object","properties":{"enabled":{"type":"boolean"}}}}}}""",
+            """{"providerSettings":{"virtualport.serialloom":{"baudRate":115200}},"typedProviders":{"mock":{"enabled":false}}}""");
+        shell.SelectModuleCommand.Execute("plugins");
+        MainWindow window = new(shell) { Width = 1536, Height = 1024 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            SettingsSchemaMapEntryViewModel provider = Assert.Single(shell.PluginManager.SettingsForm.MapFields.Single(map => map.Name == "providerSettings").Entries);
+            Assert.True(provider.UsesJsonObjectEditor);
+            TextBox providerEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor =>
+                ReferenceEquals(editor.DataContext, provider) && Equals(Avalonia.Automation.AutomationProperties.GetName(editor), "Map object value"));
+            providerEditor.Text = "{\"baudRate\":9600}";
+            SettingsSchemaMapEntryViewModel typedProvider = Assert.Single(shell.PluginManager.SettingsForm.MapFields.Single(map => map.Name == "typedProviders").Entries);
+            SettingsFieldViewModel enabled = Assert.Single(typedProvider.StructuredObject!.Form.Fields);
+            TextBox enabledEditor = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), editor => ReferenceEquals(editor.DataContext, enabled));
+            enabledEditor.Text = "true";
+            Dispatcher.UIThread.RunJobs();
+            using JsonDocument settings = JsonDocument.Parse(shell.PluginManager.SettingsForm.SettingsJson);
+            Assert.Equal(9600, settings.RootElement.GetProperty("providerSettings").GetProperty("virtualport.serialloom").GetProperty("baudRate").GetInt32());
+            Assert.True(settings.RootElement.GetProperty("typedProviders").GetProperty("mock").GetProperty("enabled").GetBoolean());
+            using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The production Plugin Manager route did not render object map values.");
+            string screenshot = Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "plugins-object-maps-headless.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);
+            frame.Save(screenshot, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
         finally { window.Close(); }
     }
@@ -905,6 +1278,22 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Settings"));
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Save settings") && ReferenceEquals(button.Command, shell.Settings.SaveCommand));
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Reset to defaults") && ReferenceEquals(button.Command, shell.Settings.ResetCommand));
+            Assert.Contains(window.GetVisualDescendants().OfType<CheckBox>(), checkBox => Equals(checkBox.Content, "Confirm before clearing simulator history") && Equals(checkBox.IsChecked, true));
+            CheckBox highContrast = Assert.Single(window.GetVisualDescendants().OfType<CheckBox>(), checkBox => Equals(checkBox.Content, "High contrast palette"));
+            Assert.False(highContrast.IsChecked);
+            NumericUpDown fontScale = Assert.Single(window.GetVisualDescendants().OfType<NumericUpDown>(), control =>
+                control.DataContext is StudioShellViewModel && control.Value == 100);
+            TextBlock heading = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), text => Equals(text.Text, "Settings"));
+            Assert.Equal(28, heading.FontSize);
+            fontScale.Value = 125;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(35, heading.FontSize);
+            using (global::Avalonia.Media.Imaging.WriteableBitmap scaledFrame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The Settings route did not render its enlarged font scale."))
+                scaledFrame.Save(Path.Combine(repository, "docs", "studio", "avalonia-migration", "screenshots", "settings-font-scale-125-headless.png"),
+                    global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            fontScale.Value = 100;
+            Dispatcher.UIThread.RunJobs();
             using global::Avalonia.Media.Imaging.WriteableBitmap frame = window.CaptureRenderedFrame() ??
                 throw new InvalidOperationException("The production Settings route did not produce a rendered frame.");
             Assert.Equal(new PixelSize(1536, 1024), frame.PixelSize);
@@ -912,6 +1301,20 @@ public sealed class AvaloniaDashboardRenderTests
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             frame.Save(output, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
 
+            highContrast.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(global::Avalonia.Media.Color.Parse("#FFFF00"), App.Current!.Resources["StudioPrimary"]);
+            Assert.Equal(global::Avalonia.Media.Color.Parse("#FFFFFF"), App.Current.Resources["StudioBorder"]);
+            Assert.Equal(global::Avalonia.Media.Color.Parse("#000000"), App.Current.Resources["StudioPrimaryForeground"]);
+            Assert.Equal(global::Avalonia.Media.Color.Parse("#FFFF00"),
+                App.Current.Styles.OfType<global::Avalonia.Themes.Fluent.FluentTheme>().Single().Palettes[global::Avalonia.Styling.ThemeVariant.Dark].Accent);
+            using (global::Avalonia.Media.Imaging.WriteableBitmap contrastFrame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("The Settings route did not render its high-contrast palette."))
+            {
+                string contrastCapture = Path.Combine(repository, "docs", "studio", "avalonia-migration", "screenshots", "settings-high-contrast-headless.png");
+                contrastFrame.Save(contrastCapture, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            }
+            highContrast.IsChecked = false;
             shell.Settings.Theme = "Light";
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -938,6 +1341,8 @@ public sealed class AvaloniaDashboardRenderTests
             StudioUserSettings settings = new()
             {
                 Theme = "Light",
+                HighContrast = true,
+                FontScalePercent = 125,
                 DefaultWorkspaceLocation = Path.Combine(directory, "workspace.json"),
                 RecentWorkspaces = ["/tmp/workspace.json", "/tmp/workspace.json"],
                 RecentSimulatorProfiles = ["payment-terminal.json"],
@@ -955,6 +1360,8 @@ public sealed class AvaloniaDashboardRenderTests
             StudioUserSettingsService reloaded = new(path);
             StudioUserSettings persisted = await reloaded.LoadAsync().ConfigureAwait(true);
             Assert.Equal("Light", persisted.Theme);
+            Assert.True(persisted.HighContrast);
+            Assert.Equal(125, persisted.FontScalePercent);
             Assert.Equal(90, persisted.DefaultSimulationTimeoutSeconds);
             Assert.Equal("virtualport.existing", persisted.PreferredVirtualPortProvider);
             Assert.False(persisted.TrafficAutoScroll);
@@ -964,9 +1371,13 @@ public sealed class AvaloniaDashboardRenderTests
 
             StudioUserSettings reset = await reloaded.ResetAsync().ConfigureAwait(true);
             Assert.Equal("Dark", reset.Theme);
+            Assert.False(reset.HighContrast);
+            Assert.Equal(100, reset.FontScalePercent);
             Assert.Equal(2_000, reset.CommunicationHistoryLimit);
             StudioUserSettings resetReload = await new StudioUserSettingsService(path).LoadAsync().ConfigureAwait(true);
             Assert.Equal("Dark", resetReload.Theme);
+            Assert.False(resetReload.HighContrast);
+            Assert.Equal(100, resetReload.FontScalePercent);
             Assert.Equal(30, resetReload.DefaultSimulationTimeoutSeconds);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
@@ -988,6 +1399,7 @@ public sealed class AvaloniaDashboardRenderTests
             Assert.Contains("original file was preserved", service.LastLoadDiagnostic, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(malformed, await File.ReadAllTextAsync(path).ConfigureAwait(true));
             await Assert.ThrowsAsync<InvalidDataException>(() => service.SaveAsync(new StudioUserSettings { CommunicationHistoryLimit = int.MaxValue })).ConfigureAwait(true);
+            await Assert.ThrowsAsync<InvalidDataException>(() => service.SaveAsync(new StudioUserSettings { FontScalePercent = 151 })).ConfigureAwait(true);
             Assert.Equal(malformed, await File.ReadAllTextAsync(path).ConfigureAwait(true));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
@@ -1008,6 +1420,8 @@ public sealed class AvaloniaDashboardRenderTests
             StudioSettingsViewModel viewModel = new(store, shell.Workspace, shell.ProviderManager, shell.Scenario, shell.PluginManager);
             await viewModel.LoadAsync().ConfigureAwait(true);
             viewModel.Theme = "Light";
+            viewModel.HighContrast = true;
+            viewModel.FontScalePercent = 125;
             viewModel.DefaultWorkspaceLocation = Path.Combine(directory, "startup.json");
             viewModel.PluginDiscoveryDirectoriesText = Path.Combine(directory, "plugins");
             viewModel.PreferredVirtualPortProvider = "virtualport.existing";
@@ -1015,10 +1429,22 @@ public sealed class AvaloniaDashboardRenderTests
             viewModel.LoggingLevel = "Warning";
             viewModel.CommunicationHistoryLimit = 600;
             viewModel.TrafficAutoScroll = false;
+            viewModel.ConfirmDestructiveActions = false;
+            string? appliedTheme = null;
+            bool appliedHighContrast = false;
+            int appliedFontScale = 100;
+            viewModel.AppearanceChanged += (theme, contrast, scale) => { appliedTheme = theme; appliedHighContrast = contrast; appliedFontScale = scale; };
             await viewModel.SaveCommand.ExecuteAsync(null).ConfigureAwait(true);
 
             Assert.Equal(600, shell.Workspace.TrafficHistoryLimit);
             Assert.False(shell.Workspace.TrafficAutoScroll);
+            Assert.False(shell.Workspace.ConfirmDestructiveActions);
+            Assert.False(store.Current.ConfirmDestructiveActions);
+            Assert.True(store.Current.HighContrast);
+            Assert.Equal("Light", appliedTheme);
+            Assert.True(appliedHighContrast);
+            Assert.Equal(125, store.Current.FontScalePercent);
+            Assert.Equal(125, appliedFontScale);
             Assert.Equal(75_000, shell.Scenario.DefaultTimeoutMilliseconds);
             Assert.Equal("virtualport.existing", shell.ProviderManager.SelectedProviderId);
             Assert.Equal(Path.Combine(directory, "plugins"), shell.PluginManager.PreferredPluginDirectory);
@@ -1038,9 +1464,11 @@ public sealed class AvaloniaDashboardRenderTests
         FakePluginManager plugins = new();
         FakePluginTrustDialogs dialogs = new() { IsApproved = true };
         PluginManagerViewModel viewModel = new(plugins, dialogs, shell.Workspace, System.Collections.Immutable.ImmutableDictionary<Uri, JsonElement>.Empty);
+        viewModel.PreferredPluginDirectory = Path.Combine(Path.GetTempPath(), "simukit-trusted-plugin-preference");
 
         await viewModel.TrustPluginDirectoryCommand.ExecuteAsync(null).ConfigureAwait(true);
 
+        Assert.Equal(viewModel.PreferredPluginDirectory, dialogs.InitialDirectory);
         Assert.Equal("trusted-plugin-directory", dialogs.SelectedDirectory);
         Assert.Equal(1, dialogs.ConfirmationCount);
         Assert.Equal("trusted-plugin-directory", plugins.LoadedDirectory);
@@ -1736,6 +2164,17 @@ public sealed class AvaloniaDashboardRenderTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(shell.IsStateDesignerSelected);
         Assert.NotEmpty(shell.Workspace.BehaviorStates);
+        TextBox randomSeedEditor = Assert.IsType<TextBox>(window.GetVisualDescendants().Single(control => control.Name == "BehaviorRandomSeedEditor"));
+        Assert.Equal("15111065706836454659", randomSeedEditor.Text);
+        Point randomSeedPosition = randomSeedEditor.TranslatePoint(new Point(0, 0), window) ??
+            throw new InvalidOperationException("Could not locate the graphical behavior seed editor in the production window.");
+        Assert.InRange(randomSeedPosition.Y + randomSeedEditor.Bounds.Height, 0, window.Height);
+        randomSeedEditor.Text = "42";
+        Dispatcher.UIThread.RunJobs();
+        using (JsonDocument seedProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+            Assert.Equal(42UL, seedProfile.RootElement.GetProperty("behavior").GetProperty("randomSeed").GetUInt64());
+        randomSeedEditor.Text = "15111065706836454659";
+        Dispatcher.UIThread.RunJobs();
         Assert.Contains(window.GetVisualDescendants().OfType<Border>(), border => border.DataContext is StudioBehaviorStateViewModel);
         StudioBehaviorVariableViewModel totalAccepted = shell.Workspace.BehaviorVariables.Single(variable => variable.Name == "totalAccepted");
         ComboBox variableType = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "BehaviorVariableType" && ReferenceEquals(comboBox.DataContext, totalAccepted));
@@ -1776,6 +2215,10 @@ public sealed class AvaloniaDashboardRenderTests
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             frame.Save(output, global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
+        using (global::Avalonia.Media.Imaging.WriteableBitmap seedFrame = window.CaptureRenderedFrame() ??
+            throw new InvalidOperationException("The production State Machines route did not render its visible seed editor."))
+            seedFrame.Save(Path.Combine(FindRepositoryRoot(), "docs", "studio", "avalonia-migration", "screenshots", "state-designer-random-seed-headless.png"),
+                global::Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
 
         StudioSimulatorEventViewModel eventForActionEdit = shell.Workspace.SimulatorEvents[0];
         shell.Workspace.SelectedSimulatorEvent = eventForActionEdit;
@@ -2686,6 +3129,7 @@ public sealed class AvaloniaDashboardRenderTests
     {
         public bool IsApproved { get; init; }
         public string? SelectedDirectory { get; private set; }
+        public string? InitialDirectory { get; private set; }
         public int ConfirmationCount { get; private set; }
         public string? OpenWorkspace(string? initialDirectory) => null;
         public string? SaveWorkspace(string? initialDirectory) => null;
@@ -2699,6 +3143,7 @@ public sealed class AvaloniaDashboardRenderTests
         public ValueTask<string?> SelectPluginDirectoryAsync(string? initialDirectory, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            InitialDirectory = initialDirectory;
             SelectedDirectory = "trusted-plugin-directory";
             return ValueTask.FromResult<string?>(SelectedDirectory);
         }

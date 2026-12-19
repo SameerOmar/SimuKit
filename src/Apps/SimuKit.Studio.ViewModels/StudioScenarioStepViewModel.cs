@@ -56,6 +56,8 @@ public sealed partial class StudioScenarioStepViewModel : ObservableObject
 
     /// <summary>Command that removes this child step from its containing loop.</summary>
     public ICommand? RemoveCommand { get; internal set; }
+    /// <summary>Command that selects this workflow step in the full scenario properties editor.</summary>
+    public ICommand? SelectCommand { get; internal set; }
     /// <summary>Command that moves this child step earlier in its containing workflow.</summary>
     public ICommand? MoveUpCommand { get; internal set; }
     /// <summary>Command that moves this child step later in its containing workflow.</summary>

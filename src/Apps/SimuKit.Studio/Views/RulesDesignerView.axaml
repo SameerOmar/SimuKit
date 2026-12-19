@@ -7,7 +7,7 @@
     <Grid Margin="24,19,24,24" RowDefinitions="Auto,*">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <StackPanel Spacing="4">
-          <TextBlock Text="Rules &amp; Responses" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Rules &amp; Responses" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" />
           <TextBlock Text="Match incoming messages and configure state changes, actions, and responses."
                      Foreground="{DynamicResource TextSecondaryBrush}" />
         </StackPanel>
@@ -20,14 +20,14 @@
           <Border Classes="panel" Padding="16">
             <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="9">
               <StackPanel Spacing="3">
-                <TextBlock Text="Rule list" FontSize="18" FontWeight="SemiBold" />
-                <TextBlock Text="Selected profile · ordered evaluation" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="Rule list" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+                <TextBlock Text="Selected profile · ordered evaluation" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <Grid Grid.Row="1" ColumnDefinitions="55,125,*,100" Background="#202B39" MinHeight="34">
-                <TextBlock Text="Priority" Margin="8,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="1" Text="Rule ID" Margin="8,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="2" Text="Match" Margin="8,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="3" Text="Response" Margin="8,8" FontWeight="SemiBold" FontSize="11" />
+                <TextBlock Text="Priority" Margin="8,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="1" Text="Rule ID" Margin="8,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="2" Text="Match" Margin="8,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="3" Text="Response" Margin="8,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
               </Grid>
               <ListBox Grid.Row="2" ItemsSource="{Binding Workspace.Rules}" SelectedItem="{Binding Workspace.SelectedRule}"
                        Background="Transparent" BorderThickness="0" Padding="0">
@@ -35,10 +35,10 @@
                   <DataTemplate x:DataType="vm:StudioRuleViewModel">
                     <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" MinHeight="36">
                       <Grid ColumnDefinitions="55,125,*,100">
-                        <TextBlock Text="{Binding Priority}" Margin="8,9" FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding Id}" Margin="8,9" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{Binding MatcherValue}" Margin="8,9" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" Text="{Binding ResponseValue}" Margin="8,9" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Priority}" Margin="8,9" FontSize="{DynamicResource StudioFontSize12}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Id}" Margin="8,9" FontSize="{DynamicResource StudioFontSize12}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding MatcherValue}" Margin="8,9" FontSize="{DynamicResource StudioFontSize12}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="{Binding ResponseValue}" Margin="8,9" FontSize="{DynamicResource StudioFontSize12}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -55,7 +55,7 @@
 
           <Border Grid.Row="1" Classes="panel" Padding="16">
             <StackPanel Spacing="9">
-              <TextBlock Text="Rule editor" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Rule editor" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="7">
                 <TextBlock Text="Rule ID" VerticalAlignment="Center" />
                 <TextBox Grid.Column="1" Text="{Binding Workspace.SelectedRule.Id}" />
@@ -207,7 +207,7 @@
           <StackPanel Spacing="12">
             <Border Classes="panel" Padding="16">
               <StackPanel Spacing="9">
-                <TextBlock Text="Response builder" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Response builder" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
                 <TextBlock Text="Configure a static JSON or binary response." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                 <Grid ColumnDefinitions="112,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="7">
                   <TextBlock Text="Response format" VerticalAlignment="Center" />
@@ -306,7 +306,7 @@
                                     IsChecked="{Binding Workspace.DefaultResponseApplyFraming}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </Grid>
                         <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Text="Default response fields are saved in the profile and used by the simulation engine."
-                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="11" />
+                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize11}" />
                       </Grid>
                     </StackPanel>
                   </StackPanel>
@@ -316,21 +316,21 @@
 
             <Border Classes="panel" Padding="16">
               <StackPanel Spacing="8">
-                <TextBlock Text="Dry run" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Dry run" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
                 <TextBlock Text="Runs the registered behavior in isolation. No transport request is sent."
                            Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                 <Expander Name="RulePreviewSampleExpander" Header="Sample request">
                   <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,6,0,0">
                     <StackPanel Spacing="4">
-                      <TextBlock Text="Method" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Text="Method" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <TextBox Name="RulePreviewMethodEditor" Text="{Binding Workspace.RulePreviewMethod}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="4">
-                      <TextBlock Text="Path" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Text="Path" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <TextBox Name="RulePreviewPathEditor" Text="{Binding Workspace.RulePreviewPath}" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Spacing="4">
-                      <TextBlock Text="Payload JSON" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Text="Payload JSON" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <TextBox Text="{Binding Workspace.RulePreviewPayloadJson}" AcceptsReturn="True" MinHeight="50"
                                FontFamily="Consolas" TextWrapping="Wrap" VerticalContentAlignment="Top" />
                     </StackPanel>

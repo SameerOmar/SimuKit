@@ -108,6 +108,7 @@ public sealed class StudioUserSettingsService : IStudioUserSettingsService
         ArgumentNullException.ThrowIfNull(settings);
         if (settings.Version != StudioUserSettings.CurrentVersion) throw new InvalidDataException($"Settings version must be {StudioUserSettings.CurrentVersion}.");
         if (!Themes.Contains(settings.Theme)) throw new InvalidDataException("Theme must be Dark or Light.");
+        if (settings.FontScalePercent is < 80 or > 150) throw new InvalidDataException("Font scale must be from 80 to 150 percent.");
         if (!Levels.Contains(settings.LoggingLevel)) throw new InvalidDataException("Logging level is not recognized.");
         if (settings.DefaultSimulationTimeoutSeconds is < 1 or > 86_400) throw new InvalidDataException("Default simulation timeout must be from 1 to 86400 seconds.");
         if (settings.CommunicationHistoryLimit is < 100 or > 100_000) throw new InvalidDataException("Communication history limit must be from 100 to 100000 records.");

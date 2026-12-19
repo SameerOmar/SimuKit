@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using SimuKit.Studio.Core;
@@ -33,7 +34,8 @@ public partial class App : Application
             await _host.StartAsync().ConfigureAwait(true);
             StudioShellViewModel viewModel = _host.Services.GetRequiredService<StudioShellViewModel>();
             await viewModel.Settings.LoadAsync().ConfigureAwait(true);
-            ApplyTheme(viewModel.Settings.Theme);
+            ApplyAppearance(viewModel.Settings.Theme, viewModel.Settings.HighContrast, viewModel.Settings.FontScalePercent);
+            viewModel.Settings.AppearanceChanged += ApplyAppearance;
             StudioEditorCatalog editorCatalog = _host.Services.GetRequiredService<StudioEditorCatalog>();
             AvaloniaStudioEditorPresenterCatalog presenterCatalog = _host.Services.GetRequiredService<AvaloniaStudioEditorPresenterCatalog>();
             SerialEditorDocumentSessionFactory sessionFactory = _host.Services.GetRequiredService<SerialEditorDocumentSessionFactory>();
@@ -69,18 +71,37 @@ public partial class App : Application
     }
 
     /// <summary>Applies the selected theme through application resources while keeping view models platform-neutral.</summary>
-    internal static void ApplyTheme(string theme)
+    internal static void ApplyAppearance(string theme, bool highContrast = false, int fontScalePercent = 100)
     {
         if (Current is null) return;
-        bool light = StringComparer.Ordinal.Equals(theme, "Light");
+        bool light = StringComparer.Ordinal.Equals(theme, "Light") && !highContrast;
         Current.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
-        Current.Resources["StudioAppBackground"] = global::Avalonia.Media.Color.Parse(light ? "#F3F5F7" : "#111923");
-        Current.Resources["StudioPanelBackground"] = global::Avalonia.Media.Color.Parse(light ? "#FFFFFF" : "#1B2431");
-        Current.Resources["StudioBorder"] = global::Avalonia.Media.Color.Parse(light ? "#CBD3DE" : "#384454");
-        Current.Resources["StudioTextPrimary"] = global::Avalonia.Media.Color.Parse(light ? "#17212D" : "#F1F5F9");
-        Current.Resources["StudioTextSecondary"] = global::Avalonia.Media.Color.Parse(light ? "#586779" : "#A4B2C5");
-        Current.Resources["StudioShellBackground"] = global::Avalonia.Media.Color.Parse(light ? "#E6EBF1" : "#151F2B");
-        Current.Resources["StudioControlBackground"] = global::Avalonia.Media.Color.Parse(light ? "#E7ECF2" : "#17212D");
+        if (Current.Styles.OfType<FluentTheme>().FirstOrDefault() is { } fluentTheme &&
+            fluentTheme.Palettes.TryGetValue(ThemeVariant.Dark, out ColorPaletteResources? darkPalette))
+            darkPalette.Accent = global::Avalonia.Media.Color.Parse(highContrast ? "#FFFF00" : "#1478F2");
+        Current.Resources["StudioAppBackground"] = global::Avalonia.Media.Color.Parse(highContrast ? "#000000" : light ? "#F3F5F7" : "#111923");
+        Current.Resources["StudioPanelBackground"] = global::Avalonia.Media.Color.Parse(highContrast ? "#000000" : light ? "#FFFFFF" : "#1B2431");
+        Current.Resources["StudioBorder"] = global::Avalonia.Media.Color.Parse(highContrast ? "#FFFFFF" : light ? "#CBD3DE" : "#384454");
+        Current.Resources["StudioPrimary"] = global::Avalonia.Media.Color.Parse(highContrast ? "#FFFF00" : "#1478F2");
+        Current.Resources["StudioPrimaryForeground"] = global::Avalonia.Media.Color.Parse(highContrast ? "#000000" : "#FFFFFF");
+        Current.Resources["StudioSuccess"] = global::Avalonia.Media.Color.Parse(highContrast ? "#00FF00" : "#27C752");
+        Current.Resources["StudioSuccessForeground"] = global::Avalonia.Media.Color.Parse(highContrast ? "#000000" : "#FFFFFF");
+        Current.Resources["StudioWarning"] = global::Avalonia.Media.Color.Parse(highContrast ? "#FFFF00" : "#F2B65D");
+        Current.Resources["StudioError"] = global::Avalonia.Media.Color.Parse(highContrast ? "#FF8080" : "#F17680");
+        Current.Resources["StudioTextPrimary"] = global::Avalonia.Media.Color.Parse(highContrast ? "#FFFFFF" : light ? "#17212D" : "#F1F5F9");
+        Current.Resources["StudioTextSecondary"] = global::Avalonia.Media.Color.Parse(highContrast ? "#FFFFFF" : light ? "#586779" : "#A4B2C5");
+        Current.Resources["StudioShellBackground"] = global::Avalonia.Media.Color.Parse(highContrast ? "#000000" : light ? "#E6EBF1" : "#151F2B");
+        Current.Resources["StudioControlBackground"] = global::Avalonia.Media.Color.Parse(highContrast ? "#000000" : light ? "#E7ECF2" : "#17212D");
+        foreach (int size in Enumerable.Range(9, 20))
+            Current.Resources[$"StudioFontSize{size}"] = size * Math.Clamp(fontScalePercent, 80, 150) / 100d;
+    }
+
+    /// <summary>Applies the selected theme and font scale to Avalonia application resources.</summary>
+    internal static void ApplyTheme(string theme, bool highContrast = false) => ApplyAppearance(theme, highContrast);
+
+    internal static void BindFontSize(global::Avalonia.Controls.TextBlock textBlock, int size)
+    {
+        textBlock.FontSize = Current?.Resources[$"StudioFontSize{size}"] is double scaledSize ? scaledSize : size;
     }
 }
 
@@ -107,7 +128,9 @@ internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrust
         global::Avalonia.Controls.TextBox name = new() { Text = "New Simulator", PlaceholderText = "Simulator name" };
         global::Avalonia.Controls.ComboBox transport = new() { ItemsSource = new[] { "HTTP", "Serial" }, SelectedIndex = 0, MinWidth = 120 };
         global::Avalonia.Controls.StackPanel content = new() { Margin = new global::Avalonia.Thickness(20), Spacing = 12 };
-        content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "Create a simulator profile", FontSize = 20, FontWeight = global::Avalonia.Media.FontWeight.SemiBold });
+        global::Avalonia.Controls.TextBlock title = new() { Text = "Create a simulator profile", FontWeight = global::Avalonia.Media.FontWeight.SemiBold };
+        App.BindFontSize(title, 20);
+        content.Children.Add(title);
         content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "The profile is added to this workspace as an unsaved draft.", Foreground = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.Parse("#A4B2C5")), TextWrapping = global::Avalonia.Media.TextWrapping.Wrap });
         content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = "Name" });
         content.Children.Add(name);
@@ -183,10 +206,23 @@ internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrust
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }) return null;
+        global::Avalonia.Platform.Storage.IStorageFolder? suggestedStartLocation = null;
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && Path.IsPathFullyQualified(initialDirectory) && Directory.Exists(initialDirectory))
+        {
+            try
+            {
+                suggestedStartLocation = await owner.StorageProvider.TryGetFolderFromPathAsync(initialDirectory).ConfigureAwait(true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // A missing or inaccessible preference should not prevent the user from choosing another directory.
+            }
+        }
         IReadOnlyList<IStorageFolder> folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             AllowMultiple = false,
-            Title = "Select plugin directory"
+            Title = "Select plugin directory",
+            SuggestedStartLocation = suggestedStartLocation
         }).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
         return folders.FirstOrDefault()?.TryGetLocalPath();
@@ -208,7 +244,9 @@ internal sealed class AvaloniaStudioDialogs : IStudioDialogs, IStudioPluginTrust
             Text = "Plugins are executable code and will run inside SimuKit Studio with the current user's permissions. Only approve code from a source you trust.",
             TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
         });
-        content.Children.Add(new global::Avalonia.Controls.TextBlock { Text = $"Directory: {directory}", TextWrapping = global::Avalonia.Media.TextWrapping.Wrap, FontFamily = "Consolas", FontSize = 11 });
+        global::Avalonia.Controls.TextBlock directoryLabel = new() { Text = $"Directory: {directory}", TextWrapping = global::Avalonia.Media.TextWrapping.Wrap, FontFamily = "Consolas" };
+        App.BindFontSize(directoryLabel, 11);
+        content.Children.Add(directoryLabel);
         global::Avalonia.Controls.ListBox plugins = new() { ItemsSource = pluginIds, MinHeight = 80 };
         content.Children.Add(plugins);
         global::Avalonia.Controls.StackPanel buttons = new() { Orientation = global::Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right, Spacing = 8 };

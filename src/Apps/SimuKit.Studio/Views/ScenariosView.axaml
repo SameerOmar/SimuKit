@@ -7,7 +7,7 @@
     <Grid Margin="24,20,24,24" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="18">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-          <TextBlock Text="Scenario Designer" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Scenario Designer" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" />
           <TextBlock Text="Build and validate repeatable simulator workflows, then run them against an active simulation session."
                      Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
@@ -22,9 +22,9 @@
       </Grid>
 
       <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
-        <Border Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Scenario" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.ScenarioId}" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Scenario.StepCount, StringFormat='{}{0} steps'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,3,0,0" /></StackPanel></Border>
-        <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.WorkspaceSimulatorCount}" FontSize="24" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="Configured in workspace" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel></Border>
-        <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Last run" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /><TextBlock Text="{Binding Scenario.LastRunLabel}" FontSize="24" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="{Binding Scenario.LastRunDetail}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis" /></StackPanel></Border>
+        <Border Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Scenario" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Scenario.ScenarioId}" FontSize="{DynamicResource StudioFontSize17}" FontWeight="SemiBold" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Scenario.StepCount, StringFormat='{}{0} steps'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" Margin="0,3,0,0" /></StackPanel></Border>
+        <Border Grid.Column="1" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Scenario.WorkspaceSimulatorCount}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="Configured in workspace" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel></Border>
+        <Border Grid.Column="2" Classes="panel" Padding="15,12"><StackPanel><TextBlock Text="Last run" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /><TextBlock Text="{Binding Scenario.LastRunLabel}" FontSize="{DynamicResource StudioFontSize24}" FontWeight="Bold" Margin="0,4,0,0" /><TextBlock Text="{Binding Scenario.LastRunDetail}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" /></StackPanel></Border>
       </Grid>
 
       <Border Grid.Row="2" Classes="panel" Padding="12,9">
@@ -45,23 +45,23 @@
                 <Button Content="Remove" Command="{Binding Scenario.DeleteStepCommand}" />
                 <Button Classes="primary" Content="+ Add step" Command="{Binding Scenario.AddStepCommand}" />
               </StackPanel>
-              <StackPanel><TextBlock Text="Workflow" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Ordered actions in the scenario document." Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+              <StackPanel><TextBlock Text="Workflow" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Ordered actions in the scenario document." Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
             </DockPanel>
             <Grid Grid.Row="1" ColumnDefinitions="1.2*,92,94,1.25*" Background="#202B39" MinHeight="34">
-              <TextBlock Text="Step ID" Margin="8" FontWeight="SemiBold" FontSize="12" />
-              <TextBlock Grid.Column="1" Text="Action" Margin="8" FontWeight="SemiBold" FontSize="12" />
-              <TextBlock Grid.Column="2" Text="Simulator" Margin="8" FontWeight="SemiBold" FontSize="12" />
-              <TextBlock Grid.Column="3" Text="Details" Margin="8" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Text="Step ID" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+              <TextBlock Grid.Column="1" Text="Action" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+              <TextBlock Grid.Column="2" Text="Simulator" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+              <TextBlock Grid.Column="3" Text="Details" Margin="8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
             </Grid>
-            <ListBox Grid.Row="2" ItemsSource="{Binding Scenario.Steps}" SelectedItem="{Binding Scenario.SelectedStep}" Background="Transparent" BorderThickness="0" Padding="0">
+            <ListBox Grid.Row="2" ItemsSource="{Binding Scenario.Steps}" SelectedItem="{Binding Scenario.SelectedWorkflowStep}" Background="Transparent" BorderThickness="0" Padding="0">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:StudioScenarioStepViewModel">
                   <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2">
                     <Grid ColumnDefinitions="1.2*,92,94,1.25*" MinHeight="38">
-                      <TextBlock Text="{Binding Id}" Margin="8,10" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="1" Text="{Binding ActionId}" Margin="8,10" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="2" Text="{Binding SimulatorLabel}" Margin="8,10" FontSize="11" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="3" Text="{Binding DetailsLabel}" Margin="8,10" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="Configured action setting values" />
+                      <TextBlock Text="{Binding Id}" Margin="8,10" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding ActionId}" Margin="8,10" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding SimulatorLabel}" Margin="8,10" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding DetailsLabel}" Margin="8,10" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="Configured action setting values" />
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -71,13 +71,13 @@
           </Border>
           <Border Grid.Row="2" Classes="panel" Padding="15,13">
             <Grid RowDefinitions="Auto,Auto,*">
-              <StackPanel><TextBlock Text="Latest run steps" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{Binding Scenario.RunHistorySummary}" Margin="0,3,0,10" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" /></StackPanel>
+              <StackPanel><TextBlock Text="Latest run steps" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="{Binding Scenario.RunHistorySummary}" Margin="0,3,0,10" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" TextWrapping="Wrap" /></StackPanel>
               <Grid Grid.Row="1" ColumnDefinitions="34,*,100,72,70" Background="#202B39" MinHeight="32">
-                <TextBlock Text="#" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="1" Text="Step" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="2" Text="Action" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="3" Text="Status" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                <TextBlock Grid.Column="4" Text="Duration" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
+                <TextBlock Text="#" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="1" Text="Step" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="2" Text="Action" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="3" Text="Status" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                <TextBlock Grid.Column="4" Text="Duration" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
               </Grid>
               <Grid Grid.Row="2">
                 <TextBlock Text="A real scenario run will populate step results here." IsVisible="{Binding !Scenario.HasRunHistory}" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
@@ -86,11 +86,11 @@
                     <DataTemplate x:DataType="vm:StudioScenarioRunStepViewModel">
                       <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2" ToolTip.Tip="{Binding FailureCode}">
                         <Grid ColumnDefinitions="34,*,100,72,70" MinHeight="31">
-                          <TextBlock Text="{Binding Sequence}" Margin="7,8" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Grid.Column="1" Text="{Binding StepId}" Margin="7,8" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
-                          <TextBlock Grid.Column="2" Text="{Binding ActionId}" Margin="7,8" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="3" Text="{Binding Status}" Margin="7,8" FontSize="10" />
-                          <TextBlock Grid.Column="4" Text="{Binding Duration}" Margin="7,8" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding Sequence}" Margin="7,8" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Grid.Column="1" Text="{Binding StepId}" Margin="7,8" FontSize="{DynamicResource StudioFontSize10}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                          <TextBlock Grid.Column="2" Text="{Binding ActionId}" Margin="7,8" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="3" Text="{Binding Status}" Margin="7,8" FontSize="{DynamicResource StudioFontSize10}" />
+                          <TextBlock Grid.Column="4" Text="{Binding Duration}" Margin="7,8" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Grid>
                       </Border>
                     </DataTemplate>
@@ -104,7 +104,7 @@
         <Grid Grid.Column="2" RowDefinitions="*,14,Auto">
         <Border Classes="panel" Padding="15,13">
           <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-            <StackPanel><TextBlock Text="Selected step" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Edit the action declaration and its typed or structured settings." Margin="0,3,0,11" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+            <StackPanel><TextBlock Text="Selected step" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Edit the action declaration and its typed or structured settings." Margin="0,3,0,11" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
             <Grid Grid.Row="1" ColumnDefinitions="74,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
               <TextBlock Text="Step ID" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBox Grid.Column="1" Text="{Binding Scenario.SelectedStep.Id}" PlaceholderText="unique-step-id" />
@@ -113,7 +113,7 @@
             </Grid>
             <DockPanel Grid.Row="2" Margin="0,17,0,7">
               <Button DockPanel.Dock="Right" Content="+ Setting" Command="{Binding Scenario.AddSettingCommand}" />
-              <TextBlock Text="Action settings" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="Action settings" FontSize="{DynamicResource StudioFontSize14}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
             <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="10">
@@ -129,7 +129,7 @@
                           <TextBox Text="{Binding ValueJson}" FontFamily="Consolas" PlaceholderText="JSON value" AcceptsReturn="True" MinHeight="48" TextWrapping="Wrap" IsVisible="{Binding IsJsonEditor}" />
                         </Grid>
                         <Button Grid.Column="2" Content="×" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EditorError}" Foreground="{DynamicResource ErrorBrush}" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EditorError}" Foreground="{DynamicResource ErrorBrush}" FontSize="{DynamicResource StudioFontSize11}" TextWrapping="Wrap" />
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
@@ -137,7 +137,7 @@
                 <Expander Classes="panel" Header="Loop body (child actions)" IsExpanded="False" IsVisible="{Binding Scenario.SelectedStep.IsLoop}">
                   <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
-                      <StackPanel><TextBlock Text="Loop body" FontWeight="SemiBold"/><TextBlock Text="Ordered child actions executed for each iteration." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/></StackPanel>
+                      <StackPanel><TextBlock Text="Loop body" FontWeight="SemiBold"/><TextBlock Text="Ordered child actions executed for each iteration." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}"/></StackPanel>
                       <Button Grid.Column="1" Content="+ Add delay step" Command="{Binding Scenario.AddNestedStepCommand}" CommandParameter="{Binding Scenario.SelectedStep}" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Scenario.SelectedStep.NestedSteps}">
@@ -145,12 +145,13 @@
                         <DataTemplate x:DataType="vm:StudioScenarioStepViewModel">
                           <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,2">
                             <StackPanel Spacing="5">
-                              <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" ColumnSpacing="4">
+                              <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                                 <TextBox Text="{Binding Id}" PlaceholderText="step ID" />
                                 <TextBox Grid.Column="1" Text="{Binding ActionId}" PlaceholderText="action ID" />
                                 <Button Grid.Column="2" Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move child earlier" />
                                 <Button Grid.Column="3" Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move child later" />
-                                <Button Grid.Column="4" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove child step" />
+                                <Button Grid.Column="4" Content="Edit" Command="{Binding SelectCommand}" ToolTip.Tip="Edit this step in the properties panel" />
+                                <Button Grid.Column="5" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove child step" />
                               </Grid>
                               <ItemsControl ItemsSource="{Binding Settings}">
                                 <ItemsControl.ItemTemplate>
@@ -178,12 +179,13 @@
                                     <ItemsControl.ItemTemplate>
                                       <DataTemplate x:DataType="vm:StudioScenarioStepViewModel">
                                         <StackPanel Spacing="3" Margin="0,2">
-                                          <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" ColumnSpacing="4">
+                                          <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                                             <TextBox Text="{Binding Id}" PlaceholderText="step ID" />
                                             <TextBox Grid.Column="1" Text="{Binding ActionId}" PlaceholderText="action ID" />
                                             <Button Grid.Column="2" Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move action earlier" />
                                             <Button Grid.Column="3" Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move action later" />
-                                            <Button Grid.Column="4" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove nested action" />
+                                            <Button Grid.Column="4" Content="Edit" Command="{Binding SelectCommand}" ToolTip.Tip="Edit this step in the properties panel" />
+                                            <Button Grid.Column="5" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove nested action" />
                                           </Grid>
                                           <ItemsControl ItemsSource="{Binding Settings}">
                                             <ItemsControl.ItemTemplate>
@@ -227,12 +229,13 @@
                                               <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:StudioScenarioStepViewModel">
                                                   <StackPanel Spacing="3" Margin="0,2">
-                                                    <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" ColumnSpacing="3">
+                                                    <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="3">
                                                       <TextBox Text="{Binding Id}" PlaceholderText="step ID" />
                                                       <TextBox Grid.Column="1" Text="{Binding ActionId}" PlaceholderText="action ID" />
                                                       <Button Grid.Column="2" Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move action earlier" />
                                                       <Button Grid.Column="3" Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move action later" />
-                                                      <Button Grid.Column="4" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove action" />
+                                                      <Button Grid.Column="4" Content="Edit" Command="{Binding SelectCommand}" ToolTip.Tip="Edit this step in the properties panel" />
+                                                      <Button Grid.Column="5" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove action" />
                                                     </Grid>
                                                     <ItemsControl ItemsSource="{Binding Settings}">
                                                       <ItemsControl.ItemTemplate>
@@ -266,7 +269,7 @@
                 <Expander Classes="panel" Header="Parallel branches (concurrent actions)" IsExpanded="False" IsVisible="{Binding Scenario.SelectedStep.IsParallel}">
                   <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
-                      <StackPanel><TextBlock Text="Parallel branches" FontWeight="SemiBold"/><TextBlock Text="Each branch runs its ordered actions concurrently." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/></StackPanel>
+                      <StackPanel><TextBlock Text="Parallel branches" FontWeight="SemiBold"/><TextBlock Text="Each branch runs its ordered actions concurrently." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize11}"/></StackPanel>
                       <Button Grid.Column="1" Content="+ Add branch" Command="{Binding Scenario.AddParallelBranchCommand}" CommandParameter="{Binding Scenario.SelectedStep}" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Scenario.SelectedStep.ParallelBranches}">
@@ -284,12 +287,13 @@
                                   <DataTemplate x:DataType="vm:StudioScenarioStepViewModel">
                                     <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3" Padding="6" Margin="0,2">
                                       <StackPanel Spacing="4">
-                                        <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" ColumnSpacing="4">
+                                        <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                                           <TextBox Text="{Binding Id}" PlaceholderText="step ID" />
                                           <TextBox Grid.Column="1" Text="{Binding ActionId}" PlaceholderText="action ID" />
                                           <Button Grid.Column="2" Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move action earlier" />
                                           <Button Grid.Column="3" Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move action later" />
-                                          <Button Grid.Column="4" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove action" />
+                                          <Button Grid.Column="4" Content="Edit" Command="{Binding SelectCommand}" ToolTip.Tip="Edit this step in the properties panel" />
+                                          <Button Grid.Column="5" Content="×" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove action" />
                                         </Grid>
                                         <ItemsControl ItemsSource="{Binding Settings}">
                                           <ItemsControl.ItemTemplate>
@@ -317,12 +321,13 @@
                                               <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:StudioScenarioStepViewModel">
                                                   <StackPanel Spacing="2" Margin="0,2">
-                                                    <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" ColumnSpacing="3">
+                                                    <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="3">
                                                       <TextBox Text="{Binding Id}" PlaceholderText="step ID" />
                                                       <TextBox Grid.Column="1" Text="{Binding ActionId}" PlaceholderText="action ID" />
                                                       <Button Grid.Column="2" Content="↑" Command="{Binding MoveUpCommand}" />
                                                       <Button Grid.Column="3" Content="↓" Command="{Binding MoveDownCommand}" />
-                                                      <Button Grid.Column="4" Content="×" Command="{Binding RemoveCommand}" />
+                                                      <Button Grid.Column="4" Content="Edit" Command="{Binding SelectCommand}" ToolTip.Tip="Edit this step in the properties panel" />
+                                                      <Button Grid.Column="5" Content="×" Command="{Binding RemoveCommand}" />
                                                     </Grid>
                                                     <ItemsControl ItemsSource="{Binding Settings}">
                                                       <ItemsControl.ItemTemplate>
@@ -360,7 +365,7 @@
         </Border>
         <Border Grid.Row="2" Classes="panel" Padding="15,13">
           <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
-            <StackPanel><TextBlock Text="Scenario settings" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="Execution policy" Margin="0,3,0,10" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+            <StackPanel><TextBlock Text="Scenario settings" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" /><TextBlock Text="Execution policy" Margin="0,3,0,10" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
             <Grid Grid.Row="1" ColumnDefinitions="120,*" ColumnSpacing="8" Margin="0,0,0,8">
               <TextBlock Text="Timeout (ms)" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBox Grid.Column="1" Text="{Binding Scenario.ScenarioTimeoutMsText}" />

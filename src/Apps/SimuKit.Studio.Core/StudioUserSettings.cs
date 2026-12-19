@@ -10,6 +10,10 @@ public sealed record StudioUserSettings
     public int Version { get; init; } = CurrentVersion;
     /// <summary>Application theme preference.</summary>
     public string Theme { get; init; } = "Dark";
+    /// <summary>Whether Studio uses its high-contrast application palette.</summary>
+    public bool HighContrast { get; init; }
+    /// <summary>Application font scale percentage, from 80 to 150.</summary>
+    public int FontScalePercent { get; init; } = 100;
     /// <summary>Default workspace file path used at application startup.</summary>
     public string DefaultWorkspaceLocation { get; init; } = string.Empty;
     /// <summary>Most recently opened workspace paths, newest first.</summary>
@@ -28,6 +32,8 @@ public sealed record StudioUserSettings
     public int CommunicationHistoryLimit { get; init; } = 2_000;
     /// <summary>Whether the communication view follows the newest record.</summary>
     public bool TrafficAutoScroll { get; init; } = true;
+    /// <summary>Whether Studio asks before clearing retained simulator trace history.</summary>
+    public bool ConfirmDestructiveActions { get; init; } = true;
     /// <summary>Last non-minimized Studio window width in simulator-independent pixels.</summary>
     public double WindowWidth { get; init; } = 1536;
     /// <summary>Last non-minimized Studio window height in simulator-independent pixels.</summary>

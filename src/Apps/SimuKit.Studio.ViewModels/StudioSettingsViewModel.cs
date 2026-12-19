@@ -35,6 +35,10 @@ public partial class StudioSettingsViewModel : ObservableObject
     [ObservableProperty] private string _status = "Settings have not been loaded.";
     /// <summary>Selected app theme.</summary>
     [ObservableProperty] private string _theme = "Dark";
+    /// <summary>Whether to use Studio's high-contrast palette.</summary>
+    [ObservableProperty] private bool _highContrast;
+    /// <summary>Application font scale percentage.</summary>
+    [ObservableProperty] private int _fontScalePercent = 100;
     /// <summary>Default workspace path opened at startup when it exists.</summary>
     [ObservableProperty] private string _defaultWorkspaceLocation = string.Empty;
     /// <summary>Plugin discovery directories, one absolute path per line.</summary>
@@ -49,6 +53,8 @@ public partial class StudioSettingsViewModel : ObservableObject
     [ObservableProperty] private int _communicationHistoryLimit = 2_000;
     /// <summary>Whether Logs &amp; Traces should follow the latest record.</summary>
     [ObservableProperty] private bool _trafficAutoScroll = true;
+    /// <summary>Whether Studio asks before clearing retained simulator trace history.</summary>
+    [ObservableProperty] private bool _confirmDestructiveActions = true;
     /// <summary>Last persisted recent workspace paths.</summary>
     [ObservableProperty] private string _recentWorkspacesText = "No recent workspaces";
     /// <summary>Last persisted recently selected profile references.</summary>
@@ -57,6 +63,8 @@ public partial class StudioSettingsViewModel : ObservableObject
     [ObservableProperty] private double _windowWidth = 1536;
     /// <summary>Current saved window size.</summary>
     [ObservableProperty] private double _windowHeight = 1024;
+    /// <summary>Raised after saved appearance preferences change so the desktop host can apply its palette.</summary>
+    public event Action<string, bool, int>? AppearanceChanged;
 
     /// <summary>Loads and applies validated preferences at application startup.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -78,6 +86,8 @@ public partial class StudioSettingsViewModel : ObservableObject
             StudioUserSettings updated = StudioUserSettingsService.Validate(old with
             {
                 Theme = Theme,
+                HighContrast = HighContrast,
+                FontScalePercent = FontScalePercent,
                 DefaultWorkspaceLocation = DefaultWorkspaceLocation.Trim(),
                 PluginDiscoveryDirectories = pluginDirectories,
                 PreferredVirtualPortProvider = PreferredVirtualPortProvider.Trim(),
@@ -85,6 +95,7 @@ public partial class StudioSettingsViewModel : ObservableObject
                 LoggingLevel = LoggingLevel,
                 CommunicationHistoryLimit = CommunicationHistoryLimit,
                 TrafficAutoScroll = TrafficAutoScroll,
+                ConfirmDestructiveActions = ConfirmDestructiveActions,
                 RecentWorkspaces = AddRecent(_workspace.Document?.FullPath, old.RecentWorkspaces, 20),
                 RecentSimulatorProfiles = AddRecent(_workspace.SelectedProfile?.Reference, old.RecentSimulatorProfiles, 50),
                 WindowWidth = WindowWidth,
@@ -93,6 +104,7 @@ public partial class StudioSettingsViewModel : ObservableObject
             await _settings.SaveAsync(updated, cancellationToken).ConfigureAwait(true);
             ApplyRuntimePreferences(updated);
             SetFrom(updated);
+            AppearanceChanged?.Invoke(updated.Theme, updated.HighContrast, updated.FontScalePercent);
             Status = $"Settings saved to {SettingsPath}.";
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -108,6 +120,7 @@ public partial class StudioSettingsViewModel : ObservableObject
             StudioUserSettings defaults = await _settings.ResetAsync(cancellationToken).ConfigureAwait(true);
             SetFrom(defaults);
             ApplyRuntimePreferences(defaults);
+            AppearanceChanged?.Invoke(defaults.Theme, defaults.HighContrast, defaults.FontScalePercent);
             Status = "Studio settings were reset to defaults.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
@@ -127,6 +140,8 @@ public partial class StudioSettingsViewModel : ObservableObject
     private void SetFrom(StudioUserSettings settings)
     {
         Theme = settings.Theme;
+        HighContrast = settings.HighContrast;
+        FontScalePercent = settings.FontScalePercent;
         DefaultWorkspaceLocation = settings.DefaultWorkspaceLocation;
         PluginDiscoveryDirectoriesText = string.Join(Environment.NewLine, settings.PluginDiscoveryDirectories);
         PreferredVirtualPortProvider = settings.PreferredVirtualPortProvider;
@@ -134,6 +149,7 @@ public partial class StudioSettingsViewModel : ObservableObject
         LoggingLevel = settings.LoggingLevel;
         CommunicationHistoryLimit = settings.CommunicationHistoryLimit;
         TrafficAutoScroll = settings.TrafficAutoScroll;
+        ConfirmDestructiveActions = settings.ConfirmDestructiveActions;
         RecentWorkspacesText = settings.RecentWorkspaces.Length == 0 ? "No recent workspaces" : string.Join(Environment.NewLine, settings.RecentWorkspaces);
         RecentSimulatorProfilesText = settings.RecentSimulatorProfiles.Length == 0 ? "No recent simulator profiles" : string.Join(Environment.NewLine, settings.RecentSimulatorProfiles);
         WindowWidth = settings.WindowWidth;
@@ -143,6 +159,7 @@ public partial class StudioSettingsViewModel : ObservableObject
     private void ApplyRuntimePreferences(StudioUserSettings settings)
     {
         _workspace.TrafficAutoScroll = settings.TrafficAutoScroll;
+        _workspace.ConfirmDestructiveActions = settings.ConfirmDestructiveActions;
         _workspace.TrafficHistoryLimit = settings.CommunicationHistoryLimit;
         _scenario.DefaultTimeoutMilliseconds = checked(settings.DefaultSimulationTimeoutSeconds * 1000);
         if (!string.IsNullOrWhiteSpace(settings.PreferredVirtualPortProvider))
