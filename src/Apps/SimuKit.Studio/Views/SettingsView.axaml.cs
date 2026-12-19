@@ -19,12 +19,13 @@ public partial class SettingsView : UserControl, IAsyncDisposable
         DataContext = shell;
         _settings = shell.Settings;
         _settings.PropertyChanged += SettingsPropertyChanged;
-        App.ApplyTheme(_settings.Theme);
+        App.ApplyAppearance(_settings.Theme, _settings.HighContrast, _settings.FontScalePercent);
     }
 
     private void SettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(StudioSettingsViewModel.Theme)) App.ApplyTheme(_settings?.Theme ?? "Dark");
+        if (e.PropertyName is nameof(StudioSettingsViewModel.Theme) or nameof(StudioSettingsViewModel.HighContrast) or nameof(StudioSettingsViewModel.FontScalePercent))
+            App.ApplyAppearance(_settings?.Theme ?? "Dark", _settings?.HighContrast ?? false, _settings?.FontScalePercent ?? 100);
     }
 
     /// <inheritdoc />

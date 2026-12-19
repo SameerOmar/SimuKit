@@ -41,6 +41,10 @@ public partial class WorkspaceViewModel : ObservableObject
     private bool _syncingProtocolFields;
     private bool _syncingRules;
     private bool _syncingBehaviorDesigner;
+    private bool _syncingProfileMetadata;
+    private bool _selectingProfile;
+    private bool _savingProfileSnapshot;
+    private bool _validationHasRun;
     private bool _syncingSerialSelection;
     private bool _syncingHttpSettings;
     private string? _liveEventProjectionId;
@@ -89,12 +93,38 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Selected profile being edited.</summary>
     [ObservableProperty]
     private WorkspaceProfileDocument? _selectedProfile;
+    /// <summary>Editable portable profile name shown in the graphical metadata editor.</summary>
+    [ObservableProperty] private string _selectedProfileName = "No profile selected";
+    /// <summary>Editable profile description shown in the graphical metadata editor.</summary>
+    [ObservableProperty] private string _selectedProfileDescription = string.Empty;
+    /// <summary>Editable enabled flag from the selected profile's canonical JSON.</summary>
+    [ObservableProperty] private bool _selectedProfileEnabled = true;
     /// <summary>Current workspace JSON document text.</summary>
     [ObservableProperty]
     private string _workspaceJson = string.Empty;
     /// <summary>Current selected profile JSON document text.</summary>
     [ObservableProperty]
     private string _profileJson = string.Empty;
+    /// <summary>Explains whether workspace validation has run and whether its results match current edits.</summary>
+    [ObservableProperty] private string _validationStatus = "Workspace has not been validated.";
+    /// <summary>Whether the advanced JSON editor is showing the workspace document instead of a simulator profile.</summary>
+    [ObservableProperty] private bool _isWorkspaceJsonEditorSelected;
+    /// <summary>File name currently displayed above the advanced JSON editor.</summary>
+    public string ActiveJsonFileName => IsWorkspaceJsonEditorSelected
+        ? (Document is null ? "No workspace selected" : Path.GetFileName(Document.FullPath))
+        : SelectedProfile?.Reference ?? "Select a simulator profile";
+    /// <summary>Workspace file name shown in the Profiles inventory.</summary>
+    public string WorkspaceFileName => Document is null ? "No workspace open" : Path.GetFileName(Document.FullPath);
+    /// <summary>JSON text currently displayed by the advanced editor.</summary>
+    public string ActiveJsonEditorText
+    {
+        get => IsWorkspaceJsonEditorSelected ? WorkspaceJson : ProfileJson;
+        set
+        {
+            if (IsWorkspaceJsonEditorSelected) WorkspaceJson = value;
+            else ProfileJson = value;
+        }
+    }
     /// <summary>Ordered packet fields for the graphical protocol designer.</summary>
     public ObservableCollection<StudioProtocolFieldViewModel> ProtocolFields { get; } = [];
     /// <summary>Offset-ordered packet fields and checksum ranges shown in the graphical packet strip.</summary>
@@ -229,6 +259,8 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<ExtensionDescriptor> AvailableFaultStrategies => _protocolPreview?.FaultStrategies ?? [];
     /// <summary>Graphical state nodes; diagram coordinates are view-only metadata.</summary>
     public ObservableCollection<StudioBehaviorStateViewModel> BehaviorStates { get; } = [];
+    /// <summary>Deterministic seed used by the registered generic behavior's seeded expressions.</summary>
+    [ObservableProperty] private string _behaviorRandomSeed = "15111065706836454659";
     /// <summary>Declared state names for rule condition selectors.</summary>
     public IReadOnlyList<string> BehaviorStateNames => _behaviorStateNames;
     /// <summary>Optional rule transition targets: empty means no state transition.</summary>
@@ -505,6 +537,8 @@ public partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] private bool _isSimulatorLifecycleBusy;
     /// <summary>Maximum communication history records surfaced in the Studio trace view.</summary>
     [ObservableProperty] private int _trafficHistoryLimit = 2_000;
+    /// <summary>Whether clearing retained simulator trace history requires confirmation.</summary>
+    public bool ConfirmDestructiveActions { get; set; } = true;
     /// <summary>Current bounded runtime report rendered as sanitized JSON.</summary>
     public string ReportJson => GetReportJson();
     /// <summary>Most recent canonical loader diagnostics.</summary>
@@ -711,14 +745,14 @@ public partial class WorkspaceViewModel : ObservableObject
     public bool HasWorkspace => Document is not null;
     /// <summary>Whether an external profile can be imported into the current stopped workspace.</summary>
     public bool CanImportSimulatorProfile => Document is not null && Session is null && !IsSimulatorLifecycleBusy;
+    /// <summary>Whether the selected profile can be cloned into the current stopped workspace.</summary>
+    public bool CanCloneProfile => Document is not null && SelectedProfile is not null && Session is null && !IsSimulatorLifecycleBusy;
     /// <summary>Whether a simulator profile is selected.</summary>
     public bool HasSelectedProfile => SelectedProfile is not null;
     /// <summary>Whether workspace validation currently has no diagnostics.</summary>
     public bool HasNoDiagnostics => Diagnostics.Count == 0;
     /// <summary>Workspace display name read from the portable workspace JSON.</summary>
     public string WorkspaceDisplayName => ReadJsonString(WorkspaceJson, "name") ?? (Document is null ? "No workspace" : Path.GetFileNameWithoutExtension(Document.FullPath));
-    /// <summary>Selected profile's portable simulator name.</summary>
-    public string SelectedProfileName => ReadJsonString(ProfileJson, "name") ?? ReadJsonString(ProfileJson, "id") ?? SelectedProfile?.Reference ?? "No profile selected";
     /// <summary>Selected profile schema version.</summary>
     public string SelectedProfileSchemaVersion => ReadJsonString(ProfileJson, "schemaVersion") ?? "—";
     /// <summary>Selected profile transport category shown in the profile inventory.</summary>
@@ -829,11 +863,14 @@ public partial class WorkspaceViewModel : ObservableObject
     private async Task ClearSimulatorTraceHistory(CancellationToken cancellationToken)
     {
         if (Session is null) { Status = "Start a simulation before clearing simulator trace history."; return; }
-        if (_dialogs is null) return;
-        bool confirmed;
-        try { confirmed = await _dialogs.ConfirmClearSimulatorTraceHistoryAsync(cancellationToken).ConfigureAwait(true); }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { Status = "Trace history clearing was canceled."; return; }
-        if (!confirmed) return;
+        if (ConfirmDestructiveActions)
+        {
+            if (_dialogs is null) return;
+            bool confirmed;
+            try { confirmed = await _dialogs.ConfirmClearSimulatorTraceHistoryAsync(cancellationToken).ConfigureAwait(true); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { Status = "Trace history clearing was canceled."; return; }
+            if (!confirmed) return;
+        }
         try
         {
             if (!_simulation.ClearTraceHistory()) { Status = "The active simulator session is no longer available."; return; }
@@ -1729,6 +1766,57 @@ public partial class WorkspaceViewModel : ObservableObject
         return value.Length == 0 ? "simulator" : value;
     }
 
+    /// <summary>Stages a copy of the selected profile and a workspace reference without writing until Save.</summary>
+    [RelayCommand(CanExecute = nameof(CanCloneProfile))]
+    private void CloneSelectedProfile()
+    {
+        if (!CanCloneProfile || Document is null || SelectedProfile is null) return;
+        try
+        {
+            string sourceReference = SelectedProfile.Reference;
+            JsonObject profileJson = JsonNode.Parse(ProfileJson) as JsonObject
+                ?? throw new InvalidDataException("The selected simulator profile must be a JSON object.");
+            string sourceId = profileJson["id"]?.GetValue<string>()
+                ?? throw new InvalidDataException("The selected simulator profile needs an ID before it can be cloned.");
+            string idStem = sourceId + "-copy";
+            string cloneId = idStem;
+            int idSuffix = 2;
+            HashSet<string> existingIds = Profiles.Select(GetProfileId).ToHashSet(StringComparer.Ordinal);
+            while (existingIds.Contains(cloneId)) cloneId = $"{idStem}-{idSuffix++}";
+            profileJson["id"] = cloneId;
+            if (profileJson["name"] is JsonValue nameValue && nameValue.TryGetValue(out string? sourceName) && !string.IsNullOrWhiteSpace(sourceName))
+                profileJson["name"] = $"{sourceName} copy";
+
+            string referenceStem = Path.GetFileNameWithoutExtension(SelectedProfile.Reference) + "-copy";
+            HashSet<string> existingReferences = Profiles.Select(profile => profile.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string reference = referenceStem + ".json";
+            int referenceSuffix = 2;
+            while (existingReferences.Contains(reference) || File.Exists(Path.Combine(Document.Root, reference)))
+                reference = $"{referenceStem}-{referenceSuffix++}.json";
+
+            JsonObject workspace = JsonNode.Parse(WorkspaceJson) as JsonObject
+                ?? throw new InvalidDataException("Workspace JSON must have an object root.");
+            JsonArray simulators = workspace["simulators"] as JsonArray
+                ?? throw new InvalidDataException("Workspace JSON must declare a simulators array.");
+            JsonObject simulatorReference = simulators.OfType<JsonObject>()
+                .FirstOrDefault(item => StringComparer.Ordinal.Equals(item["profile"]?.GetValue<string>(), sourceReference)) is { } sourceReferenceNode
+                ? (JsonObject)sourceReferenceNode.DeepClone() : new JsonObject { ["enabled"] = true };
+            simulatorReference["profile"] = reference;
+            simulatorReference["enabled"] ??= true;
+            simulators.Add(simulatorReference);
+
+            WorkspaceProfileDocument clone = new(reference, Path.Combine(Document.Root, reference),
+                profileJson.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            Profiles.Add(clone);
+            WorkspaceJson = workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            SelectedProfile = clone;
+            ProfileJson = clone.Json;
+            Status = $"Cloned '{sourceReference}' as '{reference}'. Save the workspace to write the copy.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException or InvalidOperationException)
+        { Status = $"Profile clone failed: {exception.Message}"; }
+    }
+
     /// <summary>Saves workspace and all edited profile documents atomically per file.</summary>
     [RelayCommand]
     private async Task SaveAsync(CancellationToken cancellationToken)
@@ -1736,6 +1824,7 @@ public partial class WorkspaceViewModel : ObservableObject
         _lastSaveSucceeded = false;
         OnPropertyChanged(nameof(LastSaveSucceeded));
         if (Document is null) { Status = "Open or create a workspace before saving."; return; }
+        bool keepWorkspaceJsonEditorSelected = IsWorkspaceJsonEditorSelected;
         try
         {
             using JsonDocument workspace = JsonDocument.Parse(WorkspaceJson);
@@ -1746,10 +1835,13 @@ public partial class WorkspaceViewModel : ObservableObject
                 WorkspaceProfileDocument updated = SelectedProfile with { Json = ProfileJson };
                 int index = Profiles.IndexOf(SelectedProfile);
                 Profiles[index] = updated;
-                SelectedProfile = updated;
+                _savingProfileSnapshot = true;
+                try { SelectedProfile = updated; }
+                finally { _savingProfileSnapshot = false; }
             }
             Document = Document with { Profiles = [.. Profiles] };
             await _store.SaveAsync(Document, cancellationToken).ConfigureAwait(true);
+            if (keepWorkspaceJsonEditorSelected) IsWorkspaceJsonEditorSelected = true;
             _lastSaveSucceeded = true;
             OnPropertyChanged(nameof(LastSaveSucceeded));
             Status = $"Saved {Path.GetFileName(Document.FullPath)}.";
@@ -1827,18 +1919,24 @@ public partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task ValidateAsync(CancellationToken cancellationToken)
     {
-        if (Document is null) { Status = "Open a workspace before validation."; return; }
+        if (Document is null) { Status = "Open a workspace before validation."; ValidationStatus = "Open a workspace before validation."; return; }
         await SaveAsync(cancellationToken).ConfigureAwait(true);
-        if (!_lastSaveSucceeded) return;
+        if (!_lastSaveSucceeded) { ValidationStatus = "Validation did not run because the workspace could not be saved."; return; }
         try
         {
             WorkspaceValidationResult result = await _validator.ValidateAsync(Document.FullPath, cancellationToken).ConfigureAwait(true);
             Diagnostics.Clear();
             foreach (Diagnostic diagnostic in result.Diagnostics) Diagnostics.Add(diagnostic);
+            _validationHasRun = true;
+            ValidationStatus = result.IsValid
+                ? "Validation passed. No errors were found."
+                : $"Validation completed with {Diagnostics.Count} diagnostic(s).";
             Status = result.IsValid ? "Workspace is valid. No runtime resources were allocated." : $"Workspace has {Diagnostics.Count} validation diagnostic(s).";
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         {
+            _validationHasRun = false;
+            ValidationStatus = $"Validation failed: {exception.Message}";
             Status = exception.Message;
         }
     }
@@ -2105,6 +2203,8 @@ public partial class WorkspaceViewModel : ObservableObject
         try
         {
             Document = await _store.LoadAsync(path, cancellationToken).ConfigureAwait(true);
+            _validationHasRun = false;
+            ValidationStatus = "Workspace has not been validated.";
             WorkspaceJson = Document.Json;
             Profiles.Clear();
             foreach (WorkspaceProfileDocument profile in Document.Profiles) Profiles.Add(profile);
@@ -2256,6 +2356,73 @@ public partial class WorkspaceViewModel : ObservableObject
     {
         try { SetProfileJson(ProfileJson); Status = "Profile JSON formatted."; }
         catch (Exception exception) when (exception is JsonException or InvalidDataException) { Status = exception.Message; }
+    }
+
+    /// <summary>Formats the currently selected workspace or profile JSON document.</summary>
+    [RelayCommand]
+    private void FormatActiveJson()
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(ActiveJsonEditorText);
+            string formatted = JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            if (IsWorkspaceJsonEditorSelected) WorkspaceJson = formatted;
+            else ProfileJson = formatted;
+            Status = $"Formatted {ActiveJsonFileName}.";
+        }
+        catch (JsonException exception) { Status = $"JSON was not formatted: {exception.Message}"; }
+    }
+
+    /// <summary>Selects the workspace document in the advanced JSON editor.</summary>
+    [RelayCommand]
+    private void EditWorkspaceJson()
+    {
+        if (Document is null) return;
+        IsWorkspaceJsonEditorSelected = true;
+        OnPropertyChanged(nameof(ActiveJsonEditorText));
+        OnPropertyChanged(nameof(ActiveJsonFileName));
+    }
+
+    /// <summary>Stages removal of a simulator reference while preserving its profile file on disk.</summary>
+    [RelayCommand]
+    private void RemoveSimulatorFromWorkspace(WorkspaceProfileDocument? profile)
+    {
+        if (Document is null || profile is null || !Profiles.Contains(profile)) return;
+        if (Session is not null)
+        {
+            Status = "Stop the active simulation before removing a simulator from the workspace.";
+            return;
+        }
+
+        try
+        {
+            JsonObject workspace = JsonNode.Parse(WorkspaceJson) as JsonObject
+                ?? throw new InvalidDataException("Workspace JSON must have an object root.");
+            JsonArray simulators = workspace["simulators"] as JsonArray
+                ?? throw new InvalidDataException("Workspace JSON must declare a simulators array.");
+            int referenceIndex = -1;
+            for (int index = 0; index < simulators.Count; index++)
+            {
+                if (simulators[index] is JsonObject item &&
+                    StringComparer.Ordinal.Equals(item["profile"]?.GetValue<string>(), profile.Reference))
+                {
+                    referenceIndex = index;
+                    break;
+                }
+            }
+            if (referenceIndex < 0)
+                throw new InvalidDataException($"Workspace reference '{profile.Reference}' was not found.");
+
+            simulators.RemoveAt(referenceIndex);
+            WorkspaceJson = workspace.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            Profiles.Remove(profile);
+            if (ReferenceEquals(SelectedProfile, profile)) SelectedProfile = Profiles.FirstOrDefault();
+            Status = $"Removed '{profile.Reference}' from the workspace draft. Its profile file is retained; save the workspace to persist the reference removal.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            Status = $"Simulator removal failed: {exception.Message}";
+        }
     }
 
     /// <summary>Refreshes the physical serial port list reported by this operating system.</summary>
@@ -2984,6 +3151,7 @@ public partial class WorkspaceViewModel : ObservableObject
         {
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject behavior = root["behavior"] as JsonObject ?? new JsonObject();
+            BehaviorRandomSeed = (behavior["randomSeed"]?.GetValue<ulong>() ?? 0xD1B54A32D192ED03UL).ToString(CultureInfo.InvariantCulture);
             string initial = behavior["initialState"]?.GetValue<string>() ?? string.Empty;
             string[] stateNames = (behavior["states"] as JsonArray ?? new JsonArray()).Select(node => node?.GetValue<string>() ?? string.Empty).ToArray();
             foreach (StudioBehaviorStateViewModel state in BehaviorStates) state.PropertyChanged -= BehaviorState_PropertyChanged;
@@ -3040,6 +3208,9 @@ public partial class WorkspaceViewModel : ObservableObject
             if (!BehaviorStates.Any(state => state.Name == InitialBehaviorState)) throw new InvalidDataException("Initial state must name a declared state.");
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject behavior = root["behavior"] as JsonObject ?? new JsonObject { ["plugin"] = "behavior.generic" };
+            if (!ulong.TryParse(BehaviorRandomSeed, NumberStyles.None, CultureInfo.InvariantCulture, out ulong randomSeed))
+                throw new InvalidDataException("Behavior random seed must be an unsigned integer from 0 to 18446744073709551615.");
+            behavior["randomSeed"] = randomSeed;
             JsonArray states = new(); foreach (StudioBehaviorStateViewModel state in BehaviorStates) states.Add(state.Name);
             behavior["states"] = states; behavior["initialState"] = InitialBehaviorState;
             JsonObject variables = new();
@@ -3142,6 +3313,11 @@ public partial class WorkspaceViewModel : ObservableObject
         if (sender is StudioBehaviorStateViewModel changed && e.PropertyName == nameof(changed.IsInitial) && changed.IsInitial && !_syncingBehaviorDesigner) InitialBehaviorState = changed.Name;
         RebuildStateTransitions();
         if (!_syncingBehaviorDesigner && e.PropertyName is nameof(StudioBehaviorStateViewModel.Name) or nameof(StudioBehaviorStateViewModel.IsInitial)) CommitBehaviorDesigner();
+    }
+
+    partial void OnBehaviorRandomSeedChanged(string value)
+    {
+        if (!_syncingBehaviorDesigner) CommitBehaviorDesigner();
     }
 
     private void BehaviorPart_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -3575,13 +3751,18 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedProfileChanged(WorkspaceProfileDocument? value)
     {
+        if (!_savingProfileSnapshot) IsWorkspaceJsonEditorSelected = false;
+        OnPropertyChanged(nameof(CanCloneProfile));
+        CloneSelectedProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(HasSelectedProfile));
         OnPropertyChanged(nameof(SelectedProfileName));
         OnPropertyChanged(nameof(SelectedProfileSchemaVersion));
         OnPropertyChanged(nameof(SelectedProfileType));
         OnPropertyChanged(nameof(SelectedProfileEnabledLabel));
         AddFaultDefinitionCommand.NotifyCanExecuteChanged();
-        ProfileJson = value?.Json ?? string.Empty;
+        _selectingProfile = true;
+        try { ProfileJson = value?.Json ?? string.Empty; }
+        finally { _selectingProfile = false; }
         SyncHttpTargetToSelectedProfile();
         if (value is null) return;
         string profileId = GetProfileId(value);
@@ -3590,22 +3771,41 @@ public partial class WorkspaceViewModel : ObservableObject
 
     partial void OnDocumentChanged(WorkspaceDocument? value)
     {
+        OnPropertyChanged(nameof(ActiveJsonFileName));
+        OnPropertyChanged(nameof(WorkspaceFileName));
         OnPropertyChanged(nameof(HasWorkspace));
+        OnPropertyChanged(nameof(CanCloneProfile));
+        CloneSelectedProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanImportSimulatorProfile));
         ImportSimulatorProfileCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnWorkspaceJsonChanged(string value) => OnPropertyChanged(nameof(WorkspaceDisplayName));
+    partial void OnWorkspaceJsonChanged(string value)
+    {
+        OnPropertyChanged(nameof(WorkspaceDisplayName));
+        if (IsWorkspaceJsonEditorSelected) OnPropertyChanged(nameof(ActiveJsonEditorText));
+        MarkValidationStale();
+    }
+
+    partial void OnIsWorkspaceJsonEditorSelectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ActiveJsonEditorText));
+        OnPropertyChanged(nameof(ActiveJsonFileName));
+    }
 
     private void Diagnostics_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
         OnPropertyChanged(nameof(HasNoDiagnostics));
 
     partial void OnProfileJsonChanged(string value)
     {
+        if (!_selectingProfile) MarkValidationStale();
+        if (!IsWorkspaceJsonEditorSelected) OnPropertyChanged(nameof(ActiveJsonEditorText));
+        LoadSelectedProfileMetadata(value);
         OnPropertyChanged(nameof(SelectedProfileName));
         OnPropertyChanged(nameof(SelectedProfileSchemaVersion));
         OnPropertyChanged(nameof(SelectedProfileType));
         OnPropertyChanged(nameof(SelectedProfileEnabledLabel));
+        OnPropertyChanged(nameof(ActiveJsonFileName));
         OnPropertyChanged(nameof(IsSerialProfile));
         OnPropertyChanged(nameof(IsNotSerialProfile));
         OnPropertyChanged(nameof(IsHttpProfile));
@@ -3616,6 +3816,102 @@ public partial class WorkspaceViewModel : ObservableObject
         if (!_syncingSerialSelection) LoadSerialPortSelection();
         if (!_syncingHttpSettings) LoadHttpEndpointSettings();
         if (!_syncingFaults) LoadFaultDefinitions();
+    }
+
+    partial void OnSelectedProfileNameChanged(string value)
+    {
+        if (!_syncingProfileMetadata) CommitSelectedProfileMetadata();
+    }
+
+    partial void OnSelectedProfileDescriptionChanged(string value)
+    {
+        if (!_syncingProfileMetadata) CommitSelectedProfileMetadata();
+    }
+
+    partial void OnSelectedProfileEnabledChanged(bool value)
+    {
+        if (!_syncingProfileMetadata) CommitSelectedProfileMetadata();
+    }
+
+    private void LoadSelectedProfileMetadata(string json)
+    {
+        if (SelectedProfile is null && string.IsNullOrWhiteSpace(json))
+        {
+            bool wasSyncing = _syncingProfileMetadata;
+            _syncingProfileMetadata = true;
+            try
+            {
+                SelectedProfileName = "No profile selected";
+                SelectedProfileDescription = string.Empty;
+                SelectedProfileEnabled = true;
+            }
+            finally { _syncingProfileMetadata = wasSyncing; }
+            return;
+        }
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return;
+            JsonElement root = document.RootElement;
+            bool wasSyncing = _syncingProfileMetadata;
+            _syncingProfileMetadata = true;
+            try
+            {
+                string? id = root.TryGetProperty("id", out JsonElement idElement) && idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : null;
+                SelectedProfileName = root.TryGetProperty("name", out JsonElement nameElement) && nameElement.ValueKind == JsonValueKind.String
+                    ? nameElement.GetString()! : id ?? SelectedProfile?.Reference ?? "No profile selected";
+                SelectedProfileDescription = root.TryGetProperty("description", out JsonElement descriptionElement) && descriptionElement.ValueKind == JsonValueKind.String
+                    ? descriptionElement.GetString()! : string.Empty;
+                SelectedProfileEnabled = !root.TryGetProperty("enabled", out JsonElement enabledElement) || enabledElement.ValueKind != JsonValueKind.False;
+            }
+            finally { _syncingProfileMetadata = wasSyncing; }
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            // Leave the last valid graphical metadata projection intact while a user edits invalid JSON.
+        }
+    }
+
+    private void CommitSelectedProfileMetadata()
+    {
+        if (_syncingProfileMetadata || SelectedProfile is null || !Profiles.Contains(SelectedProfile)) return;
+        string name = SelectedProfileName.Trim();
+        if (name.Length is 0 or > 100 || name.Contains('\0'))
+        {
+            Status = "Profile name must contain 1 to 100 characters.";
+            return;
+        }
+        if (SelectedProfileDescription.Length > 4096 || SelectedProfileDescription.Contains('\0'))
+        {
+            Status = "Profile description must not exceed 4096 characters or contain null characters.";
+            return;
+        }
+        try
+        {
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject
+                ?? throw new InvalidDataException("The selected profile must be a JSON object before metadata can be edited.");
+            root["name"] = name;
+            if (string.IsNullOrWhiteSpace(SelectedProfileDescription)) root.Remove("description");
+            else root["description"] = SelectedProfileDescription;
+            root["enabled"] = SelectedProfileEnabled;
+            string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            bool wasSyncing = _syncingProfileMetadata;
+            _syncingProfileMetadata = true;
+            try
+            {
+                ProfileJson = json;
+                WorkspaceProfileDocument updated = SelectedProfile with { Json = json };
+                int index = Profiles.IndexOf(SelectedProfile);
+                if (index >= 0) Profiles[index] = updated;
+                SelectedProfile = updated;
+            }
+            finally { _syncingProfileMetadata = wasSyncing; }
+            Status = $"Profile metadata for '{SelectedProfile.Reference}' is updated in the workspace draft. Save workspace to persist it.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            Status = $"Profile metadata was not applied: {exception.Message}";
+        }
     }
 
     private void LoadSerialPortSelection()
@@ -3902,6 +4198,8 @@ public partial class WorkspaceViewModel : ObservableObject
         ToggleSimulatorCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanImportSimulatorProfile));
         ImportSimulatorProfileCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanCloneProfile));
+        CloneSelectedProfileCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedDashboardFaultDefinitionChanged(StudioFaultDefinitionViewModel? value)
@@ -4081,6 +4379,8 @@ public partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotRunning));
         OnPropertyChanged(nameof(CanImportSimulatorProfile));
         ImportSimulatorProfileCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanCloneProfile));
+        CloneSelectedProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanActivateSelectedDashboardFault));
         OnPropertyChanged(nameof(CanClearSelectedDashboardFault));
         OnPropertyChanged(nameof(RuntimeLifecycleLabel));
@@ -4204,7 +4504,13 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private void Profiles_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        MarkValidationStale();
         RefreshDashboardSimulators();
+    }
+
+    private void MarkValidationStale()
+    {
+        if (_validationHasRun) ValidationStatus = "Validation results are out of date; validate the workspace again.";
     }
 
     private void RefreshDashboardSimulators()

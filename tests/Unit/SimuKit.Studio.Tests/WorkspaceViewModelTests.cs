@@ -194,6 +194,64 @@ public sealed class WorkspaceViewModelTests
         }
     }
 
+    /// <summary>Clones a selected profile as an independent workspace-owned document while preserving extensions.</summary>
+    [Fact]
+    public async Task CloneSelectedProfileStagesProfileAndReferenceUntilWorkspaceSave()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"simukit-clone-profile-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        string workspacePath = Path.Combine(root, "workspace.json");
+        string sourcePath = Path.Combine(root, "stripe.json");
+        const string sourceJson = """{"schemaVersion":"1.0","id":"stripe","name":"Stripe terminal","enabled":true,"transport":{"plugin":"transport.http","settings":{"host":"127.0.0.1","port":0}},"extension":{"kept":true}}""";
+        await File.WriteAllTextAsync(sourcePath, sourceJson);
+        WorkspaceProfileDocument source = new("stripe.json", sourcePath, sourceJson);
+        WorkspaceStore store = new();
+        WorkspaceDocument document = store.Create(workspacePath, "Test") with
+        {
+            Json = """{"schemaVersion":"1.0","name":"Test","simulators":[{"profile":"stripe.json","enabled":false,"referenceExtension":{"kept":true}}],"extension":{"kept":true}}""",
+            Profiles = [source]
+        };
+        WorkspaceViewModel viewModel = new(store, null!, null!, null!, null!)
+        {
+            Document = document,
+            WorkspaceJson = document.Json
+        };
+        viewModel.Profiles.Add(source);
+        viewModel.SelectedProfile = source;
+        try
+        {
+            Assert.True(viewModel.CanCloneProfile);
+            viewModel.CloneSelectedProfileCommand.Execute(null);
+
+            WorkspaceProfileDocument clone = Assert.Single(viewModel.Profiles, profile => profile.Reference == "stripe-copy.json");
+            Assert.Equal(Path.Combine(root, clone.Reference), clone.FullPath);
+            Assert.False(File.Exists(clone.FullPath));
+            Assert.Same(clone, viewModel.SelectedProfile);
+            using (JsonDocument clonedProfile = JsonDocument.Parse(clone.Json))
+            {
+                Assert.Equal("stripe-copy", clonedProfile.RootElement.GetProperty("id").GetString());
+                Assert.Equal("Stripe terminal copy", clonedProfile.RootElement.GetProperty("name").GetString());
+                Assert.True(clonedProfile.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+            }
+            using (JsonDocument updatedWorkspace = JsonDocument.Parse(viewModel.WorkspaceJson))
+            {
+                Assert.Equal(2, updatedWorkspace.RootElement.GetProperty("simulators").GetArrayLength());
+                Assert.False(updatedWorkspace.RootElement.GetProperty("simulators")[1].GetProperty("enabled").GetBoolean());
+                Assert.True(updatedWorkspace.RootElement.GetProperty("simulators")[1].GetProperty("referenceExtension").GetProperty("kept").GetBoolean());
+                Assert.True(updatedWorkspace.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+            }
+            Assert.Contains("Save the workspace", viewModel.Status, StringComparison.Ordinal);
+
+            await viewModel.SaveCommand.ExecuteAsync(null);
+            Assert.True(viewModel.LastSaveSucceeded);
+            WorkspaceDocument reloaded = await store.LoadAsync(workspacePath);
+            Assert.Equal(2, reloaded.Profiles.Length);
+            using JsonDocument savedClone = JsonDocument.Parse(reloaded.Profiles.Single(profile => profile.Reference == clone.Reference).Json);
+            Assert.Equal("stripe-copy", savedClone.RootElement.GetProperty("id").GetString());
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
     private sealed class SimulatorDialogsStub(StudioNewSimulatorRequest? request, string? profilePath = null) : IStudioDialogs
     {
         public ValueTask<StudioNewSimulatorRequest?> CreateSimulatorProfileAsync(CancellationToken cancellationToken = default)
@@ -856,6 +914,15 @@ public sealed class WorkspaceViewModelTests
         viewModel.Profiles.Add(profile);
         viewModel.SelectedProfile = profile;
 
+        Assert.Equal("15111065706836454659", viewModel.BehaviorRandomSeed);
+        viewModel.BehaviorRandomSeed = "42";
+        using (JsonDocument seededProfile = JsonDocument.Parse(viewModel.ProfileJson))
+            Assert.Equal(42UL, seededProfile.RootElement.GetProperty("behavior").GetProperty("randomSeed").GetUInt64());
+        string lastValidSeededProfile = viewModel.ProfileJson;
+        viewModel.BehaviorRandomSeed = "-1";
+        Assert.Contains("unsigned integer", viewModel.BehaviorDesignerStatus, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(lastValidSeededProfile, viewModel.ProfileJson);
+        viewModel.BehaviorRandomSeed = "15111065706836454659";
         Assert.Equal(2, viewModel.BehaviorStates.Count);
         Assert.Single(viewModel.BehaviorVariables);
         Assert.Single(viewModel.SimulatorEvents);
@@ -876,6 +943,42 @@ public sealed class WorkspaceViewModelTests
         Assert.True(root.GetProperty("events").GetArrayLength() == 2, viewModel.BehaviorDesignerStatus + Environment.NewLine + viewModel.ProfileJson);
         Assert.Equal("integer", viewModel.BehaviorVariables[1].DataType);
         Assert.Contains("synchronized", viewModel.BehaviorDesignerStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Graphical profile metadata edits synchronize safely into the canonical profile JSON draft.</summary>
+    [Fact]
+    public void ProfileMetadataEditorSynchronizesNameDescriptionAndEnabledState()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("metadata.json", "metadata.json", """
+            {"id":"metadata","name":"Original","enabled":true,"extension":{"kept":true}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+
+        Assert.Equal("Original", viewModel.SelectedProfileName);
+        Assert.Empty(viewModel.SelectedProfileDescription);
+        Assert.True(viewModel.SelectedProfileEnabled);
+        viewModel.SelectedProfileName = "Updated name";
+        viewModel.SelectedProfileDescription = "Editable description";
+        viewModel.SelectedProfileEnabled = false;
+
+        using JsonDocument updated = JsonDocument.Parse(viewModel.ProfileJson);
+        Assert.Equal("Updated name", updated.RootElement.GetProperty("name").GetString());
+        Assert.Equal("Editable description", updated.RootElement.GetProperty("description").GetString());
+        Assert.False(updated.RootElement.GetProperty("enabled").GetBoolean());
+        Assert.True(updated.RootElement.GetProperty("extension").GetProperty("kept").GetBoolean());
+        Assert.Equal(viewModel.ProfileJson, viewModel.SelectedProfile!.Json);
+
+        string lastValidJson = viewModel.ProfileJson;
+        viewModel.SelectedProfileName = "  ";
+        Assert.Equal(lastValidJson, viewModel.ProfileJson);
+        Assert.Contains("Profile name", viewModel.Status, StringComparison.Ordinal);
+        viewModel.SelectedProfileName = "Updated name";
+        viewModel.SelectedProfile = null;
+        Assert.Equal("No profile selected", viewModel.SelectedProfileName);
+        Assert.Empty(viewModel.SelectedProfileDescription);
+        Assert.True(viewModel.SelectedProfileEnabled);
     }
 
     /// <summary>Applying a physical port updates only the selected serial profile settings.</summary>

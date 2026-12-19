@@ -8,14 +8,14 @@
     <StackPanel Margin="24,20,24,24" Spacing="12">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,2">
         <StackPanel Spacing="4">
-          <TextBlock Text="Protocol Designer" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="Protocol Designer" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" />
           <TextBlock Text="Configure a registered codec, define packet fields, and run sample codec encode/decode previews."
                      Foreground="{DynamicResource TextSecondaryBrush}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <StackPanel Spacing="2"><TextBlock Text="Profile" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Width="145" ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}" DisplayMemberBinding="{Binding Reference}" /></StackPanel>
-          <StackPanel Spacing="2"><TextBlock Text="Protocol adapter" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Width="155" ItemsSource="{Binding Workspace.AvailableProtocolAdapterIds}" SelectedItem="{Binding Workspace.ProtocolAdapterId}" /></StackPanel>
-          <StackPanel Spacing="2"><TextBlock Text="Framing" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Width="200" ItemsSource="{Binding Workspace.AvailableFramingAdapterIds}" SelectedItem="{Binding Workspace.FramingAdapterId}" /></StackPanel>
+          <StackPanel Spacing="2"><TextBlock Text="Profile" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Width="145" ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}" DisplayMemberBinding="{Binding Reference}" /></StackPanel>
+          <StackPanel Spacing="2"><TextBlock Text="Protocol adapter" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Width="155" ItemsSource="{Binding Workspace.AvailableProtocolAdapterIds}" SelectedItem="{Binding Workspace.ProtocolAdapterId}" /></StackPanel>
+          <StackPanel Spacing="2"><TextBlock Text="Framing" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" /><ComboBox Width="200" ItemsSource="{Binding Workspace.AvailableFramingAdapterIds}" SelectedItem="{Binding Workspace.FramingAdapterId}" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <Button Content="Validate" Command="{Binding Workspace.ValidateCommand}" />
             <Button Content="Save" Classes="primary" Command="{Binding Workspace.SaveCommand}" />
@@ -29,11 +29,11 @@
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
-                <TextBlock Text="Packet structure" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Packet structure" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
                 <TextBlock Text="Fields are stored in order with explicit offsets and lengths."
-                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                           FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <TextBlock Text="{Binding Workspace.ProtocolPacketLength, StringFormat='Packet length: {0} byte(s)'}"
-                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                           FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <Button x:Name="AddProtocolFieldButton" Content="Add field" Command="{Binding Workspace.AddProtocolFieldCommand}" />
@@ -53,10 +53,10 @@
                       <Border Background="#24344A" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                         <StackPanel Spacing="2">
                           <TextBlock Text="{Binding NameValue}" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding TypeValue}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Text="{Binding OffsetValue, StringFormat='Offset: {0}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Text="{Binding EncodedLength, StringFormat='{}{0} byte(s)'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Text="{Binding SourceSummary}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding TypeValue}" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding OffsetValue, StringFormat='Offset: {0}'}" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding EncodedLength, StringFormat='{}{0} byte(s)'}" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding SourceSummary}" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>
                       </Border>
                     </DataTemplate>
@@ -66,11 +66,11 @@
             </Border>
             <Border Background="#283445" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4,4,0,0" Padding="8,6">
               <Grid ColumnDefinitions="*,90,75,75,*" ColumnSpacing="8">
-                <TextBlock Text="Field" FontWeight="SemiBold" FontSize="12" />
-                <TextBlock Grid.Column="1" Text="Type" FontWeight="SemiBold" FontSize="12" />
-                <TextBlock Grid.Column="2" Text="Offset" FontWeight="SemiBold" FontSize="12" />
-                <TextBlock Grid.Column="3" Text="Length" FontWeight="SemiBold" FontSize="12" />
-                <TextBlock Grid.Column="4" Text="Value / source" FontWeight="SemiBold" FontSize="12" />
+                <TextBlock Text="Field" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                <TextBlock Grid.Column="1" Text="Type" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                <TextBlock Grid.Column="2" Text="Offset" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                <TextBlock Grid.Column="3" Text="Length" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                <TextBlock Grid.Column="4" Text="Value / source" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
               </Grid>
             </Border>
             <ListBox x:Name="ProtocolFieldList" ItemsSource="{Binding Workspace.ProtocolFields}"
@@ -88,34 +88,34 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Text="{Binding Workspace.ProtocolDesignerStatus}" TextWrapping="Wrap" FontSize="12"
+            <TextBlock Text="{Binding Workspace.ProtocolDesignerStatus}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize12}"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
         </Border>
       <Border Classes="panel" Padding="16">
         <Grid ColumnDefinitions="*,14,*">
           <StackPanel Spacing="9">
-            <TextBlock Text="Encode sample" FontSize="18" FontWeight="SemiBold" />
-            <TextBlock Text="JSON message payload" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="Encode sample" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+            <TextBlock Text="JSON message payload" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBox Text="{Binding Workspace.ProtocolSampleJson}" FontFamily="Consolas" MinHeight="92"
                      AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" />
             <Button Content="Encode and decode" Classes="primary" HorizontalAlignment="Left"
                     Command="{Binding Workspace.EncodeProtocolSampleCommand}" />
-            <TextBlock Text="Encoded HEX" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="Encoded HEX" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBox Text="{Binding Workspace.ProtocolPreviewHex}" FontFamily="Consolas" IsReadOnly="True" />
-            <TextBlock Text="ASCII" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="ASCII" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBox Text="{Binding Workspace.ProtocolPreviewAscii}" FontFamily="Consolas" IsReadOnly="True" />
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="9">
-            <TextBlock Text="Decode sample" FontSize="18" FontWeight="SemiBold" />
-            <TextBlock Text="HEX packet bytes" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="Decode sample" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+            <TextBlock Text="HEX packet bytes" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBox Text="{Binding Workspace.ProtocolSampleHex}" FontFamily="Consolas" MinHeight="92"
                      AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" />
             <Button Content="Decode HEX" HorizontalAlignment="Left" Command="{Binding Workspace.DecodeProtocolSampleCommand}" />
-            <TextBlock Text="Decoded message / result" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="Decoded message / result" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             <TextBox Text="{Binding Workspace.ProtocolPreviewJson}" FontFamily="Consolas" MinHeight="112"
                      IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" />
-            <TextBlock Text="{Binding Workspace.ProtocolPreviewStatus}" TextWrapping="Wrap" FontSize="12"
+            <TextBlock Text="{Binding Workspace.ProtocolPreviewStatus}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize12}"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
         </Grid>
@@ -125,9 +125,9 @@
           <Border Classes="panel" Padding="16">
           <StackPanel Spacing="12">
             <StackPanel Spacing="3">
-              <TextBlock Text="Selected field" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Selected field" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <TextBlock Text="Edit field properties; changes synchronize to the profile."
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="9">
               <TextBlock Text="Name" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -163,28 +163,28 @@
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="Packet checksum" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Packet checksum" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
       <TextBlock Text="Configure checksum placement, coverage, and codec-supported algorithm parameters." TextWrapping="Wrap"
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="ApplyProtocolChecksumButton" Grid.Column="1" Content="Apply checksum" Command="{Binding Workspace.ApplyProtocolChecksumCommand}" />
           </Grid>
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <StackPanel Spacing="4"><TextBlock Text="Algorithm" FontSize="12" /><ComboBox Width="175" ItemsSource="{Binding Workspace.ProtocolChecksumAlgorithms}" SelectedItem="{Binding Workspace.ProtocolChecksumAlgorithm}" /></StackPanel>
-            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Offset (bytes)" FontSize="12" /><TextBox Width="105" Text="{Binding Workspace.ProtocolChecksumOffset, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Byte order" FontSize="12" /><ComboBox Width="145" ItemsSource="{Binding Workspace.ProtocolByteOrders}" SelectedItem="{Binding Workspace.ProtocolChecksumByteOrder}" /></StackPanel>
-            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Coverage start" FontSize="12" /><TextBox Width="110" Text="{Binding Workspace.ProtocolChecksumCoverageStart, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Algorithm" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="175" ItemsSource="{Binding Workspace.ProtocolChecksumAlgorithms}" SelectedItem="{Binding Workspace.ProtocolChecksumAlgorithm}" /></StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Offset (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="105" Text="{Binding Workspace.ProtocolChecksumOffset, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Byte order" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="145" ItemsSource="{Binding Workspace.ProtocolByteOrders}" SelectedItem="{Binding Workspace.ProtocolChecksumByteOrder}" /></StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Coverage start" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="110" Text="{Binding Workspace.ProtocolChecksumCoverageStart, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
             <CheckBox VerticalAlignment="Bottom" IsVisible="{Binding Workspace.HasProtocolChecksum}" Content="Cover through packet end" IsChecked="{Binding Workspace.ProtocolChecksumCoverageToEnd}" />
-            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}" IsEnabled="{Binding !Workspace.ProtocolChecksumCoverageToEnd}"><TextBlock Text="Coverage length" FontSize="12" /><TextBox Width="110" Text="{Binding Workspace.ProtocolChecksumCoverageLength, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}" IsEnabled="{Binding !Workspace.ProtocolChecksumCoverageToEnd}"><TextBlock Text="Coverage length" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="110" Text="{Binding Workspace.ProtocolChecksumCoverageLength, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
           </WrapPanel>
           <Border IsVisible="{Binding Workspace.IsCustomProtocolChecksum}" Background="#111923" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10">
             <WrapPanel ItemSpacing="8" LineSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="CRC width (bits)" FontSize="12" /><ComboBox Width="105" ItemsSource="{Binding Workspace.ProtocolChecksumWidths}" SelectedItem="{Binding Workspace.ProtocolChecksumWidth}" /></StackPanel>
-              <StackPanel Spacing="4"><TextBlock Text="Polynomial" FontSize="12" /><TextBox Width="130" Text="{Binding Workspace.ProtocolChecksumPolynomial, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-              <StackPanel Spacing="4"><TextBlock Text="Initial value" FontSize="12" /><TextBox Width="130" Text="{Binding Workspace.ProtocolChecksumInitialValue, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="CRC width (bits)" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="105" ItemsSource="{Binding Workspace.ProtocolChecksumWidths}" SelectedItem="{Binding Workspace.ProtocolChecksumWidth}" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Polynomial" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="130" Text="{Binding Workspace.ProtocolChecksumPolynomial, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Initial value" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="130" Text="{Binding Workspace.ProtocolChecksumInitialValue, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
               <CheckBox VerticalAlignment="Bottom" Content="Reflect input" IsChecked="{Binding Workspace.ProtocolChecksumReflectInput}" />
               <CheckBox VerticalAlignment="Bottom" Content="Reflect output" IsChecked="{Binding Workspace.ProtocolChecksumReflectOutput}" />
-              <StackPanel Spacing="4"><TextBlock Text="XOR out" FontSize="12" /><TextBox Width="130" Text="{Binding Workspace.ProtocolChecksumXorOut, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="XOR out" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="130" Text="{Binding Workspace.ProtocolChecksumXorOut, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
             </WrapPanel>
           </Border>
         </StackPanel>
@@ -193,16 +193,16 @@
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="Delimiter framing" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Delimiter framing" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <TextBlock Text="Configure the registered delimiter adapter's start marker, end marker, and maximum frame size." TextWrapping="Wrap"
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="ApplyDelimiterFramingButton" Grid.Column="1" Content="Apply framing" Command="{Binding Workspace.ApplyDelimiterFramingCommand}" />
           </Grid>
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <StackPanel Spacing="4"><TextBlock Text="Start marker (HEX)" FontSize="12" /><TextBox Width="190" FontFamily="Consolas" Text="{Binding Workspace.FramingStartBytes, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="End marker (HEX)" FontSize="12" /><TextBox Width="190" FontFamily="Consolas" Text="{Binding Workspace.FramingEndBytes, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="12" /><TextBox Width="150" Text="{Binding Workspace.FramingMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Start marker (HEX)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="190" FontFamily="Consolas" Text="{Binding Workspace.FramingStartBytes, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="End marker (HEX)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="190" FontFamily="Consolas" Text="{Binding Workspace.FramingEndBytes, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="150" Text="{Binding Workspace.FramingMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -210,18 +210,18 @@
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="Length-prefix framing" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Length-prefix framing" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <TextBlock Text="Configure the registered length-prefix adapter's field position, width, byte order, and frame limit." TextWrapping="Wrap"
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="ApplyLengthPrefixFramingButton" Grid.Column="1" Content="Apply framing" Command="{Binding Workspace.ApplyLengthPrefixFramingCommand}" />
           </Grid>
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <StackPanel Spacing="4"><TextBlock Text="Length field offset (bytes)" FontSize="12" /><TextBox Width="145" Text="{Binding Workspace.FramingLengthFieldOffset, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Length field width" FontSize="12" /><ComboBox Width="110" ItemsSource="{Binding Workspace.FramingLengthFieldWidths}" SelectedItem="{Binding Workspace.FramingLengthFieldWidth}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Byte order" FontSize="12" /><ComboBox Width="145" ItemsSource="{Binding Workspace.ProtocolByteOrders}" SelectedItem="{Binding Workspace.FramingLengthByteOrder}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Length field offset (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="145" Text="{Binding Workspace.FramingLengthFieldOffset, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Length field width" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="110" ItemsSource="{Binding Workspace.FramingLengthFieldWidths}" SelectedItem="{Binding Workspace.FramingLengthFieldWidth}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Byte order" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="145" ItemsSource="{Binding Workspace.ProtocolByteOrders}" SelectedItem="{Binding Workspace.FramingLengthByteOrder}" /></StackPanel>
             <CheckBox VerticalAlignment="Bottom" Content="Length includes prefix" IsChecked="{Binding Workspace.FramingLengthIncludesPrefix}" />
-            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="12" /><TextBox Width="150" Text="{Binding Workspace.FramingLengthMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="150" Text="{Binding Workspace.FramingLengthMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -229,15 +229,15 @@
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="Time-gap framing" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Time-gap framing" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <TextBlock Text="Complete a frame after the configured period without incoming bytes." TextWrapping="Wrap"
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="ApplyTimeGapFramingButton" Grid.Column="1" Content="Apply framing" Command="{Binding Workspace.ApplyTimeGapFramingCommand}" />
           </Grid>
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <StackPanel Spacing="4"><TextBlock Text="Inter-byte gap (milliseconds)" FontSize="12" /><TextBox Width="180" Text="{Binding Workspace.FramingGapMilliseconds, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="12" /><TextBox Width="150" Text="{Binding Workspace.FramingTimeGapMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Inter-byte gap (milliseconds)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="180" Text="{Binding Workspace.FramingGapMilliseconds, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="150" Text="{Binding Workspace.FramingTimeGapMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -245,31 +245,31 @@
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="Fixed-length framing" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Fixed-length framing" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <TextBlock Text="Split the transport stream into frames with this exact byte length." TextWrapping="Wrap"
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="ApplyFixedLengthFramingButton" Grid.Column="1" Content="Apply framing" Command="{Binding Workspace.ApplyFixedLengthFramingCommand}" />
           </Grid>
-          <StackPanel Spacing="4"><TextBlock Text="Frame length (bytes)" FontSize="12" /><TextBox Width="180" Text="{Binding Workspace.FramingFixedLength, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+          <StackPanel Spacing="4"><TextBlock Text="Frame length (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="180" Text="{Binding Workspace.FramingFixedLength, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
         </StackPanel>
       </Border>
       <Border Classes="panel" Padding="16" IsVisible="{Binding Workspace.IsEscapedDelimiterFramingSelected}">
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="Escaped-delimiter framing" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Escaped-delimiter framing" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
               <TextBlock Text="Configure framing markers and the escape transform used for reserved bytes." TextWrapping="Wrap"
-                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="ApplyEscapedDelimiterFramingButton" Grid.Column="1" Content="Apply framing" Command="{Binding Workspace.ApplyEscapedDelimiterFramingCommand}" />
           </Grid>
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <StackPanel Spacing="4"><TextBlock Text="Start byte (HEX)" FontSize="12" /><TextBox Width="125" FontFamily="Consolas" Text="{Binding Workspace.FramingEscapedStartByte, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="End byte (HEX)" FontSize="12" /><TextBox Width="125" FontFamily="Consolas" Text="{Binding Workspace.FramingEscapedEndByte, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Escape byte (HEX)" FontSize="12" /><TextBox Width="125" FontFamily="Consolas" Text="{Binding Workspace.FramingEscapeByte, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Escape XOR" FontSize="12" /><TextBox Width="105" Text="{Binding Workspace.FramingEscapeXor, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="12" /><TextBox Width="150" Text="{Binding Workspace.FramingEscapedMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Start byte (HEX)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="125" FontFamily="Consolas" Text="{Binding Workspace.FramingEscapedStartByte, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="End byte (HEX)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="125" FontFamily="Consolas" Text="{Binding Workspace.FramingEscapedEndByte, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Escape byte (HEX)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="125" FontFamily="Consolas" Text="{Binding Workspace.FramingEscapeByte, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Escape XOR" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="105" Text="{Binding Workspace.FramingEscapeXor, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="150" Text="{Binding Workspace.FramingEscapedMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -280,7 +280,7 @@
 
       <Expander Header="Advanced profile JSON">
         <Border Classes="panel" Padding="12" Margin="0,8,0,0">
-          <TextBox Text="{Binding Workspace.ProfileJson}" FontFamily="Consolas" FontSize="12" MinHeight="220"
+          <TextBox Text="{Binding Workspace.ProfileJson}" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize12}" MinHeight="220"
                    AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                    ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
         </Border>

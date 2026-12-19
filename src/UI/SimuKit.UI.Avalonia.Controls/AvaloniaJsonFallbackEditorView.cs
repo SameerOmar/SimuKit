@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia;
 using Avalonia.Layout;
 using Avalonia.Media;
 using SimuKit.Studio.Extensions;
@@ -73,14 +74,18 @@ public sealed class AvaloniaJsonFallbackEditorView : UserControl, IAsyncDisposab
         actions.Children.Add(_validate);
         actions.Children.Add(_commit);
         StackPanel content = new() { Spacing = 12 };
-        content.Children.Add(new TextBlock { Text = "Editor configuration", FontSize = 20, FontWeight = FontWeight.SemiBold });
+        TextBlock title = new() { Text = "Editor configuration", FontWeight = FontWeight.SemiBold };
+        BindFontSize(title, 20);
+        content.Children.Add(title);
         content.Children.Add(new TextBlock { Text = $"No graphical presenter is registered for this editor. Use the generated fields where supported; advanced JSON remains available for the complete document.", TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrWhiteSpace(documentSchemaJson))
         {
             try
             {
                 BuildSchemaFields(documentSchemaJson);
-                content.Children.Add(new TextBlock { Text = "Graphical fields", FontSize = 16, FontWeight = FontWeight.SemiBold });
+                TextBlock heading = new() { Text = "Graphical fields", FontWeight = FontWeight.SemiBold };
+                BindFontSize(heading, 16);
+                content.Children.Add(heading);
                 content.Children.Add(_schemaFields);
             }
             catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidDataException or InvalidOperationException)
@@ -110,6 +115,11 @@ public sealed class AvaloniaJsonFallbackEditorView : UserControl, IAsyncDisposab
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
         SetJsonTextFromSession();
         if (string.IsNullOrEmpty(_status.Text)) _status.Text = "Changes remain in this editor session until validation and commit.";
+    }
+
+    private static void BindFontSize(TextBlock textBlock, int size)
+    {
+        textBlock.FontSize = Application.Current?.Resources[$"StudioFontSize{size}"] is double scaledSize ? scaledSize : size;
     }
 
     private void OnJsonChanged(object? sender, TextChangedEventArgs e)

@@ -22,6 +22,7 @@ namespace SimuKit.Studio.ViewModels;
 public partial class ScenarioViewModel : ObservableObject
 {
     private const int MaximumScenarioBytes = 4 * 1024 * 1024;
+    private const int MaximumGraphicalWorkflowDepth = 16;
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private readonly WorkspaceViewModel _workspace;
     private readonly IStudioDialogs _dialogs;
@@ -51,6 +52,8 @@ public partial class ScenarioViewModel : ObservableObject
     [ObservableProperty] private string _editorStatus = "Scenario steps are edited in the workflow table.";
     /// <summary>Selected graphical workflow step.</summary>
     [ObservableProperty] private StudioScenarioStepViewModel? _selectedStep;
+    /// <summary>Selected top-level table row; nested steps are selected independently in the properties editor.</summary>
+    [ObservableProperty] private StudioScenarioStepViewModel? _selectedWorkflowStep;
     /// <summary>Graphical editor for the scenario-wide timeout value.</summary>
     [ObservableProperty] private string _scenarioTimeoutMsText = string.Empty;
     /// <summary>Timeout used when a new scenario draft is created.</summary>
@@ -281,7 +284,7 @@ public partial class ScenarioViewModel : ObservableObject
 
     private void AddNestedStepCore(StudioScenarioStepViewModel? parent)
     {
-        if (parent is not { IsLoop: true }) return;
+        if (parent is null || !CanAddNestedStep(parent)) return;
         int number = 1;
         string id;
         HashSet<string> existingIds = CollectStepIds();
@@ -297,7 +300,32 @@ public partial class ScenarioViewModel : ObservableObject
         CommitSteps();
     }
 
-    private bool CanAddNestedStep(StudioScenarioStepViewModel? parent) => parent?.IsLoop == true;
+    private bool CanAddNestedStep(StudioScenarioStepViewModel? parent) =>
+        parent is { IsLoop: true } && CanAddChildAtDepth(parent);
+
+    private bool CanAddChildAtDepth(StudioScenarioStepViewModel parent) =>
+        TryGetGraphicalDepth(parent, out int depth) && depth < MaximumGraphicalWorkflowDepth;
+
+    private bool TryGetGraphicalDepth(StudioScenarioStepViewModel target, out int depth)
+    {
+        foreach (StudioScenarioStepViewModel root in Steps)
+            if (TryFindGraphicalDepth(root, target, 0, out depth)) return true;
+        depth = -1;
+        return false;
+    }
+
+    private static bool TryFindGraphicalDepth(StudioScenarioStepViewModel current, StudioScenarioStepViewModel target,
+        int currentDepth, out int depth)
+    {
+        if (ReferenceEquals(current, target)) { depth = currentDepth; return true; }
+        foreach (StudioScenarioStepViewModel child in current.NestedSteps)
+            if (TryFindGraphicalDepth(child, target, currentDepth + 1, out depth)) return true;
+        foreach (StudioScenarioBranchViewModel branch in current.ParallelBranches)
+            foreach (StudioScenarioStepViewModel child in branch.Steps)
+                if (TryFindGraphicalDepth(child, target, currentDepth + 1, out depth)) return true;
+        depth = -1;
+        return false;
+    }
 
     private HashSet<string> CollectStepIds()
     {
@@ -318,29 +346,31 @@ public partial class ScenarioViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanAddParallelBranch))]
     private void AddParallelBranch(StudioScenarioStepViewModel? parent)
     {
-        if (parent is not { IsParallel: true }) return;
+        if (parent is not { IsParallel: true } || !CanAddChildAtDepth(parent)) return;
         AddParallelBranchCore(parent);
     }
 
     private void AddParallelBranchCore(StudioScenarioStepViewModel parent)
     {
+        if (!parent.IsParallel || !CanAddChildAtDepth(parent)) return;
         StudioScenarioBranchViewModel branch = CreateParallelBranch(parent);
         parent.ParallelBranches.Add(branch);
         CommitSteps();
     }
 
-    private bool CanAddParallelBranch() => SelectedStep?.IsParallel == true;
+    private bool CanAddParallelBranch() => SelectedStep is { IsParallel: true } parent && CanAddChildAtDepth(parent);
 
     private StudioScenarioBranchViewModel CreateParallelBranch(StudioScenarioStepViewModel parent)
     {
         StudioScenarioBranchViewModel branch = new();
         branch.RemoveCommand = new RelayCommand(() => parent.ParallelBranches.Remove(branch));
-        branch.AddStepCommand = new RelayCommand(() => AddParallelBranchStep(branch));
+        branch.AddStepCommand = new RelayCommand(() => AddParallelBranchStep(parent, branch), () => CanAddChildAtDepth(parent));
         return branch;
     }
 
-    private void AddParallelBranchStep(StudioScenarioBranchViewModel branch)
+    private void AddParallelBranchStep(StudioScenarioStepViewModel parent, StudioScenarioBranchViewModel branch)
     {
+        if (!parent.IsParallel || !parent.ParallelBranches.Contains(branch) || !CanAddChildAtDepth(parent)) return;
         int number = 1;
         string id;
         HashSet<string> existingIds = CollectStepIds();
@@ -450,12 +480,19 @@ public partial class ScenarioViewModel : ObservableObject
         if (_observedSelectedStep is not null) _observedSelectedStep.PropertyChanged -= SelectedStep_PropertyChanged;
         _observedSelectedStep = value;
         if (_observedSelectedStep is not null) _observedSelectedStep.PropertyChanged += SelectedStep_PropertyChanged;
+        if (value is not null && Steps.Contains(value) && !ReferenceEquals(SelectedWorkflowStep, value))
+            SelectedWorkflowStep = value;
         AddSettingCommand.NotifyCanExecuteChanged();
         AddNestedStepCommand.NotifyCanExecuteChanged();
         AddParallelBranchCommand.NotifyCanExecuteChanged();
         DeleteStepCommand.NotifyCanExecuteChanged();
         MoveStepUpCommand.NotifyCanExecuteChanged();
         MoveStepDownCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnSelectedWorkflowStepChanged(StudioScenarioStepViewModel? value)
+    {
+        if (value is not null && !ReferenceEquals(SelectedStep, value)) SelectedStep = value;
     }
 
     private StudioScenarioStepViewModel? _observedSelectedStep;
@@ -552,8 +589,17 @@ public partial class ScenarioViewModel : ObservableObject
 
     private void ConfigureNestedStepCommand(StudioScenarioStepViewModel step)
     {
-        step.AddNestedStepCommand = new RelayCommand(() => AddNestedStepCore(step), () => step.IsLoop);
-        step.AddParallelBranchCommand = new RelayCommand(() => AddParallelBranchCore(step), () => step.IsParallel);
+        step.SelectCommand = new RelayCommand(() => SelectedStep = step);
+        step.AddNestedStepCommand = new RelayCommand(() => AddNestedStepCore(step), () => CanAddNestedStep(step));
+        step.AddParallelBranchCommand = new RelayCommand(() => AddParallelBranchCore(step), () => step.IsParallel && CanAddChildAtDepth(step));
+        step.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StudioScenarioStepViewModel.ActionId))
+            {
+                (step.AddNestedStepCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+                (step.AddParallelBranchCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+            }
+        };
     }
 
     private static JsonObject SerializeGraphicalStep(StudioScenarioStepViewModel step)
@@ -595,6 +641,7 @@ public partial class ScenarioViewModel : ObservableObject
     private void CommitSteps()
     {
         if (string.IsNullOrWhiteSpace(ScenarioJson)) return;
+        NotifyCompositeEditCommands();
         try
         {
             JsonObject scenario = JsonNode.Parse(ScenarioJson)?.AsObject() ?? throw new JsonException("Scenario root must be a JSON object.");
@@ -616,6 +663,23 @@ public partial class ScenarioViewModel : ObservableObject
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException)
         {
             EditorStatus = $"Step edit was not synchronized: {exception.Message}";
+        }
+    }
+
+    private void NotifyCompositeEditCommands()
+    {
+        foreach (StudioScenarioStepViewModel step in Steps) NotifyCompositeEditCommands(step);
+    }
+
+    private void NotifyCompositeEditCommands(StudioScenarioStepViewModel step)
+    {
+        (step.AddNestedStepCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+        (step.AddParallelBranchCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+        foreach (StudioScenarioStepViewModel child in step.NestedSteps) NotifyCompositeEditCommands(child);
+        foreach (StudioScenarioBranchViewModel branch in step.ParallelBranches)
+        {
+            (branch.AddStepCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+            foreach (StudioScenarioStepViewModel child in branch.Steps) NotifyCompositeEditCommands(child);
         }
     }
 

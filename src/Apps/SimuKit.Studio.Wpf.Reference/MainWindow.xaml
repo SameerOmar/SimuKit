@@ -6,7 +6,7 @@
         Title="SimuKit Studio — Simulator Simulation &amp; Integration Testing" Width="1536" Height="1024" MinWidth="1120" MinHeight="760"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResizeWithGrip"
         Background="#111923" Foreground="#F1F5F9" FontFamily="Segoe UI" FontSize="14"
-        UseLayoutRounding="True" SnapsToSimulatorPixels="True" AutomationProperties.Name="SimuKit Studio workspace">
+        UseLayoutRounding="True" SnapsToDevicePixels="True" AutomationProperties.Name="SimuKit Studio workspace">
   <Window.Resources>
     <studio:ModuleVisibilityConverter x:Key="ModuleVisibility" />
   </Window.Resources>

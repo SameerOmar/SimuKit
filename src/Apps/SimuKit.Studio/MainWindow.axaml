@@ -11,8 +11,8 @@
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0,0,0">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" PointerPressed="BeginWindowDrag">
           <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource PrimaryBrush}"><TextBlock Text="S" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" /></Border>
-          <TextBlock Text="SimuKit Studio" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <TextBlock Text="— Simulator Simulation &amp; Integration Testing" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="SimuKit Studio" FontSize="{DynamicResource StudioFontSize16}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="— Simulator Simulation &amp; Integration Testing" FontSize="{DynamicResource StudioFontSize14}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
           <Button Classes="window-chrome" Content="—" Click="MinimizeWindow" />
@@ -36,15 +36,15 @@
       <Border Grid.Column="0" Background="{DynamicResource ShellBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
         <DockPanel>
           <StackPanel DockPanel.Dock="Bottom" Margin="16,10,16,14" Spacing="5">
-            <TextBlock Text="WORKSPACE PROFILES" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="WORKSPACE PROFILES" FontSize="{DynamicResource StudioFontSize10}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
             <ItemsControl ItemsSource="{Binding Workspace.Profiles}">
-              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Reference}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate>
+              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Reference}" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="SIMUKIT STUDIO" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0" />
+            <TextBlock Text="SIMUKIT STUDIO" FontSize="{DynamicResource StudioFontSize10}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0" />
           </StackPanel>
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="8,18,8,8" Spacing="2">
-              <TextBlock Text="WORKSPACE" Margin="12,4,0,7" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="WORKSPACE" Margin="12,4,0,7" FontSize="{DynamicResource StudioFontSize10}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
               <Button Classes="nav-item" Classes.selected="{Binding IsDashboardSelected}" Content="▦   Dashboard"
                       Command="{Binding SelectModuleCommand}" CommandParameter="dashboard" />
               <Button Classes="nav-item" Classes.selected="{Binding IsSimulatorsSelected}" Content="▣   Simulators"
@@ -57,7 +57,7 @@
                       Command="{Binding SelectModuleCommand}" CommandParameter="events" />
               <Button Classes="nav-item" Classes.selected="{Binding IsProfilesSelected}" Content="▤   Profiles"
                       Command="{Binding SelectModuleCommand}" CommandParameter="workspace" />
-              <TextBlock Text="DESIGN &amp; SIMULATE" Margin="12,18,0,7" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="DESIGN &amp; SIMULATE" Margin="12,18,0,7" FontSize="{DynamicResource StudioFontSize10}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
               <Button Classes="nav-item" Classes.selected="{Binding IsProtocolDesignerSelected}" Content="◇   Protocol Designer"
                       Command="{Binding SelectModuleCommand}" CommandParameter="protocol" />
               <Button Classes="nav-item" Classes.selected="{Binding IsRulesDesignerSelected}" Content="≡   Rules &amp; Responses"
@@ -68,7 +68,7 @@
                       Command="{Binding SelectModuleCommand}" CommandParameter="scenarios" />
               <Button Classes="nav-item" Classes.selected="{Binding IsFaultsSelected}" Content="⚠   Fault Injection"
                       Command="{Binding SelectModuleCommand}" CommandParameter="faults" />
-              <TextBlock Text="INSPECT &amp; MANAGE" Margin="12,18,0,7" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="INSPECT &amp; MANAGE" Margin="12,18,0,7" FontSize="{DynamicResource StudioFontSize10}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
               <Button Classes="nav-item" Classes.selected="{Binding IsReportsSelected}" Content="✓   Test Sessions"
                       Command="{Binding SelectModuleCommand}" CommandParameter="reports" />
               <Button Classes="nav-item" Classes.selected="{Binding IsTrafficSelected}" Content="▤   Logs &amp; Traces"
@@ -92,40 +92,40 @@
             <Button Classes="primary" Content="＋  Add Simulator" Command="{Binding Workspace.AddSimulatorCommand}" IsEnabled="{Binding Workspace.HasWorkspace}" MinWidth="118" />
           </StackPanel>
           <StackPanel Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,300,0">
-            <TextBlock Text="Simulation Dashboard" FontSize="28" FontWeight="Bold" />
+            <TextBlock Text="Simulation Dashboard" FontSize="{DynamicResource StudioFontSize28}" FontWeight="Bold" />
             <TextBlock Text="Manage virtual simulators, run simulations, and monitor communication in real time."
                        Margin="0,4,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
           </StackPanel>
           <Grid Grid.Row="1" Margin="0,26,0,0" RowDefinitions="Auto,Auto">
             <Grid Grid.Row="0" ColumnDefinitions="*,*,*" ColumnSpacing="14" Margin="0,0,0,16">
               <Border Classes="panel" Padding="17,13">
-                <StackPanel><TextBlock Text="Running simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                  <TextBlock FontSize="26" FontWeight="Bold" Margin="0,4,0,0"><Run Text="{Binding Workspace.DashboardRunningSimulatorCount}" /><Run Text=" / " /><Run Text="{Binding Workspace.DashboardSimulatorCount}" /></TextBlock>
-                  <TextBlock Text="Configured simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+                <StackPanel><TextBlock Text="Running simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" />
+                  <TextBlock FontSize="{DynamicResource StudioFontSize26}" FontWeight="Bold" Margin="0,4,0,0"><Run Text="{Binding Workspace.DashboardRunningSimulatorCount}" /><Run Text=" / " /><Run Text="{Binding Workspace.DashboardSimulatorCount}" /></TextBlock>
+                  <TextBlock Text="Configured simulators" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
               </Border>
               <Border Grid.Column="1" Classes="panel" Padding="17,13">
-                <StackPanel><TextBlock Text="Runtime events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                  <TextBlock Text="{Binding Workspace.DashboardRuntimeEventCount}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
-                  <TextBlock Text="Current retained trace buffer" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+                <StackPanel><TextBlock Text="Runtime events" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" />
+                  <TextBlock Text="{Binding Workspace.DashboardRuntimeEventCount}" FontSize="{DynamicResource StudioFontSize26}" FontWeight="Bold" Margin="0,4,0,0" />
+                  <TextBlock Text="Current retained trace buffer" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
               </Border>
               <Border Grid.Column="2" Classes="panel" Padding="17,13">
-                <StackPanel><TextBlock Text="Messages" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                  <TextBlock Text="{Binding Workspace.DashboardMessageCount}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
-                  <TextBlock Text="Transport records in current session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+                <StackPanel><TextBlock Text="Messages" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" />
+                  <TextBlock Text="{Binding Workspace.DashboardMessageCount}" FontSize="{DynamicResource StudioFontSize26}" FontWeight="Bold" Margin="0,4,0,0" />
+                  <TextBlock Text="Transport records in current session" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
               </Border>
             </Grid>
             <Grid Grid.Row="1" ColumnDefinitions="1.55*,14,1*">
               <Grid Grid.Column="0" RowDefinitions="Auto,14,Auto">
                 <Border Classes="panel" Padding="16,13">
                   <StackPanel>
-                    <TextBlock Text="Virtual simulators" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="Select a simulator to inspect its configured and live state." Margin="0,3,0,11" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                    <TextBlock Text="Virtual simulators" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+                    <TextBlock Text="Select a simulator to inspect its configured and live state." Margin="0,3,0,11" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" />
                     <Grid ColumnDefinitions="1.15*,*,*,*,Auto" Background="#202B39" MinHeight="34">
-                      <TextBlock Text="Simulator" Margin="9,8" FontWeight="SemiBold" FontSize="12" />
-                      <TextBlock Grid.Column="1" Text="Transport" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
-                      <TextBlock Grid.Column="2" Text="Endpoint" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
-                      <TextBlock Grid.Column="3" Text="State" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
-                      <TextBlock Grid.Column="4" Text="Action" Margin="7,8" FontWeight="SemiBold" FontSize="12" />
+                      <TextBlock Text="Simulator" Margin="9,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                      <TextBlock Grid.Column="1" Text="Transport" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                      <TextBlock Grid.Column="2" Text="Endpoint" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                      <TextBlock Grid.Column="3" Text="State" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
+                      <TextBlock Grid.Column="4" Text="Action" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize12}" />
                     </Grid>
                     <ListBox ItemsSource="{Binding Workspace.DashboardSimulators}" SelectedItem="{Binding Workspace.SelectedDashboardSimulator}"
                              Background="Transparent" BorderThickness="0" Padding="0">
@@ -148,10 +148,10 @@
                         <DataTemplate x:DataType="vm:StudioDashboardSimulatorViewModel">
                           <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,2">
                             <Grid ColumnDefinitions="1.15*,*,*,*,Auto" MinHeight="36">
-                              <TextBlock Text="{Binding Name}" Margin="7,9" FontSize="12" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Grid.Column="1" Text="{Binding Transport}" Margin="7,9" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                              <TextBlock Grid.Column="2" Text="{Binding Endpoint}" Margin="7,9" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Grid.Column="3" Text="{Binding State}" Margin="7,9" FontSize="12" />
+                              <TextBlock Text="{Binding Name}" Margin="7,9" FontSize="{DynamicResource StudioFontSize12}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="1" Text="{Binding Transport}" Margin="7,9" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                              <TextBlock Grid.Column="2" Text="{Binding Endpoint}" Margin="7,9" FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="3" Text="{Binding State}" Margin="7,9" FontSize="{DynamicResource StudioFontSize12}" />
                               <Button Grid.Column="4" Content="▶ Start" Classes="success" Margin="5,3" x:CompileBindings="False"
                                       Command="{Binding $parent[Window].DataContext.Workspace.ToggleSimulatorCommand}"
                                       CommandParameter="{Binding}"
@@ -164,21 +164,21 @@
                         </DataTemplate>
                       </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Text="Simulator inventory is loaded from the selected workspace." Margin="8,9" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Simulator inventory is loaded from the selected workspace." Margin="8,9" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                   </StackPanel>
                 </Border>
                 <Border Grid.Row="2" Classes="panel" Padding="16,13">
                   <Grid RowDefinitions="Auto,Auto,*">
                     <DockPanel Margin="0,0,0,10">
                       <CheckBox DockPanel.Dock="Right" Content="Pause" IsChecked="{Binding Workspace.TrafficPaused}" VerticalAlignment="Center" />
-                      <StackPanel><TextBlock Text="Communication monitor" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Latest traffic · current session" Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" /></StackPanel>
+                      <StackPanel><TextBlock Text="Communication monitor" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+                        <TextBlock Text="Latest traffic · current session" Margin="0,3,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" /></StackPanel>
                     </DockPanel>
                     <Grid Grid.Row="1" ColumnDefinitions="112,100,70,*" Background="#202B39" MinHeight="36">
-                      <TextBlock Text="Time" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                      <TextBlock Grid.Column="1" Text="Simulator" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                      <TextBlock Grid.Column="2" Text="Direction" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
-                      <TextBlock Grid.Column="3" Text="Record summary · metadata only" Margin="7,8" FontWeight="SemiBold" FontSize="11" />
+                      <TextBlock Text="Time" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                      <TextBlock Grid.Column="1" Text="Simulator" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                      <TextBlock Grid.Column="2" Text="Direction" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
+                      <TextBlock Grid.Column="3" Text="Record summary · metadata only" Margin="7,8" FontWeight="SemiBold" FontSize="{DynamicResource StudioFontSize11}" />
                     </Grid>
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                       <ItemsControl Name="DashboardTrafficGrid" ItemsSource="{Binding Workspace.DashboardTrafficRows}">
@@ -186,10 +186,10 @@
                           <DataTemplate>
                             <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="7,7" MinHeight="36">
                               <Grid ColumnDefinitions="112,100,70,*">
-                                <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="11" />
-                                <TextBlock Grid.Column="1" Text="{Binding SimulatorId}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="2" Text="{Binding DirectionLabel}" FontSize="11" />
-                                <TextBlock Grid.Column="3" Text="{Binding MetadataSummary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss.fff}'}" FontFamily="Consolas" FontSize="{DynamicResource StudioFontSize11}" />
+                                <TextBlock Grid.Column="1" Text="{Binding SimulatorId}" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Text="{Binding DirectionLabel}" FontSize="{DynamicResource StudioFontSize11}" />
+                                <TextBlock Grid.Column="3" Text="{Binding MetadataSummary}" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" />
                               </Grid>
                             </Border>
                           </DataTemplate>
@@ -202,8 +202,8 @@
               <StackPanel Grid.Column="2" Spacing="14">
                 <Border Classes="panel" Padding="16,13">
                   <StackPanel Spacing="9">
-                    <TextBlock Text="Simulator control" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Workspace.SelectedSimulator.Name, FallbackValue='Select an active simulator'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                    <TextBlock Text="Simulator control" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Workspace.SelectedSimulator.Name, FallbackValue='Select an active simulator'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource StudioFontSize12}" />
                     <Grid ColumnDefinitions="65,*" ColumnSpacing="9" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}">
                       <TextBlock Text="Simulator" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.RuntimeSimulatorOptions}" SelectedItem="{Binding Workspace.SelectedLiveSimulatorOption}" DisplayMemberBinding="{Binding Name}" />
@@ -212,19 +212,19 @@
                       <TextBlock Text="Event" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <ComboBox Grid.Column="1" ItemsSource="{Binding Workspace.SelectedSimulator.Events}" SelectedItem="{Binding Workspace.SelectedEventId}" />
                     </Grid>
-                    <TextBlock Text="Event parameters (JSON)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
+                    <TextBlock Text="Event parameters (JSON)" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
                     <TextBox Text="{Binding Workspace.EventParametersJson}" FontFamily="Consolas" MinHeight="48" AcceptsReturn="True" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
-                    <TextBlock Text="No event controls are available for this selection." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedSimulatorEvents}" />
+                    <TextBlock Text="No event controls are available for this selection." FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Workspace.HasNoSelectedSimulatorEvents}" />
                     <Button Classes="primary" Content="▶  Execute event" HorizontalAlignment="Left" Command="{Binding Workspace.TriggerEventCommand}" IsVisible="{Binding Workspace.HasSelectedSimulatorEvents}" />
                     <Border Background="#18222F" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="9,7">
                       <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                         <StackPanel Spacing="2">
-                          <TextBlock Text="Simulator state" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Name="DashboardSimulatorStateText" Text="{Binding Workspace.DashboardSimulatorStateLabel}" FontSize="12" FontWeight="SemiBold" />
+                          <TextBlock Text="Simulator state" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Name="DashboardSimulatorStateText" Text="{Binding Workspace.DashboardSimulatorStateLabel}" FontSize="{DynamicResource StudioFontSize12}" FontWeight="SemiBold" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="2">
-                          <TextBlock Text="Latest activity" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
-                          <TextBlock Name="DashboardSimulatorActivityText" Text="{Binding Workspace.DashboardStateActivityLabel}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="Latest activity" FontSize="{DynamicResource StudioFontSize10}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Name="DashboardSimulatorActivityText" Text="{Binding Workspace.DashboardStateActivityLabel}" FontSize="{DynamicResource StudioFontSize11}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                       </Grid>
                     </Border>
@@ -232,11 +232,11 @@
                 </Border>
                 <Border Classes="panel" Padding="16,13">
                   <StackPanel Spacing="8">
-                    <TextBlock Text="Fault injection" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Fault injection" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
                     <Expander Name="DashboardSavedFaultDefinitionsExpander" Background="#202B39" Foreground="{DynamicResource TextPrimaryBrush}">
-                      <Expander.Header><Border Background="#202B39" Padding="8,5"><TextBlock Text="Saved profile definitions" FontSize="11" /></Border></Expander.Header>
+                      <Expander.Header><Border Background="#202B39" Padding="8,5"><TextBlock Text="Saved profile definitions" FontSize="{DynamicResource StudioFontSize11}" /></Border></Expander.Header>
                       <StackPanel Spacing="8" Margin="0,6,0,0">
-                        <TextBlock Text="Changes are saved to the profile and apply to the next session." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="10" />
+                        <TextBlock Text="Changes are saved to the profile and apply to the next session." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{DynamicResource StudioFontSize10}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
                           <ComboBox ItemsSource="{Binding Workspace.Profiles}" SelectedItem="{Binding Workspace.SelectedProfile}"
                                     DisplayMemberBinding="{Binding Reference}" IsEnabled="{Binding Workspace.HasWorkspace}" />
@@ -255,39 +255,39 @@
                               <Expander Grid.Row="1" Background="#202B39" Foreground="{DynamicResource TextPrimaryBrush}">
                                 <Expander.Header>
                                   <Border Background="#202B39" Padding="8,5">
-                                    <TextBlock Text="Configure strategy, trigger and parameters" FontSize="11" />
+                                    <TextBlock Text="Configure strategy, trigger and parameters" FontSize="{DynamicResource StudioFontSize11}" />
                                   </Border>
                                 </Expander.Header>
                                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,5,0,2">
                                   <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
-                                    <TextBlock Text="Strategy" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Strategy" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <ComboBox Grid.Column="1" ItemsSource="{Binding #RootWindow.DataContext.Workspace.AvailableFaultStrategies}"
                                               SelectedValue="{Binding StrategyId}" SelectedValueBinding="{Binding Id}" DisplayMemberBinding="{Binding Name}" />
-                                    <TextBlock Grid.Column="2" Text="Rule" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="Rule" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <ComboBox Grid.Column="3" ItemsSource="{Binding #RootWindow.DataContext.Workspace.Rules}"
                                               SelectedValue="{Binding RuleId}" SelectedValueBinding="{Binding Id}" DisplayMemberBinding="{Binding Id}" />
                                   </Grid>
                                   <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
-                                    <TextBlock Text="Every" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Every" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBox Grid.Column="1" Text="{Binding Occurrence}" PlaceholderText="occurrence" />
-                                    <TextBlock Grid.Column="2" Text="Chance" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="Chance" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBox Grid.Column="3" Text="{Binding Probability}" PlaceholderText="0–1" />
                                   </Grid>
                                   <Grid Grid.Row="2" ColumnDefinitions="Auto,*" IsVisible="{Binding IsDelayStrategy}">
-                                    <TextBlock Text="Delay (ms)" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Delay (ms)" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <NumericUpDown Grid.Column="1" Value="{Binding DurationMs}" Minimum="0" Maximum="86400000" />
                                   </Grid>
                                   <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6" IsVisible="{Binding IsCorruptStrategy}">
-                                    <TextBlock Text="Offset" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Offset" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <NumericUpDown Grid.Column="1" Value="{Binding Offset}" Minimum="0" Maximum="1048576" />
-                                    <TextBlock Grid.Column="2" Text="XOR" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="XOR" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <NumericUpDown Grid.Column="3" Value="{Binding Xor}" Minimum="0" Maximum="255" />
                                   </Grid>
                                   <Grid Grid.Row="2" ColumnDefinitions="Auto,*" IsVisible="{Binding IsFragmentStrategy}">
-                                    <TextBlock Text="Fragment bytes" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Fragment bytes" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <NumericUpDown Grid.Column="1" Value="{Binding FragmentBytes}" Minimum="1" Maximum="1048576" />
                                   </Grid>
-                                  <TextBlock Grid.Row="3" Text="{Binding SettingsError}" Foreground="{DynamicResource ErrorBrush}" FontSize="10" TextWrapping="Wrap" />
+                                  <TextBlock Grid.Row="3" Text="{Binding SettingsError}" Foreground="{DynamicResource ErrorBrush}" FontSize="{DynamicResource StudioFontSize10}" TextWrapping="Wrap" />
                                 </Grid>
                               </Expander>
                             </Grid>
@@ -295,20 +295,20 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="Select a profile to edit saved definitions." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                        <TextBlock Text="Select a profile to edit saved definitions." FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}"
                                    IsVisible="{Binding !Workspace.HasSelectedProfile}" />
                       </StackPanel>
                     </Expander>
                     <Separator />
-                    <TextBlock Text="Runtime fault · active session" FontSize="12" FontWeight="SemiBold" />
+                    <TextBlock Text="Runtime fault · active session" FontSize="{DynamicResource StudioFontSize12}" FontWeight="SemiBold" />
                     <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6" IsVisible="{Binding Workspace.HasSelectedDashboardFaultDefinition}">
-                      <TextBlock Text="Fault type" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Text="Fault type" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                       <ComboBox Name="DashboardFaultStrategySelector" Grid.Column="1"
                                 ItemsSource="{Binding Workspace.AvailableFaultStrategies}"
                                 SelectedValue="{Binding Workspace.SelectedDashboardFaultDefinition.StrategyId}"
                                 SelectedValueBinding="{Binding Id}" DisplayMemberBinding="{Binding Name}"
                                 IsEnabled="{Binding Workspace.IsNotRunning}" />
-                      <TextBlock Grid.Column="2" Text="Duration" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                      <TextBlock Grid.Column="2" Text="Duration" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}"
                                  IsVisible="{Binding Workspace.SelectedDashboardFaultDefinition.IsDelayStrategy}" />
                       <NumericUpDown Name="DashboardFaultDurationInput" Grid.Column="3"
                                      Value="{Binding Workspace.SelectedDashboardFaultDefinition.DurationMs}"
@@ -327,10 +327,10 @@
                     </Grid>
                     <Grid ColumnDefinitions="*">
                       <TextBlock VerticalAlignment="Center" Text="{Binding Workspace.ActiveRuntimeFaultCount, StringFormat='Active: {0}'}"
-                                 FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                 FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Grid>
                     <TextBlock Text="Strategy and duration edits update the saved profile and take effect in the next session."
-                               FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                               FontSize="{DynamicResource StudioFontSize10}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -342,8 +342,8 @@
       </Grid>
     </Grid>
     <Border Grid.Row="3" Background="#151F2B" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
-      <Grid Margin="12,0" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Workspace.Status}" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-        <TextBlock Grid.Column="1" Text="{Binding Workspace.TraceSessionLabel}" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+      <Grid Margin="12,0" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Workspace.Status}" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" />
+        <TextBlock Grid.Column="1" Text="{Binding Workspace.TraceSessionLabel}" VerticalAlignment="Center" FontSize="{DynamicResource StudioFontSize11}" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
     </Border>
   </Grid>
 </Window>

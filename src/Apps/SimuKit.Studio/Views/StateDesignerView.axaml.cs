@@ -178,7 +178,12 @@ public partial class StateDesignerView : UserControl
             };
             StackPanel content = new() { VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center, Spacing = 3 };
             content.Children.Add(new TextBlock { Text = state.Name, HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Center, FontWeight = FontWeight.SemiBold });
-            if (state.IsInitial) content.Children.Add(new TextBlock { Text = "Initial state", HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Center, FontSize = 10, Foreground = new SolidColorBrush(Color.Parse("#A4B2C5")) });
+            if (state.IsInitial)
+            {
+                TextBlock initialLabel = new() { Text = "Initial state", HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Center, Foreground = new SolidColorBrush(Color.Parse("#A4B2C5")) };
+                App.BindFontSize(initialLabel, 10);
+                content.Children.Add(initialLabel);
+            }
             node.Child = content;
             node.PointerPressed += StateNodePointerPressed;
             node.PointerMoved += StateNodePointerMoved;
