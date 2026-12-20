@@ -91,6 +91,14 @@ internal sealed class OutboundScheduler : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
+    public void NotifyGenerationChanged()
+    {
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            _changed.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -128,6 +136,16 @@ internal sealed class OutboundScheduler : IAsyncDisposable
             if (!TryPeek(out ScheduledSend next, out long due))
             {
                 await _changed.WaitAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            if (next.Generation != _currentGeneration())
+            {
+                if (TryDequeueDueOrStale(out next))
+                {
+                    _record("SendSuppressedAfterReset", next.Envelope.CorrelationId, next.Envelope.Payload.Length);
+                }
+
                 continue;
             }
 
@@ -206,6 +224,22 @@ internal sealed class OutboundScheduler : IAsyncDisposable
 
         send = default;
         return false;
+    }
+
+    private bool TryDequeueDueOrStale(out ScheduledSend send)
+    {
+        lock (_gate)
+        {
+            if (_queue.TryPeek(out ScheduledSend next, out _) && next.Generation != _currentGeneration())
+            {
+                send = _queue.Dequeue();
+                _queued--;
+                return true;
+            }
+
+            send = default!;
+            return false;
+        }
     }
 
     private readonly record struct ScheduledSend(TransportEnvelope Envelope, long Generation);

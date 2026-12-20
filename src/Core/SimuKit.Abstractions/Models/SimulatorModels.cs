@@ -21,7 +21,8 @@ public sealed record SimulatorDefinition
         PluginSelection protocol,
         PluginSelection behavior,
         PluginSelection? framing = null,
-        bool enabled = true)
+        bool enabled = true,
+        CommunicationSessionSettings? communication = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -35,6 +36,7 @@ public sealed record SimulatorDefinition
         Behavior = behavior;
         Framing = framing;
         Enabled = enabled;
+        Communication = communication ?? CommunicationSessionSettings.Default;
     }
 
     /// <summary>Stable, case-sensitive identifier within a workspace.</summary>
@@ -77,6 +79,52 @@ public sealed record SimulatorDefinition
     public bool Enabled
     {
         get;
+    }
+
+    /// <summary>Validated communication-session timing and ACK/NAK routing settings.</summary>
+    public CommunicationSessionSettings Communication { get; }
+}
+
+/// <summary>Generic connection-scoped acknowledgment settings, separate from Simulator domain state.</summary>
+public sealed record CommunicationSessionSettings
+{
+    /// <summary>Default settings with ACK/NAK command routing disabled.</summary>
+    public static CommunicationSessionSettings Default { get; } = new([], [], 1000, 2, 1024);
+
+    /// <summary>Creates validated communication-session settings.</summary>
+    public CommunicationSessionSettings(ImmutableArray<string> acknowledgmentCommands, ImmutableArray<string> negativeAcknowledgmentCommands,
+        int acknowledgmentTimeoutMilliseconds = 1000, int maximumRetries = 2, int maximumPendingExchanges = 1024)
+    {
+        ValidateCommands(acknowledgmentCommands, nameof(acknowledgmentCommands));
+        ValidateCommands(negativeAcknowledgmentCommands, nameof(negativeAcknowledgmentCommands));
+        if (acknowledgmentCommands.Intersect(negativeAcknowledgmentCommands, StringComparer.Ordinal).Any())
+            throw new ArgumentException("ACK and NAK command lists must not overlap.");
+        if (acknowledgmentTimeoutMilliseconds is < 1 or > 600_000) throw new ArgumentOutOfRangeException(nameof(acknowledgmentTimeoutMilliseconds));
+        if (maximumRetries is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(maximumRetries));
+        if (maximumPendingExchanges is < 1 or > 65_536) throw new ArgumentOutOfRangeException(nameof(maximumPendingExchanges));
+        AcknowledgmentCommands = acknowledgmentCommands;
+        NegativeAcknowledgmentCommands = negativeAcknowledgmentCommands;
+        AcknowledgmentTimeoutMilliseconds = acknowledgmentTimeoutMilliseconds;
+        MaximumRetries = maximumRetries;
+        MaximumPendingExchanges = maximumPendingExchanges;
+    }
+
+    /// <summary>Decoded command names recognized as positive acknowledgments.</summary>
+    public ImmutableArray<string> AcknowledgmentCommands { get; }
+    /// <summary>Decoded command names recognized as negative acknowledgments.</summary>
+    public ImmutableArray<string> NegativeAcknowledgmentCommands { get; }
+    /// <summary>Timeout for each request transmission.</summary>
+    public int AcknowledgmentTimeoutMilliseconds { get; }
+    /// <summary>Maximum retransmissions after the initial request.</summary>
+    public int MaximumRetries { get; }
+    /// <summary>Maximum concurrent pending exchanges for this Simulator runtime.</summary>
+    public int MaximumPendingExchanges { get; }
+
+    private static void ValidateCommands(ImmutableArray<string> commands, string parameterName)
+    {
+        if (commands.IsDefault || commands.Length > 64 || commands.Any(string.IsNullOrWhiteSpace) || commands.Any(command => command.Length > 128)
+            || commands.Distinct(StringComparer.Ordinal).Count() != commands.Length)
+            throw new ArgumentException("Command lists must be initialized, unique, non-empty, and limited to 64 names of at most 128 characters.", parameterName);
     }
 }
 

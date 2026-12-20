@@ -206,6 +206,7 @@ public sealed class ReferenceAdapterTests
             ]}
             """);
         IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        Assert.Contains(WireByteRole.ProtocolLength, Assert.IsAssignableFrom<IWireByteOwnership>(protocol).OwnedWireByteRoles);
         using JsonDocument payload = JsonDocument.Parse("""{"command":16,"payload":"AAEC"}""");
         ProtocolMessage message = new("protocol.packet", "packet", [], payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
 
@@ -231,6 +232,7 @@ public sealed class ReferenceAdapterTests
             {"fields":[{"name":"data","offset":0,"type":"ascii","length":9}],"checksum":{"algorithm":"crc16-modbus","offset":9,"byteOrder":"littleEndian"}}
             """);
         IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        Assert.Contains(WireByteRole.Checksum, Assert.IsAssignableFrom<IWireByteOwnership>(protocol).OwnedWireByteRoles);
         using JsonDocument payload = JsonDocument.Parse("""{"data":"123456789"}""");
         ProtocolMessage message = new ProtocolMessage("protocol.packet", "packet", [], payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
         TransportEnvelope encoded = protocol.Encode(message, new ProtocolContext("x", settings.RootElement));
@@ -270,6 +272,127 @@ public sealed class ReferenceAdapterTests
         using JsonDocument payload = JsonDocument.Parse("""{"data":"123456789"}""");
         ProtocolMessage message = new ProtocolMessage("protocol.packet", "packet", [], payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
         Assert.Equal("313233343536373839374B", Convert.ToHexString(protocol.Encode(message, new ProtocolContext("x", settings.RootElement)).Payload.AsSpan()));
+    }
+
+    /// <summary>Resolves sequential, field-relative, and packet-end-relative offsets without changing absolute layouts.</summary>
+    [Fact]
+    public void PacketCodecResolvesDeclarativeOffsets()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""
+            {"packetLength":6,"fields":[
+              {"name":"marker","offset":0,"type":"uint8","source":"constant","constantValue":170},
+              {"name":"command","offsetMode":"sequential","type":"uint8"},
+              {"name":"argument","offsetMode":"relative","relativeTo":"command","offset":1,"type":"uint8"},
+              {"name":"tail","offsetMode":"endRelative","offset":0,"type":"uint16","byteOrder":"bigEndian"}
+            ]}
+            """);
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument payload = JsonDocument.Parse("""{"command":16,"argument":32,"tail":4660}""");
+        ProtocolMessage message = new("protocol.packet", "packet", [], payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+
+        ImmutableArray<byte> encoded = protocol.Encode(message, new ProtocolContext("x", settings.RootElement)).Payload;
+
+        Assert.Equal("AA1000201234", Convert.ToHexString(encoded.AsSpan()));
+        Assert.Equal(ProtocolDecodeStatus.Valid, protocol.Decode(new TransportEnvelope("test", encoded.AsSpan().ToArray()), new ProtocolContext("x", settings.RootElement)).Status);
+    }
+
+    /// <summary>Uses payload byte count for a runtime-sized field and places checksum bytes at the packet end.</summary>
+    [Fact]
+    public void PacketCodecEncodesPayloadSizedFieldsAndEndRelativeChecksum()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""
+            {"packetLength":10,"fields":[
+              {"name":"length","offset":0,"type":"uint8","source":"length","lengthOf":"payload"},
+              {"name":"payload","offset":1,"type":"bytes","length":8,"lengthMode":"payload"}
+            ],"checksum":{"algorithm":"xor8","offset":0,"offsetMode":"endRelative"}}
+            """);
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument payload = JsonDocument.Parse("""{"payload":"AAEC"}""");
+        ProtocolMessage message = new("protocol.packet", "packet", [], payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+
+        ImmutableArray<byte> encoded = protocol.Encode(message, new ProtocolContext("x", settings.RootElement)).Payload;
+
+        Assert.Equal("0300010200", Convert.ToHexString(encoded.AsSpan()));
+        ProtocolDecodeResult decoded = protocol.Decode(new TransportEnvelope("test", encoded.AsSpan().ToArray()), new ProtocolContext("x", settings.RootElement));
+        Assert.Equal(ProtocolDecodeStatus.Valid, decoded.Status);
+        Assert.Equal(3, decoded.Message!.Payload.GetProperty("length").GetInt32());
+        Assert.Equal("AAEC", decoded.Message.Payload.GetProperty("payload").GetString());
+        using JsonDocument oversizedPayload = JsonDocument.Parse("""{"payload":"AAECAwQFBgcI"}""");
+        ProtocolMessage oversizedMessage = new("protocol.packet", "packet", [], oversizedPayload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+        Assert.Throws<ArgumentException>(() => protocol.Encode(oversizedMessage, new ProtocolContext("x", settings.RootElement)));
+        Assert.Equal(ProtocolDecodeStatus.Invalid, protocol.Decode(new TransportEnvelope("test", new byte[11]), new ProtocolContext("x", settings.RootElement)).Status);
+    }
+
+    /// <summary>Selects named request/response layouts by command discriminator and preserves the selected layout in decode output.</summary>
+    [Fact]
+    public void PacketCodecSelectsNamedLayoutsByDiscriminator()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""
+            {"layouts":[
+              {"name":"read-request","direction":"request","discriminator":{"field":"command","value":16},"fields":[
+                {"name":"command","offset":0,"type":"uint8"},{"name":"address","offsetMode":"sequential","type":"uint8"}]},
+              {"name":"read-response","direction":"response","discriminator":{"field":"command","value":144},"fields":[
+                {"name":"command","offset":0,"type":"uint8"},{"name":"value","offsetMode":"sequential","type":"uint16","byteOrder":"bigEndian"}]}
+            ]}
+            """);
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument requestPayload = JsonDocument.Parse("""{"command":16,"address":7}""");
+        ProtocolMessage request = new("protocol.packet", "packet", [], requestPayload.RootElement.Clone(),
+            ImmutableDictionary<string, string>.Empty.Add("direction", "request"));
+
+        TransportEnvelope encodedRequest = protocol.Encode(request, new ProtocolContext("x", settings.RootElement));
+        ProtocolDecodeResult decodedRequest = protocol.Decode(encodedRequest, new ProtocolContext("x", settings.RootElement));
+
+        Assert.Equal("1007", Convert.ToHexString(encodedRequest.Payload.AsSpan()));
+        Assert.Equal(ProtocolDecodeStatus.Valid, decodedRequest.Status);
+        Assert.Equal("read-request", decodedRequest.Message!.Payload.GetProperty("$layout").GetString());
+        using JsonDocument responsePayload = JsonDocument.Parse("""{"command":144,"value":4660}""");
+        ProtocolMessage response = new("protocol.packet", "packet", [], responsePayload.RootElement.Clone(),
+            ImmutableDictionary<string, string>.Empty.Add("direction", "response"));
+        TransportEnvelope encodedResponse = protocol.Encode(response, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("901234", Convert.ToHexString(encodedResponse.Payload.AsSpan()));
+        Assert.Throws<ArgumentException>(() => protocol.Encode(response with { Metadata = ImmutableDictionary<string, string>.Empty.Add("direction", "request") }, new ProtocolContext("x", settings.RootElement)));
+    }
+
+    /// <summary>Combines standalone control bytes and marker-wrapped length-prefixed data with incremental recovery.</summary>
+    [Fact]
+    public void CompositeFramingReadsControlsPartialFramesAndCoalescedData()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""
+            {"maximumFrameSize":32,"outboundFrame":"data","frames":[
+              {"name":"ack","type":"control","bytes":"06","priority":10},
+              {"name":"data","type":"frame","adapter":"framing.length-prefix","settings":{"lengthFieldWidth":1,"maximumFrameSize":30},"startMarker":"F2","endMarker":"03","maximumFrameSize":32}
+            ]}
+            """);
+        IFramingAdapter framing = plugins.Catalog.Create<IFramingAdapter>("framing.composite", settings.RootElement, Context(plugins));
+
+        ImmutableArray<byte> outbound = framing.Frame(new byte[] { 0xAA, 0xBB }, new FramingContext("x", settings.RootElement));
+        Assert.Equal("F202AABB03", Convert.ToHexString(outbound.AsSpan()));
+        FrameDecodeResult control = framing.TryReadFrame(new ReadOnlySequence<byte>(new byte[] { 0x06, 0xF2, 0x02, 0xAA, 0xBB, 0x03 }), new FramingContext("x", settings.RootElement));
+        Assert.Equal(FrameDecodeStatus.Complete, control.Status);
+        Assert.Equal("06", Convert.ToHexString(control.Frame.AsSpan()));
+        Assert.Equal(1, control.Consumed);
+
+        byte[] dataAndNext = [0xF2, 0x02, 0xAA, 0xBB, 0x03, 0xF2, 0x01, 0x44, 0x03];
+        FrameDecodeResult first = framing.TryReadFrame(new ReadOnlySequence<byte>(dataAndNext), new FramingContext("x", settings.RootElement));
+        Assert.Equal(FrameDecodeStatus.Complete, first.Status);
+        Assert.Equal("F202AABB03", Convert.ToHexString(first.Frame.AsSpan()));
+        FrameDecodeResult second = framing.TryReadFrame(new ReadOnlySequence<byte>(dataAndNext.AsMemory(first.Consumed)), new FramingContext("x", settings.RootElement));
+        Assert.Equal(FrameDecodeStatus.Complete, second.Status);
+        Assert.Equal("F2014403", Convert.ToHexString(second.Frame.AsSpan()));
+
+        FrameDecodeResult partial = framing.TryReadFrame(new ReadOnlySequence<byte>(new byte[] { 0xF2, 0x02, 0xAA }), new FramingContext("x", settings.RootElement));
+        Assert.Equal(FrameDecodeStatus.Incomplete, partial.Status);
+        FrameDecodeResult invalidTrailer = framing.TryReadFrame(new ReadOnlySequence<byte>(new byte[] { 0xF2, 0x01, 0x44, 0x00 }), new FramingContext("x", settings.RootElement));
+        Assert.Equal(FrameDecodeStatus.Invalid, invalidTrailer.Status);
+        Assert.Equal(1, invalidTrailer.Consumed);
+        FrameDecodeResult oversized = framing.TryReadFrame(new ReadOnlySequence<byte>(new byte[33]), new FramingContext("x", settings.RootElement));
+        Assert.Equal(FrameDecodeStatus.Invalid, oversized.Status);
+        Assert.Equal(1, oversized.Consumed);
     }
 
     /// <summary>Rejects overlapping, duplicate, and out-of-range packet layouts before encode/decode.</summary>

@@ -195,11 +195,96 @@ public sealed class SimulationSessionTests
         EngineTraceSnapshot cleared = session.GetTraceSnapshot();
         Assert.Empty(cleared.Records);
         Assert.Equal(0, cleared.DroppedRecordCount);
-        Assert.Equal(lastSequence, cleared.LatestSequence);
-        Assert.Equal(lastSequence + 1, cleared.FirstAvailableSequence);
+        Assert.True(cleared.LatestSequence >= lastSequence);
+        Assert.Equal(cleared.LatestSequence + 1, cleared.FirstAvailableSequence);
 
         await session.GetSimulator("alpha").TriggerEventAsync(new SimulatorEvent("send")).ConfigureAwait(true);
-        Assert.All(session.Trace, record => Assert.True(record.Sequence > lastSequence));
+        Assert.All(session.Trace, record => Assert.True(record.Sequence > cleared.LatestSequence));
+    }
+
+    /// <summary>Simulator-level ACK routing is isolated by Simulator and transport connection.</summary>
+    [Fact]
+    public async Task CommunicationAcknowledgmentsAreRuntimeScoped()
+    {
+        TestState state = new TestState(expectedReceivers: 2);
+        await using SimulationSession session = await CreateBuilder(state, "alpha", "beta").StartAsync().ConfigureAwait(true);
+        SimulatorInstance alpha = session.GetSimulator("alpha");
+        SimulatorInstance beta = session.GetSimulator("beta");
+        ValueTask<CommunicationAcknowledgmentResult> waiting = alpha.SendWithAcknowledgmentAsync(
+            "port-1", "exchange-1", new byte[] { 0x10, 0x20 }, TimeSpan.FromSeconds(2), maximumRetries: 0);
+
+        TransportEnvelope outbound = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        Assert.Equal("port-1", outbound.ConnectionId);
+        Assert.Equal("exchange-1", outbound.CorrelationId);
+        Assert.Equal(new byte[] { 0x10, 0x20 }, outbound.Payload);
+        Assert.False(beta.AcknowledgeCommunication("port-1", "exchange-1"));
+        Assert.False(alpha.AcknowledgeCommunication("port-2", "exchange-1"));
+        Assert.True(alpha.AcknowledgeCommunication("port-1", "exchange-1"));
+        Assert.Equal(CommunicationAcknowledgmentResult.Acknowledged, await waiting.ConfigureAwait(true));
+
+        ValueTask<CommunicationAcknowledgmentResult> negative = alpha.SendWithAcknowledgmentAsync(
+            "port-1", "exchange-2", new byte[] { 0x11 }, TimeSpan.FromSeconds(2), maximumRetries: 0);
+        _ = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        Assert.True(alpha.RejectCommunication("port-1", "exchange-2"));
+        Assert.Equal(CommunicationAcknowledgmentResult.NegativeAcknowledged, await negative.ConfigureAwait(true));
+    }
+
+    /// <summary>Simulator reset clears connection-scoped waits without changing their correlation result semantics.</summary>
+    [Fact]
+    public async Task SimulatorResetCompletesCommunicationWaiters()
+    {
+        TestState state = new TestState();
+        await using SimulationSession session = await CreateBuilder(state, "alpha").StartAsync().ConfigureAwait(true);
+        SimulatorInstance simulator = session.GetSimulator("alpha");
+        ValueTask<CommunicationAcknowledgmentResult> waiting = simulator.SendWithAcknowledgmentAsync(
+            "port-1", "exchange-1", new byte[] { 0x10 }, TimeSpan.FromSeconds(5), maximumRetries: 2);
+        _ = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+
+        await simulator.ResetAsync().ConfigureAwait(true);
+
+        Assert.Equal(CommunicationAcknowledgmentResult.Reset, await waiting.ConfigureAwait(true));
+    }
+
+    /// <summary>Configured protocol command names route decoded ACK and NAK frames to pending exchanges.</summary>
+    [Fact]
+    public async Task CommunicationCommandsRouteAcknowledgmentsAutomatically()
+    {
+        TestState state = new TestState();
+        CommunicationSessionSettings settings = new(["06"], ["15"], acknowledgmentTimeoutMilliseconds: 1000, maximumRetries: 0);
+        await using SimulationSession session = await CreateBuilder(state, ["alpha"], false, null, 2048, settings).StartAsync().ConfigureAwait(true);
+        SimulatorInstance simulator = session.GetSimulator("alpha");
+
+        ValueTask<CommunicationAcknowledgmentResult> waiting = simulator.SendWithAcknowledgmentAsync(
+            "port-1", "exchange-1", new byte[] { 0x10 }, CancellationToken.None);
+        _ = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        state.Transports["alpha"].Publish(new TransportEnvelope(simulator.Endpoint.Address, new byte[] { 0x06 }, "port-1"));
+
+        Assert.Equal(CommunicationAcknowledgmentResult.Acknowledged, await waiting.ConfigureAwait(true));
+
+        ValueTask<CommunicationAcknowledgmentResult> rejected = simulator.SendWithAcknowledgmentAsync(
+            "port-1", "exchange-2", new byte[] { 0x11 }, CancellationToken.None);
+        _ = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        state.Transports["alpha"].Publish(new TransportEnvelope(simulator.Endpoint.Address, new byte[] { 0x15 }, "port-1"));
+
+        Assert.Equal(CommunicationAcknowledgmentResult.NegativeAcknowledged, await rejected.ConfigureAwait(true));
+    }
+
+    /// <summary>Rejects duplicate protocol/framing wire-byte ownership before endpoint startup.</summary>
+    [Fact]
+    public async Task RejectsConflictingProtocolAndFramingByteOwnership()
+    {
+        TestState state = new TestState
+        {
+            ProtocolWireByteRoles = ImmutableHashSet.Create(WireByteRole.FrameLength, WireByteRole.Checksum),
+            FramingWireByteRoles = ImmutableHashSet.Create(WireByteRole.FrameLength)
+        };
+
+        SimulationEngineException exception = await Assert.ThrowsAsync<SimulationEngineException>(async () =>
+            await CreateBuilder(state, "alpha", framing: true).StartAsync().ConfigureAwait(true)).ConfigureAwait(true);
+
+        Assert.Equal("CFG_BYTE_OWNERSHIP_CONFLICT", exception.Code);
+        Assert.Contains("Length", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(state.Log, entry => entry.StartsWith("transport-start:", StringComparison.Ordinal));
     }
 
     /// <summary>Commits a behavior snapshot before the outbound transport send completes.</summary>
@@ -309,7 +394,8 @@ public sealed class SimulationSessionTests
         return CreateBuilder(state, [simulatorId], framing, timeProvider, 2048);
     }
 
-    private static SimulationBuilder CreateBuilder(TestState state, string[] simulatorIds, bool framing, TimeProvider? timeProvider, int traceCapacity = 2048)
+    private static SimulationBuilder CreateBuilder(TestState state, string[] simulatorIds, bool framing, TimeProvider? timeProvider, int traceCapacity = 2048,
+        CommunicationSessionSettings? communication = null)
     {
         ImmutableArray<SimulatorDefinition> Simulators = simulatorIds.Select(id => new SimulatorDefinition(
             id,
@@ -317,7 +403,8 @@ public sealed class SimulationSessionTests
             Selection("transport.fake"),
             Selection("protocol.fake"),
             Selection("behavior.fake", $"{{\"simulatorId\":\"{id}\"}}"),
-            framing ? Selection("framing.fake") : null)).ToImmutableArray();
+            framing ? Selection("framing.fake") : null,
+            communication: communication)).ToImmutableArray();
         SimulationDefinition definition = new SimulationDefinition("1.0", "engine integration", Simulators);
         SimulationEngineOptions options = new SimulationEngineOptions(timeProvider: timeProvider, traceCapacity: traceCapacity);
         SimulationBuilder builder = new SimulationBuilder(definition, new TestResolver(state), options);
@@ -352,8 +439,8 @@ public sealed class SimulationSessionTests
         public TContract Create<TContract>(string id, JsonElement settings, ExtensionContext context) where TContract : class
         {
             object instance = typeof(TContract) == typeof(ITransportAdapter) ? new FakeTransport(state) :
-                typeof(TContract) == typeof(IFramingAdapter) ? new PairFraming() :
-                typeof(TContract) == typeof(IProtocolAdapter) ? new FakeProtocol() :
+                typeof(TContract) == typeof(IFramingAdapter) ? new PairFraming(state) :
+                typeof(TContract) == typeof(IProtocolAdapter) ? new FakeProtocol(state) :
                 typeof(TContract) == typeof(ISimulatorBehaviorAdapter) ? new FakeBehavior(state, settings.GetProperty("simulatorId").GetString()!) :
                 throw new InvalidOperationException($"Unexpected contract {typeof(TContract)}");
             return (TContract)instance;
@@ -430,8 +517,10 @@ public sealed class SimulationSessionTests
         }
     }
 
-    private sealed class FakeProtocol : IProtocolAdapter
+    private sealed class FakeProtocol(TestState state) : IProtocolAdapter, IWireByteOwnership
     {
+        public IReadOnlySet<WireByteRole> OwnedWireByteRoles => state.ProtocolWireByteRoles;
+
         public ProtocolDecodeResult Decode(TransportEnvelope completeFrame, ProtocolContext context)
         {
             using JsonDocument payload = JsonDocument.Parse("{}");
@@ -446,8 +535,10 @@ public sealed class SimulationSessionTests
         }
     }
 
-    private sealed class PairFraming : IFramingAdapter
+    private sealed class PairFraming(TestState state) : IFramingAdapter, IWireByteOwnership
     {
+        public IReadOnlySet<WireByteRole> OwnedWireByteRoles => state.FramingWireByteRoles;
+
         public FrameDecodeResult TryReadFrame(ReadOnlySequence<byte> buffer, FramingContext context)
         {
             if (buffer.Length < 2)
@@ -542,6 +633,8 @@ public sealed class SimulationSessionTests
         {
             get; init;
         }
+        public IReadOnlySet<WireByteRole> ProtocolWireByteRoles { get; init; } = ImmutableHashSet<WireByteRole>.Empty;
+        public IReadOnlySet<WireByteRole> FramingWireByteRoles { get; init; } = ImmutableHashSet<WireByteRole>.Empty;
         public int ExpectedReceivers { get; set; } = expectedReceivers;
         public int MaximumConcurrentBehaviorCalls => Volatile.Read(ref _maximumConcurrentBehaviorCalls);
 

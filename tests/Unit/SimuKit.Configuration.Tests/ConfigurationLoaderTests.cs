@@ -7,6 +7,7 @@
 
 using System.Collections.Immutable;
 using System.Text.Json;
+using SimuKit.Abstractions.Models;
 using SimuKit.Abstractions.Plugins;
 using Xunit;
 
@@ -137,6 +138,15 @@ public sealed class ConfigurationLoaderTests
 
         ConfigurationLoadResult<WorkspaceConfiguration> accepted = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.True(accepted.IsValid, string.Join(Environment.NewLine, accepted.Diagnostics.Select(item => item.Message)));
+        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"communication":{"acknowledgmentCommands":["ACK"],"negativeAcknowledgmentCommands":["NAK"],"acknowledgmentTimeoutMs":250,"maximumRetries":4,"maximumPendingExchanges":8},"behavior":{"plugin":"behavior.generic"}}""");
+        ConfigurationLoadResult<WorkspaceConfiguration> communication = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
+        Assert.True(communication.IsValid, string.Join(Environment.NewLine, communication.Diagnostics.Select(item => item.Message)));
+        CommunicationSessionSettings settings = communication.Value!.Definition.Simulators.Single().Communication;
+        Assert.Equal("ACK", Assert.Single(settings.AcknowledgmentCommands));
+        Assert.Equal("NAK", Assert.Single(settings.NegativeAcknowledgmentCommands));
+        Assert.Equal(250, settings.AcknowledgmentTimeoutMilliseconds);
+        Assert.Equal(4, settings.MaximumRetries);
+        Assert.Equal(8, settings.MaximumPendingExchanges);
 
         await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":"fast"}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}""");
         ConfigurationLoadResult<WorkspaceConfiguration> rejected = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
@@ -162,8 +172,25 @@ public sealed class ConfigurationLoaderTests
             pluginSettingsSchemas: new Dictionary<Uri, JsonElement> { [transportId] = transportSchema.RootElement, [packetId] = packetSchema.RootElement });
         ConfigurationLoadResult<WorkspaceConfiguration> valid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.True(valid.IsValid, string.Join(Environment.NewLine, valid.Diagnostics.Select(item => item.Message)));
+        string roleProfile = validProfile.Replace("\"type\":\"uint8\"", "\"type\":\"uint8\",\"wireRole\":\"header\"", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(profilePath, roleProfile);
+        ConfigurationLoadResult<WorkspaceConfiguration> roleValid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
+        Assert.True(roleValid.IsValid, string.Join(Environment.NewLine, roleValid.Diagnostics.Select(item => item.Message)));
 
-        await File.WriteAllTextAsync(profilePath, validProfile.Replace("uint8", "uint64", StringComparison.Ordinal));
+        string fixedSettings = "\"fields\":[{\"name\":\"command\",\"offset\":0,\"type\":\"uint8\"}],\"checksum\":{\"algorithm\":\"crc\",\"offset\":1,\"width\":16,\"polynomial\":40961,\"initialValue\":65535,\"reflectInput\":true,\"reflectOutput\":true,\"xorOut\":0}";
+        string variableSettings = "\"packetLength\":5,\"fields\":[{\"name\":\"length\",\"offset\":0,\"type\":\"uint8\",\"source\":\"length\",\"lengthOf\":\"payload\"},{\"name\":\"payload\",\"offset\":1,\"type\":\"bytes\",\"length\":3,\"lengthMode\":\"payload\"}],\"checksum\":{\"algorithm\":\"xor8\",\"offset\":0,\"offsetMode\":\"endRelative\"}";
+        string variableProfile = validProfile.Replace(fixedSettings, variableSettings, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(profilePath, variableProfile);
+        ConfigurationLoadResult<WorkspaceConfiguration> variableValid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
+        Assert.True(variableValid.IsValid, string.Join(Environment.NewLine, variableValid.Diagnostics.Select(item => item.Message)));
+
+        string layoutsSettings = "\"layouts\":[{\"name\":\"request\",\"direction\":\"request\",\"discriminator\":{\"field\":\"command\",\"value\":16},\"fields\":[{\"name\":\"command\",\"offset\":0,\"type\":\"uint8\"}]},{\"name\":\"response\",\"direction\":\"response\",\"discriminator\":{\"field\":\"command\",\"value\":144},\"fields\":[{\"name\":\"command\",\"offset\":0,\"type\":\"uint8\"}]}]";
+        string layoutsProfile = validProfile.Replace(fixedSettings, layoutsSettings, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(profilePath, layoutsProfile);
+        ConfigurationLoadResult<WorkspaceConfiguration> layoutsValid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
+        Assert.True(layoutsValid.IsValid, string.Join(Environment.NewLine, layoutsValid.Diagnostics.Select(item => item.Message)));
+
+        await File.WriteAllTextAsync(profilePath, variableProfile.Replace("\"lengthMode\":\"payload\"", "\"lengthMode\":\"dynamic\"", StringComparison.Ordinal));
         ConfigurationLoadResult<WorkspaceConfiguration> invalid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.Contains(invalid.Diagnostics, item => item.Code == "CFG_PLUGIN_SETTINGS" && item.JsonPointer!.Contains("protocol", StringComparison.Ordinal));
         Assert.Null(invalid.Value);
@@ -190,6 +217,33 @@ public sealed class ConfigurationLoaderTests
         Assert.True(valid.IsValid, string.Join(Environment.NewLine, valid.Diagnostics.Select(item => item.Message)));
 
         await File.WriteAllTextAsync(profilePath, prefix.Replace("\"lengthFieldWidth\":2", "\"lengthFieldWidth\":3", StringComparison.Ordinal));
+        ConfigurationLoadResult<WorkspaceConfiguration> invalid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
+        Assert.Contains(invalid.Diagnostics, item => item.Code == "CFG_PLUGIN_SETTINGS" && item.JsonPointer!.Contains("framing", StringComparison.Ordinal));
+    }
+
+    /// <summary>Validates composite control/data frame definitions against the shipped schema.</summary>
+    [Fact]
+    public async Task ValidatesCompositeFramingSettingsAgainstShippedSchema()
+    {
+        using TemporaryWorkspace workspace = new TemporaryWorkspace();
+        await File.WriteAllTextAsync(workspace.WorkspacePath, """{"schemaVersion":"1.0","name":"composite","simulators":[{"profile":"simulator.json"}]}""");
+        string profilePath = Path.Combine(workspace.DirectoryPath, "simulator.json");
+        const string profile = """
+            {"schemaVersion":"1.0","id":"composite-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"framing":{"plugin":"framing.composite","settings":{"maximumFrameSize":1024,"outboundFrame":"data","frames":[{"name":"ack","type":"control","bytes":"06","priority":10},{"name":"data","type":"frame","adapter":"framing.length-prefix","settings":{"lengthFieldWidth":1},"startMarker":"F2","endMarker":"03"}]}},"behavior":{"plugin":"behavior.generic"}}
+            """;
+        await File.WriteAllTextAsync(profilePath, profile);
+        string root = FindRoot();
+        Uri transportId = new("urn:simukit:settings:transport-serial:v1");
+        Uri framingId = new("urn:simukit:settings:framing-composite-settings:v1");
+        using JsonDocument transportSchema = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "schemas", "transport-serial-settings.schema.json")));
+        using JsonDocument framingSchema = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "schemas", "framing-composite-settings.schema.json")));
+        ConfigurationLoadOptions options = new ConfigurationLoadOptions(
+            extensionResolver: new TestExtensionResolver(transportId, framingSchema: framingId, framingId: "framing.composite"),
+            pluginSettingsSchemas: new Dictionary<Uri, JsonElement> { [transportId] = transportSchema.RootElement, [framingId] = framingSchema.RootElement });
+
+        ConfigurationLoadResult<WorkspaceConfiguration> valid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
+        Assert.True(valid.IsValid, string.Join(Environment.NewLine, valid.Diagnostics.Select(item => item.Message)));
+        await File.WriteAllTextAsync(profilePath, profile.Replace("\"bytes\":\"06\"", "\"bytes\":\"not-hex\"", StringComparison.Ordinal));
         ConfigurationLoadResult<WorkspaceConfiguration> invalid = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.Contains(invalid.Diagnostics, item => item.Code == "CFG_PLUGIN_SETTINGS" && item.JsonPointer!.Contains("framing", StringComparison.Ordinal));
     }
@@ -252,7 +306,7 @@ public sealed class ConfigurationLoaderTests
         }
     }
 
-    private sealed class TestExtensionResolver(Uri transportSchema, Uri? packetSchema = null, Uri? framingSchema = null) : IExtensionResolver
+    private sealed class TestExtensionResolver(Uri transportSchema, Uri? packetSchema = null, Uri? framingSchema = null, string framingId = "framing.length-prefix") : IExtensionResolver
     {
         public TContract Create<TContract>(string id, JsonElement settings, ExtensionContext context) where TContract : class
         {
@@ -263,7 +317,7 @@ public sealed class ConfigurationLoaderTests
         {
             string id = typeof(TContract) == typeof(ITransportAdapter) ? "transport.serial" :
                 typeof(TContract) == typeof(IProtocolAdapter) ? packetSchema is null ? "protocol.binary" : "protocol.packet" :
-                typeof(TContract) == typeof(IFramingAdapter) ? framingSchema is null ? "framing.passthrough" : "framing.length-prefix" :
+                typeof(TContract) == typeof(IFramingAdapter) ? framingSchema is null ? "framing.passthrough" : framingId :
                 typeof(TContract) == typeof(ISimulatorBehaviorAdapter) ? "behavior.generic" : "unknown";
             Uri? schema = typeof(TContract) == typeof(ITransportAdapter) ? transportSchema : typeof(TContract) == typeof(IProtocolAdapter) ? packetSchema : typeof(TContract) == typeof(IFramingAdapter) ? framingSchema : null;
             return [new ExtensionDescriptor(typeof(TContract), id, id, new Version(1, 0), schema, supportedPlatforms: ImmutableArray.Create("any"))];

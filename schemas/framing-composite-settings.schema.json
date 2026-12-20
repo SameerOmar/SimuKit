@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:framing-composite-settings:v1",
+  "title": "Composite stream framing settings",
+  "type": "object",
+  "properties": {
+    "maximumFrameSize": { "type": "integer", "minimum": 1, "maximum": 67108864 },
+    "outboundFrame": { "type": "string", "minLength": 1 },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["control", "frame"] },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+          "bytes": { "type": "string", "pattern": "^(?:[0-9A-Fa-f]{2}|\\s){1,128}$" },
+          "adapter": { "type": "string", "minLength": 1 },
+          "settings": { "type": "object" },
+          "startMarker": { "type": "string", "pattern": "^(?:[0-9A-Fa-f]{2}|\\s){0,128}$" },
+          "endMarker": { "type": "string", "pattern": "^(?:[0-9A-Fa-f]{2}|\\s){0,128}$" },
+          "maximumFrameSize": { "type": "integer", "minimum": 1, "maximum": 67108864 }
+        },
+        "required": ["name", "type"],
+        "allOf": [
+          {
+            "if": { "properties": { "type": { "const": "control" } }, "required": ["type"] },
+            "then": { "required": ["bytes"], "not": { "anyOf": [{ "required": ["adapter"] }, { "required": ["settings"] }, { "required": ["startMarker"] }, { "required": ["endMarker"] }] } }
+          },
+          {
+            "if": { "properties": { "type": { "const": "frame" } }, "required": ["type"] },
+            "then": { "required": ["adapter"], "not": { "required": ["bytes"] } }
+          }
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["outboundFrame", "frames"],
+  "additionalProperties": false
+}

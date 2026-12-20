@@ -349,12 +349,16 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> ProtocolChecksumAlgorithms { get; } = ["None", "sum8", "xor8", "crc16-modbus", "crc32-iso", "crc"];
     /// <summary>Byte-order values supported by packet fields and checksums.</summary>
     public IReadOnlyList<string> ProtocolByteOrders { get; } = ["bigEndian", "littleEndian"];
+    /// <summary>Checksum offset placement modes supported by protocol.packet.</summary>
+    public IReadOnlyList<string> ProtocolChecksumOffsetModes { get; } = ["absolute", "endRelative"];
     /// <summary>Custom CRC widths supported by the packet settings schema.</summary>
     public IReadOnlyList<int> ProtocolChecksumWidths { get; } = [8, 16, 32];
     /// <summary>Selected packet checksum algorithm, or None when no checksum field is configured.</summary>
     [ObservableProperty] private string _protocolChecksumAlgorithm = "None";
     /// <summary>Byte offset where the checksum is stored in the packet.</summary>
     [ObservableProperty] private int _protocolChecksumOffset;
+    /// <summary>Whether the checksum offset is absolute or measured backward from packet end.</summary>
+    [ObservableProperty] private string _protocolChecksumOffsetMode = "absolute";
     /// <summary>Byte order used to write a multi-byte checksum.</summary>
     [ObservableProperty] private string _protocolChecksumByteOrder = "littleEndian";
     /// <summary>Custom CRC width in bits; supported values are 8, 16, and 32.</summary>
@@ -375,15 +379,20 @@ public partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] private bool _protocolChecksumCoverageToEnd = true;
     /// <summary>Explicit checksum coverage byte count when coverage-to-end is disabled.</summary>
     [ObservableProperty] private int _protocolChecksumCoverageLength = 1;
+    private int _configuredProtocolPacketLength;
     /// <summary>Encoded packet size implied by the current field and checksum offsets.</summary>
     public int ProtocolPacketLength
     {
         get
         {
-            long fieldEnd = ProtocolFields.Select(static packetField => (long)packetField.OffsetValue + packetField.EncodedLength).DefaultIfEmpty(0).Max();
+            int estimatedPacketLength = EstimateProtocolPacketLength();
+            Dictionary<string, int> resolved = ResolveProtocolFieldOffsets(estimatedPacketLength);
+            long fieldEnd = ProtocolFields.Select(packetField => (long)resolved.GetValueOrDefault(packetField.NameValue) + packetField.EncodedLength).DefaultIfEmpty(0).Max();
             int checksumWidth = GetProtocolChecksumWidth(ProtocolChecksumAlgorithm, ProtocolChecksumWidth);
-            long checksumEnd = HasProtocolChecksum ? (long)ProtocolChecksumOffset + checksumWidth : 0;
-            return (int)Math.Clamp(Math.Max(fieldEnd, checksumEnd), 0, int.MaxValue);
+            long checksumEnd = !HasProtocolChecksum ? 0 : ProtocolChecksumOffsetMode == "endRelative"
+                ? estimatedPacketLength
+                : (long)ProtocolChecksumOffset + checksumWidth;
+            return (int)Math.Clamp(Math.Max(Math.Max(fieldEnd, checksumEnd), estimatedPacketLength), 0, int.MaxValue);
         }
     }
     /// <summary>Whether the selected framing adapter uses the registered delimiter settings schema.</summary>
@@ -1042,6 +1051,8 @@ public partial class WorkspaceViewModel : ObservableObject
                     ["offset"] = ProtocolChecksumOffset,
                     ["byteOrder"] = ProtocolChecksumByteOrder
                 };
+                if (ProtocolChecksumOffsetMode == "endRelative") checksum["offsetMode"] = "endRelative";
+                else if (ProtocolChecksumOffsetMode != "absolute") throw new InvalidDataException("Checksum offset mode must be absolute or endRelative.");
                 if (ProtocolChecksumAlgorithm == "crc")
                 {
                     if (ProtocolChecksumWidth is not (8 or 16 or 32))
@@ -1072,6 +1083,7 @@ public partial class WorkspaceViewModel : ObservableObject
                     (!ProtocolChecksumCoverageToEnd && (long)ProtocolChecksumCoverageStart + ProtocolChecksumCoverageLength > packetLength))
                     throw new InvalidDataException("Checksum coverage must stay within the encoded packet layout.");
                 settings["checksum"] = checksum;
+                if (ProtocolChecksumOffsetMode == "endRelative") settings["packetLength"] = packetLength;
             }
 
             protocol["settings"] = settings;
@@ -1331,6 +1343,7 @@ public partial class WorkspaceViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(ProfileJson))
             {
                 ProtocolFields.Clear();
+                _configuredProtocolPacketLength = 0;
                 ProtocolAdapterId = string.Empty;
                 FramingAdapterId = string.Empty;
                 LoadDelimiterFraming(null);
@@ -1341,19 +1354,23 @@ public partial class WorkspaceViewModel : ObservableObject
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject? protocol = root["protocol"] as JsonObject;
             JsonArray? fields = (protocol?["settings"] as JsonObject)?["fields"] as JsonArray;
+            _configuredProtocolPacketLength = (protocol?["settings"] as JsonObject)?["packetLength"]?.GetValue<int>() ?? 0;
             List<StudioProtocolFieldViewModel> loaded = [];
             foreach (JsonNode? node in fields ?? [])
             {
-                if (node is not JsonObject field || field["name"] is null || field["offset"] is null || field["type"] is null) continue;
+                if (node is not JsonObject field || field["name"] is null || field["type"] is null) continue;
                 JsonNode? configuredConstant = field["constantValue"];
-                var vm = new StudioProtocolFieldViewModel(field["name"]!.GetValue<string>(), field["offset"]!.GetValue<int>(),
+                var vm = new StudioProtocolFieldViewModel(field["name"]!.GetValue<string>(), field["offset"]?.GetValue<int>() ?? 0,
                     field["type"]!.GetValue<string>(), field["length"]?.GetValue<int>() ?? 1,
                     field["byteOrder"]?.GetValue<string>() ?? "bigEndian",
                     field["source"]?.GetValue<string>() ?? "payload",
                     configuredConstant is JsonValue constant && constant.TryGetValue<string>(out string? constantText)
                         ? constantText ?? string.Empty
                         : configuredConstant?.ToJsonString() ?? "0",
-                    field["lengthOf"]?.GetValue<string>() ?? string.Empty);
+                    field["lengthOf"]?.GetValue<string>() ?? string.Empty,
+                    field["offsetMode"]?.GetValue<string>() ?? "absolute",
+                    field["relativeTo"]?.GetValue<string>() ?? string.Empty,
+                    field["lengthMode"]?.GetValue<string>() ?? "fixed");
                 loaded.Add(vm);
             }
             ProtocolFields.Clear();
@@ -1385,6 +1402,7 @@ public partial class WorkspaceViewModel : ObservableObject
         JsonObject? checksum = checksumNode as JsonObject;
         ProtocolChecksumAlgorithm = checksum?["algorithm"]?.GetValue<string>() ?? "None";
         ProtocolChecksumOffset = checksum?["offset"]?.GetValue<int>() ?? 0;
+        ProtocolChecksumOffsetMode = checksum?["offsetMode"]?.GetValue<string>() ?? "absolute";
         ProtocolChecksumByteOrder = checksum?["byteOrder"]?.GetValue<string>() ?? "littleEndian";
         ProtocolChecksumWidth = checksum?["width"]?.GetValue<int>() ?? 16;
         ProtocolChecksumPolynomial = checksum?["polynomial"]?.GetValue<uint>() ?? 0xA001;
@@ -1402,10 +1420,14 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private void RefreshProtocolSegments()
     {
+        Dictionary<string, int> resolvedOffsets = ResolveProtocolFieldOffsets(EstimateProtocolPacketLength());
         IEnumerable<StudioProtocolSegmentViewModel> fieldSegments = ProtocolFields.Select(field =>
-            new StudioProtocolSegmentViewModel(field.NameValue, field.TypeValue, field.OffsetValue, field.EncodedLength, field.SourceSummary, false));
+            new StudioProtocolSegmentViewModel(field.NameValue, field.TypeValue, resolvedOffsets.GetValueOrDefault(field.NameValue, field.OffsetValue), field.EncodedLength, field.SourceSummary, false));
+        int resolvedChecksumOffset = ProtocolChecksumOffsetMode == "endRelative"
+            ? ProtocolPacketLength - ProtocolChecksumOffset - GetProtocolChecksumWidth(ProtocolChecksumAlgorithm, ProtocolChecksumWidth)
+            : ProtocolChecksumOffset;
         IEnumerable<StudioProtocolSegmentViewModel> checksumSegments = HasProtocolChecksum
-            ? [new StudioProtocolSegmentViewModel("Checksum", ProtocolChecksumAlgorithm, ProtocolChecksumOffset,
+            ? [new StudioProtocolSegmentViewModel("Checksum", ProtocolChecksumAlgorithm, resolvedChecksumOffset,
                 GetProtocolChecksumWidth(ProtocolChecksumAlgorithm, ProtocolChecksumWidth), $"{ProtocolChecksumAlgorithm} checksum", true)]
             : [];
         StudioProtocolSegmentViewModel[] segments = fieldSegments.Concat(checksumSegments)
@@ -1486,10 +1508,24 @@ public partial class WorkspaceViewModel : ObservableObject
                         ? (JsonObject)priorAtIndex.DeepClone()
                         : new JsonObject();
                 item["name"] = field.NameValue;
-                item["offset"] = field.OffsetValue;
+                if (field.OffsetModeValue == "sequential") item.Remove("offset");
+                else item["offset"] = field.OffsetValue;
+                if (field.OffsetModeValue == "absolute")
+                {
+                    item.Remove("offsetMode");
+                    item.Remove("relativeTo");
+                }
+                else
+                {
+                    item["offsetMode"] = field.OffsetModeValue;
+                    if (field.OffsetModeValue == "relative") item["relativeTo"] = field.RelativeToValue;
+                    else item.Remove("relativeTo");
+                }
                 item["type"] = field.TypeValue;
                 if (field.TypeValue is "hex" or "bytes" or "ascii") item["length"] = field.LengthValue;
                 else item.Remove("length");
+                if (field.SupportsPayloadLength && field.LengthModeValue == "payload") item["lengthMode"] = "payload";
+                else item.Remove("lengthMode");
                 if (field.TypeValue is "uint16" or "int16" or "uint32" or "int32") item["byteOrder"] = field.ByteOrderValue;
                 else item.Remove("byteOrder");
                 if (field.SourceValue == "payload")
@@ -1513,7 +1549,8 @@ public partial class WorkspaceViewModel : ObservableObject
                 fields.Add(item);
             }
             settings["fields"] = fields;
-            if (settings.ContainsKey("packetLength")) settings["packetLength"] = ProtocolPacketLength;
+            if (settings.ContainsKey("packetLength") || ProtocolFields.Any(static packetField => packetField.LengthModeValue == "payload" || packetField.OffsetModeValue == "endRelative") || ProtocolChecksumOffsetMode == "endRelative")
+                settings["packetLength"] = ProtocolPacketLength;
             protocol["plugin"] = "protocol.packet";
             protocol["settings"] = settings;
             using JsonDocument updated = JsonDocument.Parse(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -1539,18 +1576,20 @@ public partial class WorkspaceViewModel : ObservableObject
             throw new InvalidDataException("A packet layout must contain at least one field.");
         HashSet<string> names = new(StringComparer.Ordinal);
         List<(int Start, int End, string Name)> ranges = [];
+        Dictionary<string, int> resolvedOffsets = ResolveProtocolFieldOffsets(EstimateProtocolPacketLength());
         foreach (StudioProtocolFieldViewModel field in ProtocolFields)
         {
             if (string.IsNullOrWhiteSpace(field.NameValue) || !names.Add(field.NameValue))
                 throw new InvalidDataException("Packet field names must be non-empty and unique.");
-            if (!StudioProtocolFieldViewModel.Types.Contains(field.TypeValue, StringComparer.Ordinal) || field.OffsetValue is < 0 or > 1_048_575)
+            int resolvedOffset = resolvedOffsets.GetValueOrDefault(field.NameValue, -1);
+            if (!StudioProtocolFieldViewModel.Types.Contains(field.TypeValue, StringComparer.Ordinal) || resolvedOffset is < 0 or > 1_048_575)
                 throw new InvalidDataException($"Packet field '{field.NameValue}' has an unsupported type or offset.");
             if (!StudioProtocolFieldViewModel.Sources.Contains(field.SourceValue, StringComparer.Ordinal))
                 throw new InvalidDataException($"Packet field '{field.NameValue}' has an unsupported value source.");
-            long fieldEnd = (long)field.OffsetValue + field.EncodedLength;
+            long fieldEnd = (long)resolvedOffset + field.EncodedLength;
             if (field.EncodedLength < 1 || fieldEnd > 1_048_576)
                 throw new InvalidDataException($"Packet field '{field.NameValue}' must end within the 1 MiB packet limit.");
-            ranges.Add((field.OffsetValue, (int)fieldEnd, field.NameValue));
+            ranges.Add((resolvedOffset, (int)fieldEnd, field.NameValue));
             if (field.SourceValue == "constant") _ = CreateProtocolConstantValue(field);
             if (field.SourceValue == "length")
             {
@@ -1569,13 +1608,55 @@ public partial class WorkspaceViewModel : ObservableObject
             int width = GetProtocolChecksumWidth(checksumAlgorithm, customChecksumWidth);
             if (width < 1 || checksumOffset is < 0 or > 1_048_575 || (long)checksumOffset + width > 1_048_576)
                 throw new InvalidDataException("Checksum settings have an unsupported algorithm or exceed the 1 MiB packet limit.");
-            ranges.Add((checksumOffset, checksumOffset + width, "checksum"));
+            int resolvedChecksumOffset = ProtocolChecksumOffsetMode == "endRelative"
+                ? ProtocolPacketLength - checksumOffset - width : checksumOffset;
+            if (resolvedChecksumOffset < 0 || (long)resolvedChecksumOffset + width > 1_048_576)
+                throw new InvalidDataException("Checksum position is outside the packet length.");
+            ranges.Add((resolvedChecksumOffset, resolvedChecksumOffset + width, "checksum"));
         }
 
         (int Start, int End, string Name)[] ordered = ranges.OrderBy(static range => range.Start).ToArray();
         for (int index = 1; index < ordered.Length; index++)
             if (ordered[index].Start < ordered[index - 1].End)
                 throw new InvalidDataException($"Packet fields '{ordered[index - 1].Name}' and '{ordered[index].Name}' overlap.");
+    }
+
+    private int EstimateProtocolPacketLength()
+    {
+        Dictionary<string, int> baseOffsets = ResolveProtocolFieldOffsets(_configuredProtocolPacketLength, includeEndRelative: false);
+        long baseEnd = ProtocolFields
+            .Where(static field => field.OffsetModeValue != "endRelative")
+            .Select(field => (long)baseOffsets.GetValueOrDefault(field.NameValue, -1) + field.EncodedLength)
+            .DefaultIfEmpty(0)
+            .Max();
+        long estimate = Math.Max(_configuredProtocolPacketLength, baseEnd);
+        foreach (StudioProtocolFieldViewModel field in ProtocolFields.Where(static field => field.OffsetModeValue == "endRelative"))
+            estimate = Math.Max(estimate, baseEnd + field.OffsetValue + field.EncodedLength);
+        if (HasProtocolChecksum && ProtocolChecksumOffsetMode == "endRelative")
+            estimate = Math.Max(estimate, baseEnd + ProtocolChecksumOffset + GetProtocolChecksumWidth(ProtocolChecksumAlgorithm, ProtocolChecksumWidth));
+        return (int)Math.Clamp(estimate, 0, 1_048_576);
+    }
+
+    private Dictionary<string, int> ResolveProtocolFieldOffsets(int declaredPacketLength, bool includeEndRelative = true)
+    {
+        Dictionary<string, int> offsets = new(StringComparer.Ordinal);
+        int sequentialEnd = 0;
+        foreach (StudioProtocolFieldViewModel field in ProtocolFields)
+        {
+            int offset = field.OffsetModeValue switch
+            {
+                "absolute" => field.OffsetValue,
+                "sequential" => sequentialEnd,
+                "relative" when offsets.TryGetValue(field.RelativeToValue, out int anchor) => checked(anchor + ProtocolFields.First(candidate => StringComparer.Ordinal.Equals(candidate.NameValue, field.RelativeToValue)).EncodedLength + field.OffsetValue),
+                "relative" => -1,
+                "endRelative" when includeEndRelative && declaredPacketLength > 0 => checked(declaredPacketLength - field.OffsetValue - field.EncodedLength),
+                "endRelative" => -1,
+                _ => -1
+            };
+            offsets[field.NameValue] = offset;
+            if (offset >= 0) sequentialEnd = Math.Max(sequentialEnd, checked(offset + field.EncodedLength));
+        }
+        return offsets;
     }
 
     private static JsonNode CreateProtocolConstantValue(StudioProtocolFieldViewModel field)
@@ -4126,6 +4207,11 @@ public partial class WorkspaceViewModel : ObservableObject
     }
 
     partial void OnProtocolChecksumOffsetChanged(int value)
+    {
+        OnPropertyChanged(nameof(ProtocolPacketLength));
+        RefreshProtocolSegments();
+    }
+    partial void OnProtocolChecksumOffsetModeChanged(string value)
     {
         OnPropertyChanged(nameof(ProtocolPacketLength));
         RefreshProtocolSegments();

@@ -41,6 +41,7 @@ public sealed class ReferencePlugins : ISimulatorPlugin
         registry.Register<IFramingAdapter>("framing.length-prefix", new AdvancedFramingFactory(AdvancedFramingKind.LengthPrefix), CreateExtensionDescriptor<IFramingAdapter>("framing.length-prefix", "Length-prefix framing", "framing-length-prefix-settings.schema.json"));
         registry.Register<IFramingAdapter>("framing.time-gap", new AdvancedFramingFactory(AdvancedFramingKind.TimeGap), CreateExtensionDescriptor<IFramingAdapter>("framing.time-gap", "Time-gap framing", "framing-time-gap-settings.schema.json"));
         registry.Register<IFramingAdapter>("framing.escaped-delimiter", new AdvancedFramingFactory(AdvancedFramingKind.EscapedDelimiter), CreateExtensionDescriptor<IFramingAdapter>("framing.escaped-delimiter", "Escaped delimiter framing", "framing-escaped-delimiter-settings.schema.json"));
+        registry.Register<IFramingAdapter>("framing.composite", new CompositeFramingFactory(), CreateExtensionDescriptor<IFramingAdapter>("framing.composite", "Composite control and data framing", "framing-composite-settings.schema.json"));
     }
 
     private static ExtensionDescriptor CreateExtensionDescriptor<T>(string id, string name, string? schema = null) where T : class
@@ -88,6 +89,10 @@ public sealed class ReferencePlugins : ISimulatorPlugin
         {
             return new AdvancedFramingAdapter(kind, settings.Clone());
         }
+    }
+    private sealed class CompositeFramingFactory : IFramingAdapterFactory
+    {
+        public IFramingAdapter Create(ExtensionContext context, JsonElement settings) => new CompositeFramingAdapter(settings.Clone(), context);
     }
     private sealed class PacketProtocolFactory : IProtocolAdapterFactory
     {

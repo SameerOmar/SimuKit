@@ -2496,6 +2496,9 @@ public sealed class AvaloniaDashboardRenderTests
         Assert.True(shell.Workspace.ProtocolFields.Count == 1,
             $"Add field did not run: {shell.Workspace.ProtocolDesignerStatus}; adapter={shell.Workspace.ProtocolAdapterId}; profile={shell.Workspace.SelectedProfile?.Reference ?? "<none>"}");
         StudioProtocolFieldViewModel field = Assert.Single(shell.Workspace.ProtocolFields);
+        ComboBox offsetModeSelector = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "ProtocolFieldOffsetMode");
+        Assert.Equal(StudioProtocolFieldViewModel.OffsetModes, offsetModeSelector.ItemsSource);
+        Assert.Equal("absolute", offsetModeSelector.SelectedItem);
         TextBox fieldName = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "ProtocolFieldName");
         fieldName.Text = "STX";
         Dispatcher.UIThread.RunJobs();
@@ -2607,6 +2610,9 @@ public sealed class AvaloniaDashboardRenderTests
         ComboBox fieldType = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "ProtocolFieldType");
         fieldType.SelectedItem = "bytes";
         Dispatcher.UIThread.RunJobs();
+        ComboBox fieldLengthMode = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "ProtocolFieldLengthMode");
+        Assert.Equal(StudioProtocolFieldViewModel.LengthModes, fieldLengthMode.ItemsSource);
+        Assert.Equal("fixed", fieldLengthMode.SelectedItem);
         TextBox fieldLength = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "ProtocolFieldLength");
         fieldLength.Text = "2";
         fieldOffset.Text = "3";

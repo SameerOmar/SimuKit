@@ -33,6 +33,11 @@ public interface IProtocolAdapter {
     ProtocolDecodeResult Decode(TransportEnvelope completeFrame, ProtocolContext context);
     TransportEnvelope Encode(ProtocolMessage message, ProtocolContext context);
 }
+public interface ISdkInvocationAdapter : IAsyncDisposable {
+    ValueTask<string> OpenAsync(string connectionId, CancellationToken ct);
+    ValueTask<SdkInvocationResult> InvokeAsync(SdkFunctionInvocation invocation, CancellationToken ct);
+    ValueTask CloseAsync(string logicalHandle, CancellationToken ct);
+}
 public interface ISimulatorBehaviorAdapter : IAsyncDisposable {
     ValueTask InitializeAsync(SimulatorContext context, CancellationToken ct);
     ValueTask<SimulatorActionPlan> HandleMessageAsync(ProtocolMessage message, SimulatorSnapshot snapshot, CancellationToken ct);
@@ -68,6 +73,21 @@ public interface IFaultInjectionStrategy : IAsyncDisposable
 public interface IScenarioAction { ValueTask ExecuteAsync(ScenarioActionContext context, CancellationToken ct); }
 public interface IConfigurationValidator { IReadOnlyList<Diagnostic> Validate(JsonElement settings, ValidationContext context); }
 ```
+
+`ISdkInvocationAdapter` and its factory are optional public contracts for a
+portable SDK invocation extension. Function IDs are extensible strings;
+arguments use explicit typed values and input/output directions; logical
+handles are opaque strings and never native pointers. Invocation arguments are
+bounded to 256 entries, byte values to 16 MiB, strings to 1 MiB, and requested
+timeouts to ten minutes. `SdkInvocationRuntime` permits up to 1,024 distinct
+connection scopes over its lifetime by default. The contract does not define a native ABI or SDK
+history/fault policy. `SdkInvocationRuntime` in Engine manages scoped logical
+handles, serializes calls per connection, enforces the requested timeout, and
+retains bounded metadata-only history without argument or return payloads.
+Hosts may inject up to 16 `ISdkInvocationFaultStrategy` instances; strategies
+can continue, delay using the Engine clock, or return a bounded synthetic error
+before adapter invocation. Native bridge generation and profile-driven fault
+selection remain future work.
 
 `IFaultInjectionStrategy` implementations resolve from each fault's `action.plugin` identifier. Evaluation is synchronous and must not perform external I/O. The engine serializes calls per simulator, bounds returned envelopes, schedules requested delays through its scheduler, checks disconnect capability, and disposes each per-fault instance with the simulator runtime. Factories should reject invalid settings when created.
 

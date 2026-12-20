@@ -785,6 +785,82 @@ public sealed class WorkspaceViewModelTests
         Assert.Contains("decoded", viewModel.ProtocolPreviewStatus, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Graphical packet field editing preserves sequential offsets and previews the encoded layout.</summary>
+    [Fact]
+    public void ProtocolDesignerEditsAndPreviewsSequentialOffsets()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        StudioProtocolPreviewService preview = new(plugins.Catalog, TimeProvider.System);
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!, preview)
+        {
+            ProfileJson = """
+                {"protocol":{"plugin":"protocol.packet","settings":{"fields":[
+                  {"name":"command","offset":0,"type":"uint8"},
+                  {"name":"value","offsetMode":"sequential","type":"uint8"}
+                ]}}}
+                """,
+            ProtocolSampleJson = """{"command":16,"value":32}"""
+        };
+
+        viewModel.ProtocolFields[1].NameValue = "payload";
+
+        using JsonDocument profile = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement fields = profile.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields");
+        Assert.Equal("sequential", fields[1].GetProperty("offsetMode").GetString());
+        Assert.False(fields[1].TryGetProperty("offset", out _));
+        viewModel.EncodeProtocolSampleCommand.Execute(null);
+        Assert.Equal("1020", viewModel.ProtocolPreviewHex);
+    }
+
+    /// <summary>Graphical packet settings preserve payload-sized data and end-relative checksum placement in previews.</summary>
+    [Fact]
+    public void ProtocolDesignerPreviewsPayloadSizedPacketAndChecksum()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        StudioProtocolPreviewService preview = new(plugins.Catalog, TimeProvider.System);
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!, preview)
+        {
+            ProfileJson = """
+                {"protocol":{"plugin":"protocol.packet","settings":{"packetLength":10,"fields":[
+                  {"name":"length","offset":0,"type":"uint8","source":"length","lengthOf":"payload"},
+                  {"name":"payload","offset":1,"type":"bytes","length":8,"lengthMode":"payload"}
+                ],"checksum":{"algorithm":"xor8","offset":0,"offsetMode":"endRelative"}}}}
+                """,
+            ProtocolSampleJson = """{"payload":"AAEC"}"""
+        };
+
+        viewModel.EncodeProtocolSampleCommand.Execute(null);
+
+        Assert.Equal("0300010200", viewModel.ProtocolPreviewHex);
+        Assert.Contains("encoded and decoded", viewModel.ProtocolPreviewStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Graphical end-relative field placement derives packetLength when the profile did not declare it.</summary>
+    [Fact]
+    public void ProtocolDesignerCreatesPacketLengthForEndRelativeField()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        StudioProtocolPreviewService preview = new(plugins.Catalog, TimeProvider.System);
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!, preview);
+        WorkspaceProfileDocument profileDocument = new("packet.json", "packet.json", """
+                {"protocol":{"plugin":"protocol.packet","settings":{"fields":[
+                  {"name":"command","offset":0,"type":"uint8"},
+                  {"name":"tail","offset":0,"type":"uint8"}
+                ]}}}
+                """);
+        viewModel.Profiles.Add(profileDocument);
+        viewModel.SelectedProfile = profileDocument;
+        viewModel.ProtocolSampleJson = """{"command":16,"tail":32}""";
+
+        viewModel.ProtocolFields[1].OffsetModeValue = "endRelative";
+
+        using JsonDocument profile = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement settings = profile.RootElement.GetProperty("protocol").GetProperty("settings");
+        Assert.Equal(2, settings.GetProperty("packetLength").GetInt32());
+        viewModel.EncodeProtocolSampleCommand.Execute(null);
+        Assert.Equal("1020", viewModel.ProtocolPreviewHex);
+    }
+
     /// <summary>Graphical fault definitions use registered strategies and retain unknown portable profile data.</summary>
     [Fact]
     public void FaultDefinitionsSynchronizeWithRegisteredStrategiesAndPreserveUnknownData()

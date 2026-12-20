@@ -184,6 +184,55 @@ public interface IProtocolAdapterFactory : IExtensionFactory<IProtocolAdapter>
 {
 }
 
+/// <summary>Semantic role for bytes owned by either protocol encoding or transport framing.</summary>
+public enum WireByteRole
+{
+    /// <summary>Length of a protocol-level payload or message field.</summary>
+    ProtocolLength,
+    /// <summary>Length prefix added by transport framing.</summary>
+    FrameLength,
+    /// <summary>Integrity checksum value.</summary>
+    Checksum,
+    /// <summary>Frame start marker.</summary>
+    StartMarker,
+    /// <summary>Frame end marker.</summary>
+    EndMarker,
+    /// <summary>Protocol or transport header bytes.</summary>
+    Header
+}
+
+/// <summary>Optional declaration of semantic wire bytes owned by an adapter.</summary>
+public interface IWireByteOwnership
+{
+    /// <summary>Roles whose bytes this adapter writes or consumes as part of its encoding.</summary>
+    IReadOnlySet<WireByteRole> OwnedWireByteRoles { get; }
+}
+
+/// <summary>Portable SDK invocation adapter; native pointers and ABI-specific types stay in its implementation.</summary>
+public interface ISdkInvocationAdapter : IAsyncDisposable
+{
+    /// <summary>Opens a logical SDK connection and returns an opaque, non-native handle.</summary>
+    ValueTask<string> OpenAsync(string connectionId, CancellationToken cancellationToken);
+
+    /// <summary>Invokes one typed SDK function. Implementations honor the invocation timeout and cancellation.</summary>
+    ValueTask<SdkInvocationResult> InvokeAsync(SdkFunctionInvocation invocation, CancellationToken cancellationToken);
+
+    /// <summary>Closes a logical SDK connection.</summary>
+    ValueTask CloseAsync(string logicalHandle, CancellationToken cancellationToken);
+}
+
+/// <summary>Creates per-scope SDK invocation adapters.</summary>
+public interface ISdkInvocationAdapterFactory : IExtensionFactory<ISdkInvocationAdapter>
+{
+}
+
+/// <summary>Evaluates one generic SDK invocation for deterministic fault injection.</summary>
+public interface ISdkInvocationFaultStrategy
+{
+    /// <summary>Returns a bounded delay, synthetic error, or continue decision.</summary>
+    SdkInvocationFaultDecision Evaluate(SdkFunctionInvocation invocation);
+}
+
 /// <summary>Declarative changes and outbound work proposed by a behavior adapter.</summary>
 public sealed record SimulatorActionPlan(
     string? TransitionTo = null,

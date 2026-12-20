@@ -104,6 +104,27 @@
       ],
       "additionalProperties": false
     },
+    "communication": {
+      "type": "object",
+      "properties": {
+        "acknowledgmentCommands": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "negativeAcknowledgmentCommands": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "acknowledgmentTimeoutMs": { "type": "integer", "minimum": 1, "maximum": 600000, "default": 1000 },
+        "maximumRetries": { "type": "integer", "minimum": 0, "maximum": 100, "default": 2 },
+        "maximumPendingExchanges": { "type": "integer", "minimum": 1, "maximum": 65536, "default": 1024 }
+      },
+      "additionalProperties": false
+    },
     "behavior": {
       "type": "object",
       "properties": {

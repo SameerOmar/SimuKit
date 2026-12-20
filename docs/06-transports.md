@@ -110,25 +110,65 @@ OS endpoint and is not a serial fallback. See [reference plugin usage](reference
 
 `SimuKit.Reference` implements `protocol.binary`, strict seven-bit
 `protocol.ascii`, and configurable `protocol.packet`, plus pass-through,
-fixed, delimiter, escaped-delimiter, length-prefix and time-gap framers. These
+fixed, delimiter, escaped-delimiter, length-prefix, time-gap, and composite framers. These
 are generic building blocks and do not claim vendor protocol compatibility.
 
 P10 schemas are `protocol-packet-settings.schema.json`,
 `framing-length-prefix-settings.schema.json`,
 `framing-time-gap-settings.schema.json`, and
-`framing-escaped-delimiter-settings.schema.json`. Packet fields use fixed
+`framing-escaped-delimiter-settings.schema.json`, and
+`framing-composite-settings.schema.json`. Packet fields use fixed
 offsets and widths; supported values are signed/unsigned 8/16/32-bit integers,
 fixed-length hex, Base64 bytes, and strict ASCII. Layouts are bounded to 1 MiB,
 reject duplicate names and overlapping fields, and use checked integer
-conversion. `source` defaults to `payload`; `constant` fields write a validated
+conversion. `offsetMode` defaults to `absolute` for compatibility; `sequential`
+places a field after the preceding occupied range, `relative` places it after an
+earlier named field plus a non-negative displacement, and `endRelative` places
+it a configured distance before `packetLength`. Sequential fields omit `offset`;
+other modes use `offset` as a byte position or mode-specific displacement.
+Relative anchors must be declared earlier, and construction rejects overlaps
+and out-of-bound calculations. `source` defaults to `payload`; `constant` fields write a validated
 numeric or string `constantValue`, and unsigned `length` fields write and verify
-the configured encoded byte length of the referenced `lengthOf` field. These
-source options are optional, so prior packet definitions keep their payload
-behavior. Optional checksums are `sum8`, `xor8`, `crc16-modbus` and
+the encoded byte length of the referenced `lengthOf` field. `lengthMode: payload`
+is available for one final `hex`, `bytes`, or `ascii` field; its `length` is a
+maximum, and `packetLength` bounds the largest encoded packet. A length source
+referencing that field uses its actual encoded size. A checksum after a
+payload-sized field must use `offsetMode: endRelative`, where `offset` is the
+distance from the end of the encoded packet; its maximum placement is validated
+against `packetLength`. These source options are optional, so prior packet
+definitions keep their payload behavior. Optional checksums are `sum8`, `xor8`, `crc16-modbus` and
 `crc32-iso`; checksum bytes are excluded from calculation and default to
 little-endian representation. `crc` additionally accepts widths 8, 16, or 32,
 polynomial, initial value, input/output reflection, xor-out, byte order, and an
 optional coverage range; all values are checked to fit the selected width.
+
+Example for a bounded variable payload, byte-count field, and trailing XOR byte:
+
+```json
+{
+  "packetLength": 259,
+  "fields": [
+    { "name": "payloadLength", "offset": 0, "type": "uint16", "source": "length", "lengthOf": "payload" },
+    { "name": "payload", "offsetMode": "sequential", "type": "bytes", "length": 256, "lengthMode": "payload" }
+  ],
+  "checksum": { "algorithm": "xor8", "offset": 0, "offsetMode": "endRelative" }
+}
+```
+
+The JSON message carries `payload` as a Base64 string. The `payloadLength` value
+is calculated from the decoded byte count; the checksum follows the actual
+payload at the configured packet end. The 259-byte packet limit covers the
+two-byte length, up to 256 payload bytes, and one checksum byte.
+
+For profiles with multiple packet shapes, replace the top-level `fields` array
+with `layouts`. Each layout has a unique name, a numeric or string discriminator
+field/value, and optional `direction` (`request`, `response`, or `both`). Encode
+selects by the payload's `$layout` property or a uniquely matching discriminator;
+decode checks every candidate layout and returns `$layout` in decoded JSON. When
+`ProtocolMessage.Metadata` includes `direction`, encode checks it against the
+selected layout. A discriminator must name a field in that layout. At most 64
+layouts are accepted, nested layouts are rejected, and an ambiguous decode
+returns `PACKET_LAYOUT_AMBIGUOUS` instead of choosing by registration order.
 
 Length prefixes support 1, 2, or 4-byte lengths, offset, byte order, and a flag
 for whether the prefix itself is included in the declared length. Escaped
@@ -139,6 +179,47 @@ idle-frame timeout; Engine races the next transport read against that timeout
 and flushes buffered data when the configured gap elapses. A later chunk can
 also reveal a gap directly. Invalid prefixes and overlong input return
 progress-making invalid results so the engine can resynchronize.
+
+`framing.composite` combines up to 64 named frame definitions. A `control`
+definition matches an exact standalone HEX byte sequence such as ACK (`06`),
+NAK (`15`), or EOT (`04`). A `frame` definition delegates fixed-length,
+length-prefix, escaped-delimiter, or another registered framing implementation
+to its existing adapter; optional constant start/end markers wrap that child
+frame. `priority` resolves a complete control/data prefix collision. Equal
+priority matches are rejected as invalid, and an incomplete higher-priority
+candidate keeps the input buffered rather than allowing a shorter candidate to
+win. Invalid input advances at least one byte; partial markers and child frames
+remain buffered; the engine can repeatedly call the adapter to drain coalesced
+frames. `outboundFrame` selects the one data definition used for outbound
+payloads; standalone controls continue to use the behavior raw-send path.
+
+For composite framing, the framing layer owns any configured start/end markers
+and any length bytes generated by its delegated framing adapter. The protocol
+layer owns protocol command, payload, and checksum fields. Adapters may declare
+semantic roles through `IWireByteOwnership`; the packet adapter reports generated
+protocol lengths and checksums automatically and packet fields may declare
+`wireRole` for frame lengths, headers, or markers. Framing adapters report frame
+lengths and markers. Engine rejects overlapping protocol/framing roles before
+transport startup when both adapters expose this contract. Third-party adapters
+that omit the optional contract remain responsible for documenting their byte
+ownership. Composite framing does not calculate protocol checksums.
+
+```json
+{
+  "maximumFrameSize": 1024,
+  "outboundFrame": "binary-data",
+  "frames": [
+    { "name": "ack", "type": "control", "bytes": "06", "priority": 20 },
+    { "name": "nak", "type": "control", "bytes": "15", "priority": 20 },
+    { "name": "eot", "type": "control", "bytes": "04", "priority": 20 },
+    {
+      "name": "binary-data", "type": "frame", "adapter": "framing.length-prefix",
+      "settings": { "lengthFieldWidth": 2, "byteOrder": "bigEndian", "maximumFrameSize": 1020 },
+      "startMarker": "F2", "endMarker": "03", "maximumFrameSize": 1024
+    }
+  ]
+}
+```
 
 ## P07 serial transport
 

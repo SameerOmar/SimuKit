@@ -622,7 +622,24 @@ public sealed class SimulationConfigurationLoader
             CreateSelection(simulator.GetProperty("protocol")),
             CreateSelection(simulator.GetProperty("behavior")),
             simulator.TryGetProperty("framing", out JsonElement framing) ? CreateSelection(framing) : null,
-            enabled);
+            enabled,
+            simulator.TryGetProperty("communication", out JsonElement communication) ? CreateCommunicationSettings(communication) : CommunicationSessionSettings.Default);
+    }
+
+    private static CommunicationSessionSettings CreateCommunicationSettings(JsonElement communication)
+    {
+        static ImmutableArray<string> ReadCommands(JsonElement settings, string propertyName)
+        {
+            if (!settings.TryGetProperty(propertyName, out JsonElement commands)) return [];
+            return commands.EnumerateArray().Select(command => command.GetString()!).ToImmutableArray();
+        }
+
+        return new CommunicationSessionSettings(
+            ReadCommands(communication, "acknowledgmentCommands"),
+            ReadCommands(communication, "negativeAcknowledgmentCommands"),
+            communication.TryGetProperty("acknowledgmentTimeoutMs", out JsonElement timeout) ? timeout.GetInt32() : 1000,
+            communication.TryGetProperty("maximumRetries", out JsonElement retries) ? retries.GetInt32() : 2,
+            communication.TryGetProperty("maximumPendingExchanges", out JsonElement pending) ? pending.GetInt32() : 1024);
     }
 
     private static PluginSelection CreateSelection(JsonElement selection)

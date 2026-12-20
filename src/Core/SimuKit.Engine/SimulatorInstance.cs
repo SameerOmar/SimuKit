@@ -74,6 +74,32 @@ public sealed class SimulatorInstance
         return _session.GetRuntime(_simulatorId).ResetAsync(cancellationToken);
     }
 
+    /// <summary>Sends already protocol-encoded request bytes through the transport and retries until acknowledged.</summary>
+    /// <remarks>The caller routes decoded ACK/NAK messages to the matching acknowledgment method.</remarks>
+    public ValueTask<CommunicationAcknowledgmentResult> SendWithAcknowledgmentAsync(
+        string connectionId, string correlationId, ReadOnlyMemory<byte> encodedRequest, TimeSpan timeout, int maximumRetries,
+        CancellationToken cancellationToken = default)
+    {
+        _session.EnsureRunning();
+        return _session.GetRuntime(_simulatorId).SendWithAcknowledgmentAsync(connectionId, correlationId, encodedRequest, timeout, maximumRetries, cancellationToken);
+    }
+
+    /// <summary>Sends encoded request bytes using the Simulator profile's acknowledgment timeout and retry settings.</summary>
+    public ValueTask<CommunicationAcknowledgmentResult> SendWithAcknowledgmentAsync(
+        string connectionId, string correlationId, ReadOnlyMemory<byte> encodedRequest, CancellationToken cancellationToken = default)
+    {
+        _session.EnsureRunning();
+        return _session.GetRuntime(_simulatorId).SendWithAcknowledgmentAsync(connectionId, correlationId, encodedRequest, cancellationToken);
+    }
+
+    /// <summary>Completes a pending exchange with an acknowledgment for one transport connection.</summary>
+    public bool AcknowledgeCommunication(string connectionId, string correlationId)
+        => _session.GetRuntime(_simulatorId).AcknowledgeCommunication(connectionId, correlationId);
+
+    /// <summary>Completes a pending exchange with a negative acknowledgment for one transport connection.</summary>
+    public bool RejectCommunication(string connectionId, string correlationId)
+        => _session.GetRuntime(_simulatorId).RejectCommunication(connectionId, correlationId);
+
     /// <summary>Sets a declared runtime variable through the per-simulator actor.</summary>
     /// <remarks>The JSON value must retain the variable's type; an initially null value may be initialized once.</remarks>
     public ValueTask SetVariableAsync(string name, JsonElement value, CancellationToken cancellationToken = default)

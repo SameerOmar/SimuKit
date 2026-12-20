@@ -29,6 +29,7 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
     private readonly CancellationTokenSource _lifetime;
     private readonly Channel<ActorCommand> _mailbox;
     private readonly OutboundScheduler _outbox;
+    private readonly CommunicationSessionCoordinator _communicationSessions;
     private readonly ScheduledEventScheduler _scheduledEvents;
     private readonly ProtocolContext _protocolContext;
     private readonly FramingContext _framingContext;
@@ -87,6 +88,8 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
         _snapshot = new SimulatorSnapshot(definition.Id, _initialState, _initialVariables);
         _protocolContext = new ProtocolContext(definition.Id, definition.Protocol.Settings.Clone());
         _framingContext = new FramingContext(definition.Id, definition.Framing?.Settings.Clone() ?? EmptyObject());
+        _communicationSessions = new CommunicationSessionCoordinator(options.TimeProvider,
+            maximumPendingExchanges: definition.Communication.MaximumPendingExchanges);
         _outbox = new OutboundScheduler(
             transport,
             options,
@@ -151,6 +154,7 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
             }
 
             protocol = resolver.Create<IProtocolAdapter>(definition.Protocol.PluginId, definition.Protocol.Settings, extensionContext);
+            ValidateWireByteOwnership(sessionId, definition.Id, framing, protocol);
             behavior = resolver.Create<ISimulatorBehaviorAdapter>(definition.Behavior.PluginId, definition.Behavior.Settings, extensionContext);
             foreach (string pluginId in EnumeratePostCommitActionPluginIds(profileDocument).Distinct(StringComparer.Ordinal))
             {
@@ -221,7 +225,51 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
         ResetCommand command = new ResetCommand(cancellationToken);
         await WriteCommandAsync(command, cancellationToken).ConfigureAwait(false);
         await command.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _communicationSessions.ResetAll();
     }
+
+    public ValueTask<CommunicationAcknowledgmentResult> SendWithAcknowledgmentAsync(
+        string connectionId, string correlationId, ReadOnlyMemory<byte> encodedRequest, TimeSpan timeout, int maximumRetries,
+        CancellationToken cancellationToken)
+    {
+        long exchangeGeneration = Generation;
+        return _communicationSessions.SendUntilAcknowledgedAsync(connectionId, correlationId, encodedRequest,
+            (request, token) => EnqueueCommunicationRequestAsync(connectionId, correlationId, request, exchangeGeneration, token),
+            timeout, maximumRetries, cancellationToken);
+    }
+
+    public ValueTask<CommunicationAcknowledgmentResult> SendWithAcknowledgmentAsync(
+        string connectionId, string correlationId, ReadOnlyMemory<byte> encodedRequest, CancellationToken cancellationToken)
+    {
+        CommunicationSessionSettings settings = _definition.Communication;
+        return SendWithAcknowledgmentAsync(connectionId, correlationId, encodedRequest,
+            TimeSpan.FromMilliseconds(settings.AcknowledgmentTimeoutMilliseconds), settings.MaximumRetries, cancellationToken);
+    }
+
+    private async ValueTask EnqueueCommunicationRequestAsync(string connectionId, string correlationId, ReadOnlyMemory<byte> request,
+        long generation, CancellationToken cancellationToken)
+    {
+        ReadOnlyMemory<byte> payload = request;
+        if (_framing is not null)
+        {
+            await _framingGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                payload = _framing.Frame(request, _framingContext).ToArray();
+            }
+            finally
+            {
+                _framingGate.Release();
+            }
+        }
+
+        TransportEnvelope envelope = new(Endpoint.Address, payload.Span, connectionId, correlationId);
+        await _outbox.EnqueueAsync(envelope, TimeSpan.Zero, generation, cancellationToken).ConfigureAwait(false);
+    }
+
+    public bool AcknowledgeCommunication(string connectionId, string correlationId) => _communicationSessions.Acknowledge(connectionId, correlationId);
+
+    public bool RejectCommunication(string connectionId, string correlationId) => _communicationSessions.Reject(connectionId, correlationId);
 
     public async ValueTask SetVariableAsync(string name, JsonElement value, CancellationToken cancellationToken)
     {
@@ -254,6 +302,8 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
             _lifetime.Cancel();
         }
         catch (AggregateException) { _trace.Record("CancellationCallbackFailed", SimulatorId); }
+
+        _communicationSessions.ResetAll();
 
         _mailbox.Writer.TryComplete();
 
@@ -531,12 +581,51 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
             return;
         }
 
-        MessageCommand command = new MessageCommand(decoded.Message);
+        ProtocolMessage message = decoded.Message;
+        if (envelope.ConnectionId is { Length: > 0 } connectionId)
+        {
+            CommunicationSessionSettings settings = _definition.Communication;
+            if (settings.AcknowledgmentCommands.Contains(message.Command, StringComparer.Ordinal))
+            {
+                _communicationSessions.AcknowledgeNext(connectionId);
+            }
+            else if (settings.NegativeAcknowledgmentCommands.Contains(message.Command, StringComparer.Ordinal))
+            {
+                _communicationSessions.RejectNext(connectionId);
+            }
+
+            message = message with { Metadata = message.Metadata.SetItem("simukit.connectionId", connectionId) };
+        }
+
+        MessageCommand command = new MessageCommand(message);
         try
         {
             await _mailbox.Writer.WriteAsync(command, cancellationToken).ConfigureAwait(false);
         }
         catch (ChannelClosedException) { }
+    }
+
+    private static void ValidateWireByteOwnership(Guid sessionId, string simulatorId, IFramingAdapter? framing, IProtocolAdapter protocol)
+    {
+        if (framing is not IWireByteOwnership framingOwnership || protocol is not IWireByteOwnership protocolOwnership)
+        {
+            return;
+        }
+
+        WireByteRole[] conflicts = framingOwnership.OwnedWireByteRoles
+            .Intersect(protocolOwnership.OwnedWireByteRoles)
+            .OrderBy(role => role)
+            .ToArray();
+        if (conflicts.Length == 0)
+        {
+            return;
+        }
+
+        string roles = string.Join(", ", conflicts);
+        Diagnostic diagnostic = new("CFG_BYTE_OWNERSHIP_CONFLICT", DiagnosticSeverity.Error,
+            $"Framing and protocol adapters both claim wire byte roles: {roles}.", JsonPointer: "/framing", SessionId: sessionId, SimulatorId: simulatorId);
+        throw new SimulationEngineException("CFG_BYTE_OWNERSHIP_CONFLICT",
+            "Framing and protocol byte ownership overlaps; choose one layer for each shared wire role.", [diagnostic]);
     }
 
     private async Task ProcessActorAsync()
@@ -628,6 +717,7 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
             await _behavior.ResetAsync(linked.Token).ConfigureAwait(false);
             _faults.Reset();
             long generation = Interlocked.Increment(ref _generation);
+            _outbox.NotifyGenerationChanged();
             SimulatorSnapshot reset = new SimulatorSnapshot(SimulatorId, _initialState, _initialVariables, Snapshot.Revision + 1);
             Volatile.Write(ref _snapshot, reset);
             _trace.Record("SimulatorReset", SimulatorId, revision: reset.Revision);

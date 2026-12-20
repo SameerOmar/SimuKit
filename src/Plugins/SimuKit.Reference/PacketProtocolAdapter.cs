@@ -14,15 +14,32 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.Reference;
 
-internal sealed class PacketProtocolAdapter : IProtocolAdapter
+internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnership
 {
     private const int MaximumPacketBytes = 1024 * 1024;
     private readonly ImmutableArray<PacketField> _fields;
     private readonly Checksum? _checksum;
+    private readonly PacketField? _payloadSizedField;
     private readonly int _packetLength;
+    private readonly ImmutableDictionary<string, NamedLayout>? _layouts;
+    private readonly ImmutableHashSet<WireByteRole> _wireByteRoles;
+
+    public IReadOnlySet<WireByteRole> OwnedWireByteRoles => _wireByteRoles;
 
     public PacketProtocolAdapter(JsonElement settings)
     {
+        if (settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty("layouts", out JsonElement layoutsElement))
+        {
+            _fields = ImmutableArray<PacketField>.Empty;
+            _checksum = null;
+            _payloadSizedField = null;
+            _packetLength = 0;
+            _layouts = ParseLayouts(layoutsElement, settings);
+            _wireByteRoles = _layouts.Values.SelectMany(layout => layout.Adapter.OwnedWireByteRoles).ToImmutableHashSet();
+            return;
+        }
+
+        _layouts = null;
         if (settings.ValueKind != JsonValueKind.Object || !settings.TryGetProperty("fields", out JsonElement fields) || fields.ValueKind != JsonValueKind.Array || fields.GetArrayLength() == 0)
         {
             throw new ArgumentException("protocol.packet requires a non-empty fields array.", nameof(settings));
@@ -30,7 +47,13 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
 
         ImmutableArray<PacketField>.Builder fieldBuilder = ImmutableArray.CreateBuilder<PacketField>();
         HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<WireByteRole> wireByteRoles = [];
         List<(int Start, int End)> occupied = new List<(int Start, int End)>();
+        int configuredPacketLength = settings.TryGetProperty("packetLength", out JsonElement declaredLength)
+            ? declaredLength.ValueKind == JsonValueKind.Number && declaredLength.TryGetInt32(out int parsedLength) && parsedLength is > 0 and <= MaximumPacketBytes
+                ? parsedLength : throw new ArgumentException("packetLength must be between 1 byte and 1 MiB.", nameof(settings))
+            : 0;
+        int sequentialOffset = 0;
         foreach (JsonElement item in fields.EnumerateArray())
         {
             string name = RequiredString(item, "name");
@@ -39,8 +62,11 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 throw new ArgumentException($"Duplicate packet field '{name}'.", nameof(settings));
             }
 
-            int offset = RequiredInt(item, "offset", 0, MaximumPacketBytes);
             string type = RequiredString(item, "type");
+            string lengthMode = item.TryGetProperty("lengthMode", out JsonElement lengthModeElement) && lengthModeElement.ValueKind == JsonValueKind.String
+                ? lengthModeElement.GetString()! : "fixed";
+            if (lengthMode is not ("fixed" or "payload"))
+                throw new ArgumentException($"Packet field '{name}' has an unsupported lengthMode.", nameof(settings));
             int length = type switch
             {
                 "uint8" or "int8" => 1,
@@ -49,6 +75,45 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 "hex" or "ascii" or "bytes" => RequiredInt(item, "length", 1, MaximumPacketBytes),
                 _ => throw new ArgumentException($"Unsupported packet field type '{type}'.", nameof(settings))
             };
+            string offsetMode = item.TryGetProperty("offsetMode", out JsonElement modeElement) && modeElement.ValueKind == JsonValueKind.String
+                ? modeElement.GetString()! : "absolute";
+            int offset;
+            if (offsetMode == "sequential")
+            {
+                if (item.TryGetProperty("offset", out _) || item.TryGetProperty("relativeTo", out _))
+                    throw new ArgumentException($"Sequential packet field '{name}' cannot define offset or relativeTo.", nameof(settings));
+                offset = sequentialOffset;
+            }
+            else if (offsetMode == "relative")
+            {
+                if (item.TryGetProperty("offsetMode", out _) && !item.TryGetProperty("offset", out _))
+                    throw new ArgumentException($"Relative packet field '{name}' requires offset displacement.", nameof(settings));
+                string relativeTo = RequiredString(item, "relativeTo");
+                PacketField anchor = fieldBuilder.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, relativeTo))
+                    ?? throw new ArgumentException($"Relative packet field '{name}' must reference an earlier field.", nameof(settings));
+                int displacement = RequiredInt(item, "offset", 0, MaximumPacketBytes);
+                offset = checked(anchor.Offset + anchor.Length + displacement);
+            }
+            else if (offsetMode == "endRelative")
+            {
+                if (item.TryGetProperty("relativeTo", out _))
+                    throw new ArgumentException($"End-relative packet field '{name}' cannot define relativeTo.", nameof(settings));
+                if (configuredPacketLength == 0)
+                    throw new ArgumentException($"End-relative packet field '{name}' requires packetLength.", nameof(settings));
+                int distanceFromEnd = RequiredInt(item, "offset", 0, MaximumPacketBytes);
+                offset = checked(configuredPacketLength - distanceFromEnd - length);
+                if (offset < 0) throw new ArgumentException($"End-relative packet field '{name}' is outside packetLength.", nameof(settings));
+            }
+            else if (offsetMode == "absolute")
+            {
+                if (item.TryGetProperty("relativeTo", out _))
+                    throw new ArgumentException($"Absolute packet field '{name}' cannot define relativeTo.", nameof(settings));
+                offset = RequiredInt(item, "offset", 0, MaximumPacketBytes);
+            }
+            else
+            {
+                throw new ArgumentException($"Packet field '{name}' has an unsupported offsetMode '{offsetMode}'.", nameof(settings));
+            }
             int end = checked(offset + length);
             if (end > MaximumPacketBytes || occupied.Any(range => offset < range.End && end > range.Start))
             {
@@ -56,6 +121,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
             }
 
             occupied.Add((offset, end));
+            sequentialOffset = Math.Max(sequentialOffset, end);
             string? byteOrder = item.TryGetProperty("byteOrder", out JsonElement order) ? order.GetString() : "bigEndian";
             if (byteOrder is not ("bigEndian" or "littleEndian"))
             {
@@ -98,7 +164,19 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 throw new ArgumentException($"Packet field '{name}' may only define lengthOf when source is length.", nameof(settings));
             }
 
-            fieldBuilder.Add(new PacketField(name, offset, length, type, byteOrder == "bigEndian", source, constantValue, lengthOf));
+            bool payloadSized = lengthMode == "payload";
+            if (payloadSized && (source != "payload" || type is not ("hex" or "ascii" or "bytes")))
+                throw new ArgumentException($"Payload-sized field '{name}' must use payload source and hex, ascii, or bytes type.", nameof(settings));
+            if (item.TryGetProperty("wireRole", out JsonElement roleElement))
+            {
+                WireByteRole role = ParseWireRole(roleElement, name);
+                if (source == "length" && role is not (WireByteRole.ProtocolLength or WireByteRole.FrameLength))
+                    throw new ArgumentException($"Generated length field '{name}' must declare a length wireRole.", nameof(settings));
+                wireByteRoles.Add(role);
+            }
+
+            if (source == "length" && !item.TryGetProperty("wireRole", out _)) wireByteRoles.Add(WireByteRole.ProtocolLength);
+            fieldBuilder.Add(new PacketField(name, offset, length, type, byteOrder == "bigEndian", source, constantValue, lengthOf, payloadSized));
         }
 
         if (settings.TryGetProperty("checksum", out JsonElement checksumElement) && checksumElement.ValueKind != JsonValueKind.Null)
@@ -118,7 +196,15 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
             }
 
             int offset = RequiredInt(checksumElement, "offset", 0, MaximumPacketBytes);
-            if (occupied.Any(range => offset < range.End && offset + width > range.Start))
+            bool offsetFromEnd = checksumElement.TryGetProperty("offsetMode", out JsonElement checksumOffsetMode)
+                && checksumOffsetMode.ValueKind == JsonValueKind.String && checksumOffsetMode.GetString() == "endRelative";
+            if (checksumElement.TryGetProperty("offsetMode", out checksumOffsetMode)
+                && (checksumOffsetMode.ValueKind != JsonValueKind.String || checksumOffsetMode.GetString() is not ("absolute" or "endRelative")))
+                throw new ArgumentException("Checksum offsetMode must be absolute or endRelative.", nameof(settings));
+            int checksumOffset = offsetFromEnd
+                ? configuredPacketLength > 0 ? checked(configuredPacketLength - offset - width) : throw new ArgumentException("End-relative checksum requires packetLength.", nameof(settings))
+                : offset;
+            if (checksumOffset < 0 || occupied.Any(range => checksumOffset < range.End && checksumOffset + width > range.Start))
             {
                 throw new ArgumentException("Checksum field overlaps a packet field.", nameof(settings));
             }
@@ -143,11 +229,21 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 throw new ArgumentException("CRC polynomial must be nonzero.", nameof(settings));
             }
 
-            _checksum = new Checksum(algorithm, offset, width, bigEndian, crcWidth, polynomial, initial, reflectInput, reflectOutput, xorOut, coverageStart, coverageLength);
-            occupied.Add((offset, offset + width));
+            _checksum = new Checksum(algorithm, offset, width, bigEndian, offsetFromEnd, crcWidth, polynomial, initial, reflectInput, reflectOutput, xorOut, coverageStart, coverageLength);
+            wireByteRoles.Add(WireByteRole.Checksum);
+            occupied.Add((checksumOffset, checksumOffset + width));
         }
 
         _fields = fieldBuilder.ToImmutable();
+        _wireByteRoles = wireByteRoles.ToImmutableHashSet();
+        PacketField[] payloadSizedFields = _fields.Where(static field => field.PayloadSized).ToArray();
+        if (payloadSizedFields.Length > 1)
+            throw new ArgumentException("A packet layout may contain at most one payload-sized field.", nameof(settings));
+        _payloadSizedField = payloadSizedFields.SingleOrDefault();
+        if (_payloadSizedField is { } variableField && _fields.Any(field => !ReferenceEquals(field, variableField) && field.Offset >= variableField.Offset + variableField.Length))
+            throw new ArgumentException($"Payload-sized field '{variableField.Name}' must be the final packet field.", nameof(settings));
+        if (_payloadSizedField is not null && _checksum is { OffsetFromEnd: false })
+            throw new ArgumentException("A payload-sized field with a checksum requires an end-relative checksum position.", nameof(settings));
         foreach (PacketField field in _fields)
         {
             if (field.Source == "constant")
@@ -171,11 +267,15 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 }
             }
         }
-        _packetLength = occupied.Count == 0 ? 0 : occupied.Max(range => range.End);
+        int inferredPacketLength = occupied.Count == 0 ? 0 : occupied.Max(range => range.End);
+        _packetLength = configuredPacketLength != 0 && (_payloadSizedField is not null || _checksum is { OffsetFromEnd: true })
+            ? configuredPacketLength : inferredPacketLength;
         if (_packetLength is <= 0 or > MaximumPacketBytes)
         {
             throw new ArgumentException("Packet layout must be between 1 byte and 1 MiB.", nameof(settings));
         }
+        if (configuredPacketLength != 0 && inferredPacketLength > configuredPacketLength)
+            throw new ArgumentException("Configured packetLength is smaller than the maximum configured field and checksum extent.", nameof(settings));
 
         if (_checksum is { CoverageLength: { } boundedCoverageLength } checksum && (checksum.CoverageStart + boundedCoverageLength > _packetLength))
         {
@@ -196,7 +296,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
             }
         }
 
-        if (settings.TryGetProperty("packetLength", out JsonElement configuredLength) && (configuredLength.ValueKind != JsonValueKind.Number || configuredLength.GetInt32() != _packetLength))
+        if (configuredPacketLength != 0 && _payloadSizedField is null && _checksum is not { OffsetFromEnd: true } && configuredPacketLength != _packetLength)
         {
             throw new ArgumentException("packetLength must equal the end offset of the configured fields.", nameof(settings));
         }
@@ -205,8 +305,34 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
     public ProtocolDecodeResult Decode(TransportEnvelope completeFrame, ProtocolContext context)
     {
         ArgumentNullException.ThrowIfNull(completeFrame);
+        if (_layouts is not null)
+        {
+            List<(NamedLayout Layout, ProtocolMessage Message)> matches = new();
+            foreach (NamedLayout layout in _layouts.Values)
+            {
+                ProtocolDecodeResult candidate = layout.Adapter.Decode(completeFrame, context);
+                if (candidate.Status != ProtocolDecodeStatus.Valid || candidate.Message is null
+                    || !candidate.Message.Payload.TryGetProperty(layout.DiscriminatorField, out JsonElement discriminator)
+                    || !JsonValuesEqual(discriminator, layout.DiscriminatorValue))
+                    continue;
+
+                JsonObject layoutPayload = JsonNode.Parse(candidate.Message.Payload.GetRawText()) as JsonObject ?? new JsonObject();
+                layoutPayload["$layout"] = layout.Name;
+                using JsonDocument document = JsonDocument.Parse(layoutPayload.ToJsonString());
+                ProtocolMessage message = candidate.Message with { Payload = document.RootElement.Clone() };
+                matches.Add((layout, message));
+            }
+
+            return matches.Count switch
+            {
+                1 => new ProtocolDecodeResult(ProtocolDecodeStatus.Valid, matches[0].Message),
+                0 => new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LAYOUT_UNMATCHED"),
+                _ => new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LAYOUT_AMBIGUOUS")
+            };
+        }
+
         ReadOnlySpan<byte> bytes = completeFrame.Payload.AsSpan();
-        if (bytes.Length != _packetLength)
+        if (_payloadSizedField is null ? bytes.Length != _packetLength : bytes.Length > _packetLength || bytes.Length < _payloadSizedField.Offset)
         {
             return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LENGTH_INVALID");
         }
@@ -221,8 +347,12 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
         {
             foreach (PacketField field in _fields)
             {
-                ReadOnlySpan<byte> fieldBytes = bytes.Slice(field.Offset, field.Length);
-                JsonNode? decodedValue = DecodeField(fieldBytes, field);
+                int fieldLength = field.PayloadSized ? GetPayloadSizedLength(bytes.Length, field) : field.Length;
+                if (fieldLength < 0 || fieldLength > field.Length || field.Offset > bytes.Length - fieldLength)
+                    return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LENGTH_INVALID");
+                ReadOnlySpan<byte> fieldBytes = bytes.Slice(field.Offset, fieldLength);
+                PacketField effectiveField = field.PayloadSized ? field with { Length = fieldLength } : field;
+                JsonNode? decodedValue = DecodeField(fieldBytes, effectiveField);
                 if (field.Source == "constant")
                 {
                     byte[] expected = new byte[field.Length];
@@ -235,7 +365,8 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 else if (field.Source == "length")
                 {
                     PacketField target = _fields.First(candidate => StringComparer.Ordinal.Equals(candidate.Name, field.LengthOf));
-                    if (ReadUnsignedField(fieldBytes, field) != target.Length)
+                    int expectedLength = target.PayloadSized ? GetPayloadSizedLength(bytes.Length, target) : target.Length;
+                    if (ReadUnsignedField(fieldBytes, field) != expectedLength)
                     {
                         return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_FIELD_INVALID");
                     }
@@ -257,14 +388,50 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
     public TransportEnvelope Encode(ProtocolMessage message, ProtocolContext context)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (_layouts is not null)
+        {
+            NamedLayout layout = SelectLayout(message);
+            if (message.Metadata.TryGetValue("direction", out string? direction)
+                && layout.Direction != "both" && !StringComparer.OrdinalIgnoreCase.Equals(layout.Direction, direction))
+                throw new ArgumentException($"Packet layout '{layout.Name}' is configured for {layout.Direction} traffic, not {direction}.", nameof(message));
+            if (message.Payload.TryGetProperty(layout.DiscriminatorField, out JsonElement suppliedDiscriminator)
+                && !JsonValuesEqual(suppliedDiscriminator, layout.DiscriminatorValue))
+                throw new ArgumentException($"Payload discriminator does not match packet layout '{layout.Name}'.", nameof(message));
+            return layout.Adapter.Encode(message, context);
+        }
+
         if (message.Payload.ValueKind != JsonValueKind.Object)
         {
             throw new ArgumentException("protocol.packet payload must be a JSON object.", nameof(message));
         }
 
-        byte[] bytes = new byte[_packetLength];
+        Dictionary<string, int> encodedLengths = new(StringComparer.Ordinal);
+        byte[]? variableBytes = null;
+        if (_payloadSizedField is { } variableField)
+        {
+            if (!message.Payload.TryGetProperty(variableField.Name, out JsonElement variableValue))
+                throw new ArgumentException($"Packet payload is missing field '{variableField.Name}'.", nameof(message));
+            variableBytes = EncodePayloadSizedField(variableValue, variableField);
+            encodedLengths[variableField.Name] = variableBytes.Length;
+        }
+
+        int packetLength = _packetLength;
+        if (_payloadSizedField is { } sizedField)
+        {
+            int requiredLength = checked(sizedField.Offset + variableBytes!.Length + (_checksum?.Width ?? 0) + (_checksum is { OffsetFromEnd: true } endChecksum ? endChecksum.Offset : 0));
+            packetLength = Math.Max(requiredLength, _fields.Where(field => !field.PayloadSized).Select(static field => field.Offset + field.Length).DefaultIfEmpty(0).Max());
+            if (packetLength > _packetLength)
+                throw new ArgumentException("Encoded payload exceeds configured packetLength.", nameof(message));
+        }
+
+        byte[] bytes = new byte[packetLength];
         foreach (PacketField field in _fields)
         {
+            if (field.PayloadSized)
+            {
+                variableBytes!.CopyTo(bytes, field.Offset);
+                continue;
+            }
             JsonElement value;
             if (field.Source == "constant")
             {
@@ -273,7 +440,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
             else if (field.Source == "length")
             {
                 PacketField target = _fields.First(candidate => StringComparer.Ordinal.Equals(candidate.Name, field.LengthOf));
-                EncodeUnsigned(target.Length, bytes.AsSpan(field.Offset, field.Length), field);
+                EncodeUnsigned(encodedLengths.TryGetValue(target.Name, out int encodedLength) ? encodedLength : target.Length, bytes.AsSpan(field.Offset, field.Length), field);
                 continue;
             }
             else if (!message.Payload.TryGetProperty(field.Name, out value))
@@ -290,6 +457,78 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
         }
 
         return new TransportEnvelope("protocol.packet", bytes, correlationId: message.CorrelationId, metadata: message.Metadata);
+    }
+
+    private NamedLayout SelectLayout(ProtocolMessage message)
+    {
+        if (message.Payload.ValueKind != JsonValueKind.Object)
+            throw new ArgumentException("protocol.packet payload must be a JSON object.", nameof(message));
+        if (message.Payload.TryGetProperty("$layout", out JsonElement selected))
+        {
+            if (selected.ValueKind != JsonValueKind.String || !_layouts!.TryGetValue(selected.GetString()!, out NamedLayout? explicitLayout))
+                throw new ArgumentException("$layout must name a configured packet layout.", nameof(message));
+            return explicitLayout;
+        }
+
+        NamedLayout[] matches = _layouts!.Values.Where(layout => message.Payload.TryGetProperty(layout.DiscriminatorField, out JsonElement value)
+            && JsonValuesEqual(value, layout.DiscriminatorValue)).ToArray();
+        return matches.Length == 1 ? matches[0]
+            : throw new ArgumentException(matches.Length == 0
+                ? "No packet layout discriminator matches the payload; provide $layout or the configured discriminator field."
+                : "Packet payload matches more than one layout discriminator; provide $layout.", nameof(message));
+    }
+
+    private static ImmutableDictionary<string, NamedLayout> ParseLayouts(JsonElement layouts, JsonElement settings)
+    {
+        if (layouts.ValueKind != JsonValueKind.Array || layouts.GetArrayLength() == 0)
+            throw new ArgumentException("protocol.packet layouts must be a non-empty array.", nameof(settings));
+        ImmutableDictionary<string, NamedLayout>.Builder result = ImmutableDictionary.CreateBuilder<string, NamedLayout>(StringComparer.Ordinal);
+        List<(string Field, JsonElement Value)> discriminators = new();
+        if (layouts.GetArrayLength() > 64)
+            throw new ArgumentException("protocol.packet supports at most 64 named layouts.", nameof(settings));
+        foreach (JsonElement item in layouts.EnumerateArray())
+        {
+            string name = RequiredString(item, "name");
+            string direction = item.TryGetProperty("direction", out JsonElement directionElement)
+                ? directionElement.ValueKind == JsonValueKind.String ? directionElement.GetString()! : ""
+                : "both";
+            if (direction is not ("request" or "response" or "both"))
+                throw new ArgumentException($"Packet layout '{name}' has an invalid direction.", nameof(settings));
+            if (!item.TryGetProperty("discriminator", out JsonElement discriminator) || discriminator.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException($"Packet layout '{name}' requires a discriminator object.", nameof(settings));
+            string discriminatorField = RequiredString(discriminator, "field");
+            if (!discriminator.TryGetProperty("value", out JsonElement discriminatorValue)
+                || discriminatorValue.ValueKind is not (JsonValueKind.Number or JsonValueKind.String))
+                throw new ArgumentException($"Packet layout '{name}' discriminator value must be a number or string.", nameof(settings));
+            if (discriminators.Any(existing => StringComparer.Ordinal.Equals(existing.Field, discriminatorField) && JsonValuesEqual(existing.Value, discriminatorValue)))
+                throw new ArgumentException($"Packet layout discriminator '{discriminatorField}' is duplicated.", nameof(settings));
+            discriminators.Add((discriminatorField, discriminatorValue.Clone()));
+            if (item.TryGetProperty("layouts", out _))
+                throw new ArgumentException("Nested packet layouts are not supported.", nameof(settings));
+            PacketProtocolAdapter adapter = new PacketProtocolAdapter(item);
+            if (adapter._fields.Any(static field => StringComparer.Ordinal.Equals(field.Name, "$layout")))
+                throw new ArgumentException("'$layout' is reserved for selecting a named packet layout.", nameof(settings));
+            PacketField? discriminatorPacketField = adapter._fields.FirstOrDefault(field => StringComparer.Ordinal.Equals(field.Name, discriminatorField));
+            if (discriminatorPacketField is null)
+                throw new ArgumentException($"Packet layout '{name}' discriminator references an unknown field '{discriminatorField}'.", nameof(settings));
+            if (discriminatorPacketField.Source == "constant" && !JsonValuesEqual(discriminatorPacketField.ConstantValue, discriminatorValue))
+                throw new ArgumentException($"Packet layout '{name}' constant discriminator field does not match its configured discriminator value.", nameof(settings));
+            NamedLayout layout = new NamedLayout(name, direction, discriminatorField, discriminatorValue.Clone(), adapter);
+            if (!result.TryAdd(name, layout))
+                throw new ArgumentException($"Duplicate packet layout '{name}'.", nameof(settings));
+        }
+
+        return result.ToImmutable();
+    }
+
+    private static bool JsonValuesEqual(JsonElement left, JsonElement right)
+    {
+        if (left.ValueKind != right.ValueKind) return false;
+        if (left.ValueKind == JsonValueKind.String)
+            return StringComparer.Ordinal.Equals(left.GetString(), right.GetString());
+        return left.ValueKind == JsonValueKind.Number
+            && left.TryGetDecimal(out decimal leftNumber) && right.TryGetDecimal(out decimal rightNumber)
+            && leftNumber == rightNumber;
     }
 
     private static void EncodeUnsigned(int value, Span<byte> target, PacketField field)
@@ -310,6 +549,35 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
         "uint32" => checked((int)(field.BigEndian ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data) : System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data))),
         _ => throw new InvalidOperationException($"Length field '{field.Name}' must use an unsigned integer type.")
     };
+
+    private int GetPayloadSizedLength(int packetLength, PacketField field)
+    {
+        int end = _checksum is { OffsetFromEnd: true } checksum
+            ? packetLength - checksum.Offset - checksum.Width
+            : packetLength;
+        return checked(end - field.Offset);
+    }
+
+    private static byte[] EncodePayloadSizedField(JsonElement value, PacketField field)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+            throw new ArgumentException($"Payload-sized field '{field.Name}' requires a string value in {field.Type} representation.");
+        string text = value.GetString()!;
+        if ((field.Type == "hex" && (text.Length > (long)field.Length * 2 || text.Length % 2 != 0))
+            || (field.Type == "bytes" && text.Length > ((long)field.Length + 2) / 3 * 4)
+            || (field.Type == "ascii" && text.Length > field.Length))
+            throw new ArgumentException($"Payload-sized field '{field.Name}' exceeds its configured maximum of {field.Length} bytes.");
+        byte[] result = field.Type switch
+        {
+            "hex" => Convert.FromHexString(text),
+            "bytes" => Convert.FromBase64String(text),
+            "ascii" => Encoding.GetEncoding(20127, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetBytes(text),
+            _ => throw new ArgumentException($"Unsupported payload-sized field type '{field.Type}'.")
+        };
+        if (result.Length > field.Length)
+            throw new ArgumentException($"Payload-sized field '{field.Name}' exceeds its configured maximum of {field.Length} bytes.");
+        return result;
+    }
 
     private static JsonNode? DecodeField(ReadOnlySpan<byte> data, PacketField field)
     {
@@ -399,25 +667,28 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
     {
         Span<byte> expected = stackalloc byte[4];
         ComputeChecksum(bytes, checksum, expected);
-        return bytes.Slice(checksum.Offset, checksum.Width).SequenceEqual(expected[..checksum.Width]);
+        int offset = GetChecksumOffset(bytes.Length, checksum);
+        return offset >= 0 && offset <= bytes.Length - checksum.Width && bytes.Slice(offset, checksum.Width).SequenceEqual(expected[..checksum.Width]);
     }
     private static void WriteChecksum(Span<byte> bytes, Checksum checksum)
     {
         Span<byte> expected = stackalloc byte[4];
         ComputeChecksum(bytes, checksum, expected);
-        expected[..checksum.Width].CopyTo(bytes.Slice(checksum.Offset, checksum.Width));
+        int offset = GetChecksumOffset(bytes.Length, checksum);
+        expected[..checksum.Width].CopyTo(bytes.Slice(offset, checksum.Width));
     }
     private static void ComputeChecksum(ReadOnlySpan<byte> bytes, Checksum checksum, Span<byte> output)
     {
         int sum = 0;
         int xor = 0;
+        int checksumOffset = GetChecksumOffset(bytes.Length, checksum);
         uint mask = checksum.CrcWidth == 32 ? uint.MaxValue : (1u << checksum.CrcWidth) - 1;
         uint crc = checksum.InitialValue & mask;
         int coverageStart = checksum.CoverageStart;
         int coverageEnd = checksum.CoverageLength is { } coverageLength ? coverageStart + coverageLength : bytes.Length;
         for (int index = coverageStart; index < coverageEnd; index++)
         {
-            if (index >= checksum.Offset && index < checksum.Offset + checksum.Width)
+            if (index >= checksumOffset && index < checksumOffset + checksum.Width)
             {
                 continue;
             }
@@ -487,9 +758,28 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
                 break;
         }
     }
+    private static int GetChecksumOffset(int packetLength, Checksum checksum) => checksum.OffsetFromEnd
+        ? packetLength - checksum.Offset - checksum.Width
+        : checksum.Offset;
     private static string RequiredString(JsonElement element, string property)
     {
         return element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString()! : throw new ArgumentException($"'{property}' is required.");
+    }
+
+    private static WireByteRole ParseWireRole(JsonElement element, string fieldName)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+            throw new ArgumentException($"Packet field '{fieldName}' wireRole must be a string.");
+        return element.GetString() switch
+        {
+            "protocolLength" => WireByteRole.ProtocolLength,
+            "frameLength" => WireByteRole.FrameLength,
+            "checksum" => WireByteRole.Checksum,
+            "startMarker" => WireByteRole.StartMarker,
+            "endMarker" => WireByteRole.EndMarker,
+            "header" => WireByteRole.Header,
+            _ => throw new ArgumentException($"Packet field '{fieldName}' has an unsupported wireRole.")
+        };
     }
 
     private static int RequiredInt(JsonElement element, string property, int minimum, int maximum)
@@ -572,6 +862,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(target, value);
         }
     }
-    private sealed record PacketField(string Name, int Offset, int Length, string Type, bool BigEndian, string Source, JsonElement ConstantValue, string? LengthOf);
-    private sealed record Checksum(string Algorithm, int Offset, int Width, bool BigEndian, int CrcWidth, uint Polynomial, uint InitialValue, bool ReflectInput, bool ReflectOutput, uint XorOut, int CoverageStart, int? CoverageLength);
+    private sealed record PacketField(string Name, int Offset, int Length, string Type, bool BigEndian, string Source, JsonElement ConstantValue, string? LengthOf, bool PayloadSized);
+    private sealed record Checksum(string Algorithm, int Offset, int Width, bool BigEndian, bool OffsetFromEnd, int CrcWidth, uint Polynomial, uint InitialValue, bool ReflectInput, bool ReflectOutput, uint XorOut, int CoverageStart, int? CoverageLength);
+    private sealed record NamedLayout(string Name, string Direction, string DiscriminatorField, JsonElement DiscriminatorValue, PacketProtocolAdapter Adapter);
 }

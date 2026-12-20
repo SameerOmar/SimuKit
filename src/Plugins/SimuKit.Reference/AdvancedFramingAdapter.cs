@@ -12,7 +12,7 @@ using SimuKit.Abstractions.Plugins;
 
 namespace SimuKit.Reference;
 
-internal sealed class AdvancedFramingAdapter : IFramingAdapter
+internal sealed class AdvancedFramingAdapter : IFramingAdapter, IWireByteOwnership
 {
     private const int AbsoluteMaximumFrameSize = 64 * 1024 * 1024;
     private readonly ReferencePlugins.AdvancedFramingKind _kind;
@@ -20,6 +20,13 @@ internal sealed class AdvancedFramingAdapter : IFramingAdapter
     private readonly int _maximum;
     private readonly int _gapMilliseconds;
     private DateTimeOffset? _lastTimestamp;
+
+    public IReadOnlySet<WireByteRole> OwnedWireByteRoles => _kind switch
+    {
+        ReferencePlugins.AdvancedFramingKind.LengthPrefix => ImmutableHashSet.Create(WireByteRole.FrameLength),
+        ReferencePlugins.AdvancedFramingKind.EscapedDelimiter => ImmutableHashSet.Create(WireByteRole.StartMarker, WireByteRole.EndMarker),
+        _ => ImmutableHashSet<WireByteRole>.Empty
+    };
 
     public AdvancedFramingAdapter(ReferencePlugins.AdvancedFramingKind kind, JsonElement settings)
     {

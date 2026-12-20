@@ -30,7 +30,7 @@
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
                 <TextBlock Text="Packet structure" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
-                <TextBlock Text="Fields are stored in order with explicit offsets and lengths."
+              <TextBlock Text="Fields define order, offset modes, and bounded fixed or payload lengths."
                            FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <TextBlock Text="{Binding Workspace.ProtocolPacketLength, StringFormat='Packet length: {0} byte(s)'}"
                            FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -129,7 +129,7 @@
               <TextBlock Text="Edit field properties; changes synchronize to the profile."
                          FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
-            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="9">
+            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="9">
               <TextBlock Text="Name" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBox x:Name="ProtocolFieldName" Grid.Column="1" Text="{Binding Workspace.SelectedProtocolField.NameValue, UpdateSourceTrigger=PropertyChanged}" />
               <TextBlock Grid.Row="1" Text="Type" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -147,12 +147,23 @@
                          VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBox x:Name="ProtocolLengthOf" Grid.Row="4" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.IsLengthSource}"
                        Text="{Binding Workspace.SelectedProtocolField.LengthOfValue, UpdateSourceTrigger=PropertyChanged}" />
-              <TextBlock Grid.Row="5" Text="Offset (bytes)" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBox x:Name="ProtocolFieldOffset" Grid.Row="5" Grid.Column="1" Text="{Binding Workspace.SelectedProtocolField.OffsetValue, UpdateSourceTrigger=PropertyChanged}" />
-              <TextBlock Grid.Row="6" Text="Length (bytes)" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBox x:Name="ProtocolFieldLength" Grid.Row="6" Grid.Column="1" Text="{Binding Workspace.SelectedProtocolField.LengthValue, UpdateSourceTrigger=PropertyChanged}" />
-              <TextBlock Grid.Row="7" Text="Byte order" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <ComboBox Grid.Row="7" Grid.Column="1" ItemsSource="{x:Static field:StudioProtocolFieldViewModel.ByteOrders}"
+              <TextBlock Grid.Row="5" Text="Offset mode" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox x:Name="ProtocolFieldOffsetMode" Grid.Row="5" Grid.Column="1" ItemsSource="{x:Static field:StudioProtocolFieldViewModel.OffsetModes}"
+                        SelectedItem="{Binding Workspace.SelectedProtocolField.OffsetModeValue}" />
+              <TextBlock Grid.Row="6" Text="Offset / distance" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="ProtocolFieldOffset" Grid.Row="6" Grid.Column="1" IsEnabled="{Binding Workspace.SelectedProtocolField.HasExplicitOffset}"
+                       Text="{Binding Workspace.SelectedProtocolField.OffsetValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="7" Text="Relative to field" IsVisible="{Binding Workspace.SelectedProtocolField.IsRelativeOffset}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="7" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.IsRelativeOffset}"
+                       Text="{Binding Workspace.SelectedProtocolField.RelativeToValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="8" Text="Length (bytes)" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="ProtocolFieldLength" Grid.Row="8" Grid.Column="1" Text="{Binding Workspace.SelectedProtocolField.LengthValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="9" Text="Length mode" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsPayloadLength}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox x:Name="ProtocolFieldLengthMode" Grid.Row="9" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsPayloadLength}"
+                        ItemsSource="{x:Static field:StudioProtocolFieldViewModel.LengthModes}"
+                        SelectedItem="{Binding Workspace.SelectedProtocolField.LengthModeValue}" />
+              <TextBlock Grid.Row="10" Text="Byte order" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox Grid.Row="10" Grid.Column="1" ItemsSource="{x:Static field:StudioProtocolFieldViewModel.ByteOrders}"
                         SelectedItem="{Binding Workspace.SelectedProtocolField.ByteOrderValue}" />
             </Grid>
             <TextBlock Text="{Binding Workspace.SelectedProtocolField.EncodedLength, StringFormat='Encoded field length: {0} byte(s)'}"
@@ -172,6 +183,7 @@
           <WrapPanel ItemSpacing="8" LineSpacing="8">
             <StackPanel Spacing="4"><TextBlock Text="Algorithm" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="175" ItemsSource="{Binding Workspace.ProtocolChecksumAlgorithms}" SelectedItem="{Binding Workspace.ProtocolChecksumAlgorithm}" /></StackPanel>
             <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Offset (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="105" Text="{Binding Workspace.ProtocolChecksumOffset, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Offset mode" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="140" ItemsSource="{Binding Workspace.ProtocolChecksumOffsetModes}" SelectedItem="{Binding Workspace.ProtocolChecksumOffsetMode}" /></StackPanel>
             <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Byte order" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="145" ItemsSource="{Binding Workspace.ProtocolByteOrders}" SelectedItem="{Binding Workspace.ProtocolChecksumByteOrder}" /></StackPanel>
             <StackPanel Spacing="4" IsVisible="{Binding Workspace.HasProtocolChecksum}"><TextBlock Text="Coverage start" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="110" Text="{Binding Workspace.ProtocolChecksumCoverageStart, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
             <CheckBox VerticalAlignment="Bottom" IsVisible="{Binding Workspace.HasProtocolChecksum}" Content="Cover through packet end" IsChecked="{Binding Workspace.ProtocolChecksumCoverageToEnd}" />

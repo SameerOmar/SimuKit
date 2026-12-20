@@ -1,5 +1,7 @@
 # P19.23 milestone 1 — Dashboard visual review
 
+- Protocol Designer dynamic packet controls (2026-12-20): the production route now exposes field offset modes (absolute, sequential, relative, end-relative), a fixed/payload-sized selector for byte-oriented fields, and absolute/end-relative checksum position. Studio serialization and the registered codec preview exercise a bounded variable payload with a generated length and end-relative XOR checksum. The refreshed 1536 × 1024 production capture is `screenshots/protocol-designer-headless.png`; it was visually inspected after the production route test. This verifies the controls render and the route runs, not reference fidelity or full UI acceptance; those remain open.
+
 Review date: 2026-12-11. Source of truth: `design/SimuKit-Studio/Previews/Dashboard.png` (1536 × 1024). Production evidence is from the Avalonia application built from this working tree.
 
 ## Evidence
