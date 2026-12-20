@@ -138,7 +138,7 @@ public sealed class ConfigurationLoaderTests
 
         ConfigurationLoadResult<WorkspaceConfiguration> accepted = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.True(accepted.IsValid, string.Join(Environment.NewLine, accepted.Diagnostics.Select(item => item.Message)));
-        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"communication":{"acknowledgmentCommands":["ACK"],"negativeAcknowledgmentCommands":["NAK"],"acknowledgmentTimeoutMs":250,"maximumRetries":4,"maximumPendingExchanges":8},"behavior":{"plugin":"behavior.generic"}}""");
+        await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":9600}},"protocol":{"plugin":"protocol.binary"},"communication":{"acknowledgmentCommands":["ACK"],"negativeAcknowledgmentCommands":["NAK"],"acknowledgmentTimeoutMs":250,"maximumRetries":4,"maximumPendingExchanges":8,"correlationField":"exchangeId"},"behavior":{"plugin":"behavior.generic"}}""");
         ConfigurationLoadResult<WorkspaceConfiguration> communication = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);
         Assert.True(communication.IsValid, string.Join(Environment.NewLine, communication.Diagnostics.Select(item => item.Message)));
         CommunicationSessionSettings settings = communication.Value!.Definition.Simulators.Single().Communication;
@@ -147,6 +147,7 @@ public sealed class ConfigurationLoaderTests
         Assert.Equal(250, settings.AcknowledgmentTimeoutMilliseconds);
         Assert.Equal(4, settings.MaximumRetries);
         Assert.Equal(8, settings.MaximumPendingExchanges);
+        Assert.Equal("exchangeId", settings.CorrelationField);
 
         await File.WriteAllTextAsync(profilePath, """{"schemaVersion":"1.0","id":"serial-simulator","transport":{"plugin":"transport.serial","settings":{"portMode":"physical","portName":"COM1","baudRate":"fast"}},"protocol":{"plugin":"protocol.binary"},"behavior":{"plugin":"behavior.generic"}}""");
         ConfigurationLoadResult<WorkspaceConfiguration> rejected = await new SimulationConfigurationLoader().LoadWorkspaceAsync(workspace.WorkspacePath, options);

@@ -2599,9 +2599,6 @@ public sealed class AvaloniaDashboardRenderTests
         fieldOffset.Text = "2";
         sourceSelector.SelectedItem = "length";
         Dispatcher.UIThread.RunJobs();
-        TextBox lengthOf = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "ProtocolLengthOf");
-        lengthOf.Text = "payload";
-        Dispatcher.UIThread.RunJobs();
         Assert.Equal("length", shell.Workspace.ProtocolFields[2].SourceValue);
 
         addField.Command.Execute(addField.CommandParameter);
@@ -2618,6 +2615,34 @@ public sealed class AvaloniaDashboardRenderTests
         fieldOffset.Text = "3";
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, shell.Workspace.ProtocolFields[3].EncodedLength);
+        ListBox fieldList = window.GetVisualDescendants().OfType<ListBox>().Single(listBox => listBox.Name == "ProtocolFieldList");
+        fieldList.SelectedItem = shell.Workspace.ProtocolFields[2];
+        Dispatcher.UIThread.RunJobs();
+        ComboBox lengthOf = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "ProtocolLengthOf");
+        Assert.Contains("payload", (IEnumerable<string>)lengthOf.ItemsSource!);
+        lengthOf.SelectedItem = "payload";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("payload", shell.Workspace.SelectedProtocolField?.LengthOfValue);
+        fieldList.SelectedItem = shell.Workspace.ProtocolFields[3];
+        Dispatcher.UIThread.RunJobs();
+        ComboBox conditionField = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "ProtocolFieldConditionName");
+        TextBox conditionValue = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "ProtocolFieldConditionValue");
+        Assert.True(conditionField.IsVisible);
+        Assert.Contains("command", (IEnumerable<string>)conditionField.ItemsSource!);
+        conditionField.SelectedItem = "command";
+        conditionValue.Text = "16";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("command", shell.Workspace.SelectedProtocolField?.ConditionFieldValue);
+        Assert.True(shell.Workspace.SelectedProtocolField?.SupportsCondition);
+        Assert.True(shell.Workspace.ProfileJson.Contains("when", StringComparison.Ordinal), $"{shell.Workspace.ProtocolDesignerStatus}; condition={shell.Workspace.SelectedProtocolField?.ConditionFieldValue}; final={shell.Workspace.SelectedProtocolField?.IsFinalPacketField}");
+        using (JsonDocument conditionalProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+        {
+            JsonElement when = conditionalProfile.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields")[3].GetProperty("when");
+            Assert.Equal("command", when.GetProperty("field").GetString());
+            Assert.Equal(16, when.GetProperty("equals").GetInt32());
+        }
+        conditionField.SelectedItem = null;
+        Dispatcher.UIThread.RunJobs();
 
         addField.Command.Execute(addField.CommandParameter);
         Assert.Equal(5, shell.Workspace.ProtocolFields.Count);
@@ -2625,6 +2650,7 @@ public sealed class AvaloniaDashboardRenderTests
         fieldOffset.Text = "6";
         sourceSelector.SelectedItem = "constant";
         Dispatcher.UIThread.RunJobs();
+        Assert.False(conditionField.IsVisible);
         constantValue.Text = "3";
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(6, shell.Workspace.ProtocolSegments.Count);
@@ -2661,6 +2687,94 @@ public sealed class AvaloniaDashboardRenderTests
         Assert.Equal("length", profile.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields")[2].GetProperty("source").GetString());
         Assert.Equal("bytes", profile.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields")[3].GetProperty("type").GetString());
         Assert.Equal("constant", profile.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields")[4].GetProperty("source").GetString());
+
+        shell.Workspace.FramingAdapterId = "framing.composite";
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(shell.Workspace.IsCompositeFramingSelected);
+        Button addCompositeFrame = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "AddCompositeFrameButton");
+        Assert.Same(shell.Workspace.AddCompositeFrameDefinitionCommand, addCompositeFrame.Command);
+        addCompositeFrame.Command!.Execute(addCompositeFrame.CommandParameter);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(3, shell.Workspace.CompositeFrameDefinitions.Count);
+        TextBox compositeStartMarker = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "CompositeStartMarker");
+        compositeStartMarker.Text = "AA55";
+        Dispatcher.UIThread.RunJobs();
+        ComboBox compositeLengthWidth = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "CompositeLengthFieldWidth");
+        compositeLengthWidth.SelectedItem = 2;
+        Dispatcher.UIThread.RunJobs();
+        using (JsonDocument compositeProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+        {
+            JsonElement compositeSettings = compositeProfile.RootElement.GetProperty("framing").GetProperty("settings");
+            Assert.Equal("data", compositeSettings.GetProperty("outboundFrame").GetString());
+            Assert.Equal("AA55", compositeSettings.GetProperty("frames")[2].GetProperty("startMarker").GetString());
+            Assert.Equal(2, compositeSettings.GetProperty("frames")[2].GetProperty("settings").GetProperty("lengthFieldWidth").GetInt32());
+        }
+        ComboBox childAdapter = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "CompositeChildAdapter");
+        childAdapter.SelectedItem = "framing.escaped-delimiter";
+        Dispatcher.UIThread.RunJobs();
+        TextBox delimiterStart = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "CompositeDelimiterStartByte");
+        delimiterStart.Text = "A1";
+        Dispatcher.UIThread.RunJobs();
+        using (JsonDocument compositeProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+        {
+            JsonElement childSettings = compositeProfile.RootElement.GetProperty("framing").GetProperty("settings").GetProperty("frames")[2].GetProperty("settings");
+            Assert.Equal("A1", childSettings.GetProperty("startByte").GetString());
+            Assert.Equal("03", childSettings.GetProperty("endByte").GetString());
+            Assert.Equal("10", childSettings.GetProperty("escapeByte").GetString());
+        }
+        childAdapter.SelectedItem = "framing.fixed";
+        Dispatcher.UIThread.RunJobs();
+        TextBox fixedFrameLength = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "CompositeFixedFrameLength");
+        fixedFrameLength.Text = "24";
+        Dispatcher.UIThread.RunJobs();
+        using (JsonDocument compositeProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+        {
+            Assert.Equal(24, compositeProfile.RootElement.GetProperty("framing").GetProperty("settings").GetProperty("frames")[2].GetProperty("settings").GetProperty("frameLength").GetInt32());
+        }
+        childAdapter.SelectedItem = "framing.delimiter";
+        Dispatcher.UIThread.RunJobs();
+        TextBox delimiterStartBytes = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Name == "CompositeDelimiterStartBytes");
+        delimiterStartBytes.Text = "F2 01";
+        Dispatcher.UIThread.RunJobs();
+        using (JsonDocument compositeProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+        {
+            JsonElement childSettings = compositeProfile.RootElement.GetProperty("framing").GetProperty("settings").GetProperty("frames")[2].GetProperty("settings");
+            Assert.Equal("F201", childSettings.GetProperty("startBytes").GetString());
+            Assert.Equal("03", childSettings.GetProperty("endBytes").GetString());
+        }
+        Button addPacketLayout = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "AddPacketLayoutButton");
+        Assert.Same(shell.Workspace.AddPacketLayoutCommand, addPacketLayout.Command);
+        addPacketLayout.Command!.Execute(addPacketLayout.CommandParameter);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(shell.Workspace.IsNamedPacketLayoutMode);
+        Assert.Single(shell.Workspace.PacketLayouts);
+        shell.Workspace.SelectedPacketLayout!.DirectionValue = "response";
+        shell.Workspace.SelectedPacketLayout.DiscriminatorValueJsonValue = "17";
+        shell.Workspace.ProtocolChecksumAlgorithm = "xor8";
+        Button applyLayoutChecksum = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApplyProtocolChecksumButton");
+        Assert.Same(shell.Workspace.ApplyProtocolChecksumCommand, applyLayoutChecksum.Command);
+        applyLayoutChecksum.Command!.Execute(applyLayoutChecksum.CommandParameter);
+        Dispatcher.UIThread.RunJobs();
+        using (JsonDocument namedProfile = JsonDocument.Parse(shell.Workspace.ProfileJson))
+        {
+            JsonElement layout = namedProfile.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("layouts")[0];
+            Assert.Equal("response", layout.GetProperty("direction").GetString());
+            Assert.Equal(17, layout.GetProperty("discriminator").GetProperty("value").GetInt32());
+            Assert.Equal("command", layout.GetProperty("fields")[1].GetProperty("name").GetString());
+            Assert.Equal("xor8", layout.GetProperty("checksum").GetProperty("algorithm").GetString());
+        }
+        shell.Workspace.EncodeProtocolSampleCommand.Execute(null);
+        Assert.Contains("encoded", shell.Workspace.ProtocolPreviewStatus, StringComparison.OrdinalIgnoreCase);
+        addPacketLayout.Command.Execute(addPacketLayout.CommandParameter);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, shell.Workspace.PacketLayouts.Count);
+        ComboBox packetLayoutSelector = window.GetVisualDescendants().OfType<ComboBox>().Single(comboBox => comboBox.Name == "PacketLayoutSelector");
+        packetLayoutSelector.SelectedItem = shell.Workspace.PacketLayouts[0];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("xor8", shell.Workspace.ProtocolChecksumAlgorithm);
+        packetLayoutSelector.SelectedItem = shell.Workspace.PacketLayouts[1];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("xor8", shell.Workspace.ProtocolChecksumAlgorithm);
 
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simukit:settings:sdk-invocation:v1",
+  "title": "Generic SDK invocation fault profile",
+  "type": "object",
+  "properties": {
+    "faults": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "properties": {
+          "functionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "action": { "enum": ["continue", "delay", "fail"] },
+          "delayMs": { "type": "integer", "minimum": 1, "maximum": 600000 },
+          "errorCode": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "required": ["functionId", "action"],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": { "properties": { "action": { "const": "continue" } }, "required": ["action"] },
+            "then": { "not": { "anyOf": [{ "required": ["delayMs"] }, { "required": ["errorCode"] }] } }
+          },
+          {
+            "if": { "properties": { "action": { "const": "delay" } }, "required": ["action"] },
+            "then": { "required": ["delayMs"], "not": { "required": ["errorCode"] } }
+          },
+          {
+            "if": { "properties": { "action": { "const": "fail" } }, "required": ["action"] },
+            "then": { "required": ["errorCode"], "not": { "required": ["delayMs"] } }
+          }
+        ]
+      }
+    }
+  },
+  "required": ["faults"],
+  "additionalProperties": false
+}

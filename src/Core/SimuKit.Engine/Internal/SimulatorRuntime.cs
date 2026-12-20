@@ -587,11 +587,17 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
             CommunicationSessionSettings settings = _definition.Communication;
             if (settings.AcknowledgmentCommands.Contains(message.Command, StringComparer.Ordinal))
             {
-                _communicationSessions.AcknowledgeNext(connectionId);
+                if (settings.CorrelationField is null)
+                    _communicationSessions.AcknowledgeNext(connectionId);
+                else if (TryReadResponseCorrelation(message.Payload, settings.CorrelationField, out string responseCorrelation))
+                    _communicationSessions.Acknowledge(connectionId, responseCorrelation);
             }
             else if (settings.NegativeAcknowledgmentCommands.Contains(message.Command, StringComparer.Ordinal))
             {
-                _communicationSessions.RejectNext(connectionId);
+                if (settings.CorrelationField is null)
+                    _communicationSessions.RejectNext(connectionId);
+                else if (TryReadResponseCorrelation(message.Payload, settings.CorrelationField, out string responseCorrelation))
+                    _communicationSessions.Reject(connectionId, responseCorrelation);
             }
 
             message = message with { Metadata = message.Metadata.SetItem("simukit.connectionId", connectionId) };
@@ -603,6 +609,20 @@ internal sealed class SimulatorRuntime : IAsyncDisposable
             await _mailbox.Writer.WriteAsync(command, cancellationToken).ConfigureAwait(false);
         }
         catch (ChannelClosedException) { }
+    }
+
+    private static bool TryReadResponseCorrelation(JsonElement payload, string fieldName, out string correlationId)
+    {
+        correlationId = string.Empty;
+        if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty(fieldName, out JsonElement value))
+            return false;
+        correlationId = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? string.Empty,
+            JsonValueKind.Number => value.GetRawText(),
+            _ => string.Empty
+        };
+        return !string.IsNullOrWhiteSpace(correlationId) && correlationId.Length <= 256;
     }
 
     private static void ValidateWireByteOwnership(Guid sessionId, string simulatorId, IFramingAdapter? framing, IProtocolAdapter protocol)

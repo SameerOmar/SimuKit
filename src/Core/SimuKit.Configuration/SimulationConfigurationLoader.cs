@@ -639,7 +639,8 @@ public sealed class SimulationConfigurationLoader
             ReadCommands(communication, "negativeAcknowledgmentCommands"),
             communication.TryGetProperty("acknowledgmentTimeoutMs", out JsonElement timeout) ? timeout.GetInt32() : 1000,
             communication.TryGetProperty("maximumRetries", out JsonElement retries) ? retries.GetInt32() : 2,
-            communication.TryGetProperty("maximumPendingExchanges", out JsonElement pending) ? pending.GetInt32() : 1024);
+            communication.TryGetProperty("maximumPendingExchanges", out JsonElement pending) ? pending.GetInt32() : 1024,
+            communication.TryGetProperty("correlationField", out JsonElement correlationField) ? correlationField.GetString() : null);
     }
 
     private static PluginSelection CreateSelection(JsonElement selection)

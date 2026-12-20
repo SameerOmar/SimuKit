@@ -121,7 +121,8 @@
         },
         "acknowledgmentTimeoutMs": { "type": "integer", "minimum": 1, "maximum": 600000, "default": 1000 },
         "maximumRetries": { "type": "integer", "minimum": 0, "maximum": 100, "default": 2 },
-        "maximumPendingExchanges": { "type": "integer", "minimum": 1, "maximum": 65536, "default": 1024 }
+        "maximumPendingExchanges": { "type": "integer", "minimum": 1, "maximum": 65536, "default": 1024 },
+        "correlationField": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Decoded scalar payload field used to correlate ACK/NAK messages with a pending request. When omitted, ACK/NAK routes to the oldest pending exchange on the connection." }
       },
       "additionalProperties": false
     },

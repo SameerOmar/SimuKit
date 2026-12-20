@@ -16,7 +16,7 @@ Studio shell (App.xaml, MainWindow, navigation and composition); Studio.Core (wo
 | Serial editor | physical/virtual mode, provider selection, capability/availability diagnostics, baud/parity/flow control, lease preview |
 | HTTP editor | loopback host/port profile settings, configured route summaries, method/path/headers/body sample request against an active loopback simulation, response status/headers/body/duration; complete matcher and response editing is in the graphical Rules screen |
 | Rule editor | priority, conditions, actions, response, state transition, dry-run sample input |
-| Protocol designer | ordered fields, offsets, length, endian, checksum coverage, encode/decode preview |
+| Protocol designer | named packet layouts with direction and discriminator, ordered layout-specific fields, offsets, length, endian, per-layout checksum coverage and encode/decode preview |
 | State/event editor | interactive state nodes/transitions with zoom/pan, initial state, JSON-kind variable selector, optional event state constraints, typed scalar event parameters and graphical allowed-value rows |
 | Live simulator controls | state snapshot, variable controls, dynamically generated event fields, trigger and fault toggles |
 | Fault injection | persistent profile fault definitions, registered strategy parameters, target/trigger configuration, explicit runtime activation/clearing, bounded execution history |

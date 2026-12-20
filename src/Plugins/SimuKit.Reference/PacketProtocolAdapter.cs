@@ -54,6 +54,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
                 ? parsedLength : throw new ArgumentException("packetLength must be between 1 byte and 1 MiB.", nameof(settings))
             : 0;
         int sequentialOffset = 0;
+        bool optionalFieldSeen = false;
         foreach (JsonElement item in fields.EnumerateArray())
         {
             string name = RequiredString(item, "name");
@@ -165,6 +166,27 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
             }
 
             bool payloadSized = lengthMode == "payload";
+            bool optional = item.TryGetProperty("optional", out JsonElement optionalElement) && optionalElement.ValueKind == JsonValueKind.True;
+            if (item.TryGetProperty("optional", out optionalElement) && optionalElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new ArgumentException($"Packet field '{name}' optional must be a boolean.", nameof(settings));
+            string? conditionField = null;
+            JsonElement conditionValue = default;
+            if (item.TryGetProperty("when", out JsonElement whenElement))
+            {
+                if (whenElement.ValueKind != JsonValueKind.Object)
+                    throw new ArgumentException($"Packet field '{name}' when must be an object.", nameof(settings));
+                conditionField = RequiredString(whenElement, "field");
+                PacketField? earlierField = fieldBuilder.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, conditionField));
+                if (earlierField is null || earlierField.Source != "payload" || earlierField.PayloadSized || earlierField.Optional || earlierField.ConditionField is not null)
+                    throw new ArgumentException($"Conditional packet field '{name}' must reference an earlier fixed payload field.", nameof(settings));
+                if (!whenElement.TryGetProperty("equals", out JsonElement equalsElement) || equalsElement.ValueKind is not (JsonValueKind.Number or JsonValueKind.String or JsonValueKind.True or JsonValueKind.False))
+                    throw new ArgumentException($"Conditional packet field '{name}' requires a scalar when.equals value.", nameof(settings));
+                conditionValue = equalsElement.Clone();
+            }
+            bool presenceControlled = optional || conditionField is not null;
+            if (presenceControlled && (optionalFieldSeen || fieldBuilder.Count != fields.GetArrayLength() - 1 || payloadSized || source != "payload" || optional && conditionField is not null))
+                throw new ArgumentException("At most one optional or conditional field is supported; it must be the final fixed payload field and cannot combine optional with when.", nameof(settings));
+            optionalFieldSeen |= presenceControlled;
             if (payloadSized && (source != "payload" || type is not ("hex" or "ascii" or "bytes")))
                 throw new ArgumentException($"Payload-sized field '{name}' must use payload source and hex, ascii, or bytes type.", nameof(settings));
             if (item.TryGetProperty("wireRole", out JsonElement roleElement))
@@ -176,7 +198,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
             }
 
             if (source == "length" && !item.TryGetProperty("wireRole", out _)) wireByteRoles.Add(WireByteRole.ProtocolLength);
-            fieldBuilder.Add(new PacketField(name, offset, length, type, byteOrder == "bigEndian", source, constantValue, lengthOf, payloadSized));
+            fieldBuilder.Add(new PacketField(name, offset, length, type, byteOrder == "bigEndian", source, constantValue, lengthOf, payloadSized, optional, conditionField, conditionValue));
         }
 
         if (settings.TryGetProperty("checksum", out JsonElement checksumElement) && checksumElement.ValueKind != JsonValueKind.Null)
@@ -240,6 +262,12 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
         if (payloadSizedFields.Length > 1)
             throw new ArgumentException("A packet layout may contain at most one payload-sized field.", nameof(settings));
         _payloadSizedField = payloadSizedFields.SingleOrDefault();
+        if (_fields.Any(static field => field.Optional || field.ConditionField is not null)
+            && _checksum is { OffsetFromEnd: false } or { CoverageLength: not null })
+            throw new ArgumentException("Optional or conditional packet fields require an end-relative checksum with coverage through the actual packet end.", nameof(settings));
+        PacketField? presenceTail = _fields.LastOrDefault(static field => field.Optional || field.ConditionField is not null);
+        if (presenceTail is not null && _fields.Where(field => !ReferenceEquals(field, presenceTail)).Any(field => field.Offset + field.Length > presenceTail.Offset))
+            throw new ArgumentException("An optional or conditional field must follow all preceding packet fields.", nameof(settings));
         if (_payloadSizedField is { } variableField && _fields.Any(field => !ReferenceEquals(field, variableField) && field.Offset >= variableField.Offset + variableField.Length))
             throw new ArgumentException($"Payload-sized field '{variableField.Name}' must be the final packet field.", nameof(settings));
         if (_payloadSizedField is not null && _checksum is { OffsetFromEnd: false })
@@ -332,7 +360,11 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
         }
 
         ReadOnlySpan<byte> bytes = completeFrame.Payload.AsSpan();
-        if (_payloadSizedField is null ? bytes.Length != _packetLength : bytes.Length > _packetLength || bytes.Length < _payloadSizedField.Offset)
+        PacketField? presenceField = _fields.LastOrDefault(static field => field.Optional || field.ConditionField is not null);
+        int minimumLength = presenceField is null ? (_payloadSizedField?.Offset ?? _packetLength) : GetAbsentPresencePacketLength(presenceField);
+        if (_payloadSizedField is null
+            ? presenceField is null ? bytes.Length != _packetLength : bytes.Length != minimumLength && bytes.Length != _packetLength
+            : bytes.Length > _packetLength || bytes.Length < _payloadSizedField.Offset)
         {
             return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LENGTH_INVALID");
         }
@@ -347,6 +379,15 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
         {
             foreach (PacketField field in _fields)
             {
+                bool conditionIncludesField = field.ConditionField is null || payload[field.ConditionField] is JsonNode conditionNode && JsonValuesEqual(conditionNode, field.ConditionValue);
+                if (field.ConditionField is not null && !conditionIncludesField)
+                {
+                    if (bytes.Length != field.Offset)
+                        return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LENGTH_INVALID");
+                    continue;
+                }
+                if (field.Optional && bytes.Length == field.Offset)
+                    continue;
                 int fieldLength = field.PayloadSized ? GetPayloadSizedLength(bytes.Length, field) : field.Length;
                 if (fieldLength < 0 || fieldLength > field.Length || field.Offset > bytes.Length - fieldLength)
                     return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_LENGTH_INVALID");
@@ -365,7 +406,11 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
                 else if (field.Source == "length")
                 {
                     PacketField target = _fields.First(candidate => StringComparer.Ordinal.Equals(candidate.Name, field.LengthOf));
-                    int expectedLength = target.PayloadSized ? GetPayloadSizedLength(bytes.Length, target) : target.Length;
+                    int expectedLength = target.PayloadSized
+                        ? GetPayloadSizedLength(bytes.Length, target)
+                        : target.Optional || target.ConditionField is not null
+                            ? bytes.Length == GetAbsentPresencePacketLength(target) ? 0 : target.Length
+                            : target.Length;
                     if (ReadUnsignedField(fieldBytes, field) != expectedLength)
                     {
                         return new ProtocolDecodeResult(ProtocolDecodeStatus.Invalid, null, "PACKET_FIELD_INVALID");
@@ -424,9 +469,27 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
                 throw new ArgumentException("Encoded payload exceeds configured packetLength.", nameof(message));
         }
 
+        PacketField? presenceTail = _fields.LastOrDefault(static field => field.Optional || field.ConditionField is not null);
+        bool includePresenceTail = presenceTail is not null && (presenceTail.ConditionField is null || ConditionMatches(message.Payload, presenceTail));
+        if (presenceTail is not null && (!includePresenceTail || presenceTail.Optional && !message.Payload.TryGetProperty(presenceTail.Name, out _)))
+            packetLength = GetAbsentPresencePacketLength(presenceTail);
+        foreach (PacketField lengthField in _fields.Where(static field => field.Source == "length"))
+        {
+            PacketField target = _fields.First(candidate => StringComparer.Ordinal.Equals(candidate.Name, lengthField.LengthOf));
+            int targetLength = target.PayloadSized
+                ? variableBytes!.Length
+                : target.Optional || target.ConditionField is not null
+                    ? packetLength == GetAbsentPresencePacketLength(target) ? 0 : target.Length
+                    : target.Length;
+            encodedLengths[target.Name] = targetLength;
+        }
         byte[] bytes = new byte[packetLength];
         foreach (PacketField field in _fields)
         {
+            if (field.ConditionField is not null && !ConditionMatches(message.Payload, field))
+                continue;
+            if (field.Optional && !message.Payload.TryGetProperty(field.Name, out _))
+                continue;
             if (field.PayloadSized)
             {
                 variableBytes!.CopyTo(bytes, field.Offset);
@@ -531,6 +594,21 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
             && leftNumber == rightNumber;
     }
 
+    private static bool ConditionMatches(JsonElement payload, PacketField field)
+    {
+        if (field.ConditionField is null)
+            return true;
+        if (!payload.TryGetProperty(field.ConditionField, out JsonElement value))
+            throw new ArgumentException($"Packet payload is missing condition field '{field.ConditionField}'.");
+        return JsonValuesEqual(value, field.ConditionValue);
+    }
+
+    private static bool JsonValuesEqual(JsonNode left, JsonElement right)
+    {
+        using JsonDocument document = JsonDocument.Parse(left.ToJsonString());
+        return JsonValuesEqual(document.RootElement, right);
+    }
+
     private static void EncodeUnsigned(int value, Span<byte> target, PacketField field)
     {
         switch (field.Type)
@@ -557,6 +635,11 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
             : packetLength;
         return checked(end - field.Offset);
     }
+
+    private int GetAbsentPresencePacketLength(PacketField field)
+        => _checksum is { OffsetFromEnd: true } checksum
+            ? checked(field.Offset + checksum.Width + checksum.Offset)
+            : field.Offset;
 
     private static byte[] EncodePayloadSizedField(JsonElement value, PacketField field)
     {
@@ -862,7 +945,7 @@ internal sealed class PacketProtocolAdapter : IProtocolAdapter, IWireByteOwnersh
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(target, value);
         }
     }
-    private sealed record PacketField(string Name, int Offset, int Length, string Type, bool BigEndian, string Source, JsonElement ConstantValue, string? LengthOf, bool PayloadSized);
+    private sealed record PacketField(string Name, int Offset, int Length, string Type, bool BigEndian, string Source, JsonElement ConstantValue, string? LengthOf, bool PayloadSized, bool Optional, string? ConditionField, JsonElement ConditionValue);
     private sealed record Checksum(string Algorithm, int Offset, int Width, bool BigEndian, bool OffsetFromEnd, int CrcWidth, uint Polynomial, uint InitialValue, bool ReflectInput, bool ReflectOutput, uint XorOut, int CoverageStart, int? CoverageLength);
     private sealed record NamedLayout(string Name, string Direction, string DiscriminatorField, JsonElement DiscriminatorValue, PacketProtocolAdapter Adapter);
 }

@@ -4,6 +4,7 @@
 //  </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
 using SimuKit.Abstractions.Models;
 using SimuKit.Abstractions.Plugins;
 using SimuKit.Engine;
@@ -193,6 +194,89 @@ public sealed class CommunicationSessionCoordinatorTests
         {
             await runtime.DisposeAsync().ConfigureAwait(true);
         }
+    }
+
+    /// <summary>Declarative SDK fault profiles select rules by function ID and leave unmatched calls operational.</summary>
+    [Fact]
+    public async Task SdkRuntimeAppliesProfileSelectedFaultRules()
+    {
+        using JsonDocument profile = JsonDocument.Parse("""{"faults":[{"functionId":"reader.read","action":"fail","errorCode":"SIMULATED_DISCONNECT"},{"functionId":"reader.reset","action":"continue"}]}""");
+        FakeSdkAdapter adapter = new();
+        SdkInvocationRuntime runtime = new(adapter, TimeProvider.System, profile.RootElement);
+        try
+        {
+            await runtime.OpenAsync("connection-a").ConfigureAwait(true);
+            SdkInvocationResult matched = await runtime.InvokeAsync("connection-a",
+                new SdkFunctionInvocation("reader.read", "corr-profile-fail", [], TimeSpan.FromSeconds(1))).ConfigureAwait(true);
+            Assert.Equal("SIMULATED_DISCONNECT", matched.ErrorCode);
+            Assert.Null(adapter.LastInvocation);
+
+            SdkInvocationResult continued = await runtime.InvokeAsync("connection-a",
+                new SdkFunctionInvocation("reader.reset", "corr-profile-continue", [], TimeSpan.FromSeconds(1))).ConfigureAwait(true);
+            Assert.Null(continued.ErrorCode);
+            Assert.Equal("reader.reset", adapter.LastInvocation!.FunctionId);
+
+            SdkInvocationResult unmatched = await runtime.InvokeAsync("connection-a",
+                new SdkFunctionInvocation("reader.status", "corr-profile-pass", [], TimeSpan.FromSeconds(1))).ConfigureAwait(true);
+            Assert.Null(unmatched.ErrorCode);
+            Assert.Equal("reader.status", adapter.LastInvocation!.FunctionId);
+        }
+        finally
+        {
+            await runtime.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Profile delay rules produce bounded time-provider-driven fault decisions.</summary>
+    [Fact]
+    public void SdkInvocationFaultProfileCreatesBoundedDelayRule()
+    {
+        using JsonDocument profile = JsonDocument.Parse("""{"faults":[{"functionId":"reader.read","action":"delay","delayMs":25}]}""");
+        ISdkInvocationFaultStrategy strategy = Assert.Single(SdkInvocationFaultProfile.CreateStrategies(profile.RootElement));
+        SdkInvocationFaultDecision decision = strategy.Evaluate(new SdkFunctionInvocation("reader.read", "corr-delay", [], TimeSpan.FromSeconds(1)));
+        Assert.Equal(SdkInvocationFaultAction.Delay, decision.Action);
+        Assert.Equal(TimeSpan.FromMilliseconds(25), decision.Delay);
+        Assert.Equal(SdkInvocationFaultAction.Continue, strategy.Evaluate(new SdkFunctionInvocation("reader.other", "corr-other", [], TimeSpan.FromSeconds(1))).Action);
+    }
+
+    /// <summary>Runtime applies profile delay rules using the injected TimeProvider before invoking the adapter.</summary>
+    [Fact]
+    public async Task SdkRuntimeAppliesProfileDelayBeforeAdapterCall()
+    {
+        using JsonDocument profile = JsonDocument.Parse("""{"faults":[{"functionId":"reader.read","action":"delay","delayMs":25}]}""");
+        ManualTimeProvider clock = new();
+        FakeSdkAdapter adapter = new();
+        SdkInvocationRuntime runtime = new(adapter, clock, profile.RootElement);
+        try
+        {
+            await runtime.OpenAsync("connection-a").ConfigureAwait(true);
+            Task<SdkInvocationResult> operation = runtime.InvokeAsync("connection-a",
+                new SdkFunctionInvocation("reader.read", "corr-profile-delay", [], TimeSpan.FromSeconds(1))).AsTask();
+            await Task.Delay(10).ConfigureAwait(true);
+            Assert.Null(adapter.LastInvocation);
+            clock.Advance(TimeSpan.FromMilliseconds(25));
+
+            SdkInvocationResult result = await operation.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+            Assert.Null(result.ErrorCode);
+            Assert.Equal("reader.read", adapter.LastInvocation!.FunctionId);
+        }
+        finally
+        {
+            await runtime.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Rejects malformed, ambiguous and out-of-bound declarative SDK fault rules.</summary>
+    [Theory]
+    [InlineData("{\"faults\":[{\"functionId\":\"read\",\"action\":\"delay\",\"delayMs\":0}]}")]
+    [InlineData("{\"faults\":[{\"functionId\":\"read\",\"action\":\"unknown\"}]}")]
+    [InlineData("{\"faults\":[{\"functionId\":\"read\",\"action\":\"continue\"},{\"functionId\":\"read\",\"action\":\"fail\",\"errorCode\":\"ERR\"}]}")]
+    [InlineData("{\"faults\":[],\"faults\":[]}")]
+    [InlineData("{\"faults\":[{\"functionId\":\"read\",\"functionId\":\"write\",\"action\":\"continue\"}]}")]
+    public void SdkInvocationFaultProfileRejectsInvalidRules(string json)
+    {
+        using JsonDocument profile = JsonDocument.Parse(json);
+        Assert.Throws<ArgumentException>(() => SdkInvocationFaultProfile.CreateStrategies(profile.RootElement));
     }
 
     private sealed class FakeSdkAdapter : ISdkInvocationAdapter

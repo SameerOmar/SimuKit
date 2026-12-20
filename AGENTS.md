@@ -43,6 +43,117 @@ A completed screen must satisfy all of the following:
 7. Visual verification uses screenshots from the latest production build.
 8. Remaining differences and limitations are explicitly documented.
 
+# Autonomous Feature Implementation
+
+## Execution Policy
+
+- Execute every requested feature completely,
+  from start to finish.
+- Operate in autonomous implementation mode
+  by default.
+- Divide complex features into internal tasks
+  when necessary, but execute all tasks
+  continuously.
+- Do not stop after completing an intermediate
+  task, milestone, or implementation phase
+  within the approved scope.
+- Do not ask for confirmation between
+  implementation steps.
+- Do not provide a partial implementation
+  as a completed deliverable.
+- Do not substitute implementation with
+  recommendations or example code.
+- Make reasonable technical decisions
+  independently while respecting existing
+  architecture.
+- Stop only when the requested scope is
+  complete or a genuine blocking condition
+  prevents further progress.
+
+## Implementation Requirements
+
+For every requested feature, implement all
+applicable components:
+
+- Domain entities and models.
+- Database schemas and migrations.
+- Repositories and data access.
+- Business logic and services.
+- Dependency injection and configuration.
+- APIs and endpoints.
+- User interfaces and their integrations.
+- Authentication and authorization.
+- Validation and error handling.
+- Logging and observability.
+- Unit and integration tests.
+- Technical documentation.
+
+## Continuous Execution
+
+1. Analyze the complete requirements.
+2. Inspect the existing implementation
+   and architecture.
+3. Create an internal implementation checklist.
+4. Implement every checklist item sequentially
+   or in parallel where appropriate.
+5. Build and test the solution.
+6. Fix implementation-related compilation
+   errors and failing tests.
+7. Review the implementation against the
+   original requirements.
+8. Implement any missing functionality.
+9. Repeat verification until all completion
+   criteria are satisfied.
+
+## Prohibited Practices
+
+- Leaving TODO or FIXME comments in place
+  of required functionality.
+- Leaving NotImplementedException in
+  required execution paths.
+- Creating placeholder implementations.
+- Using mock data in production execution paths.
+- Deferring requested functionality to future
+  phases without approval.
+- Asking whether to continue to the next
+  internal implementation task.
+- Claiming completion without verification.
+
+## Definition of Done
+
+A feature is complete only when:
+
+- All requested requirements are implemented.
+- All applicable application layers are
+  integrated.
+- The solution builds successfully.
+- Relevant tests pass.
+- Required database migrations and
+  configuration are provided.
+- No required functionality remains incomplete.
+- Implementation is verified against the
+  original requirements.
+
+If verification fails, continue fixing the
+implementation rather than ending the task.
+
+## Reporting
+
+Progress updates are permitted but must not
+interrupt execution.
+
+Provide the final implementation report only
+after completing the requested scope or
+encountering a genuine blocker.
+
+The final report must include implemented
+functionality, changed files, build results,
+test results, and any unresolved blockers.
+
+Do not perform destructive operations,
+deployments, commits, pushes, or external
+changes without appropriate authorization.
+
 Raw JSON editing is an advanced configuration option and must not replace required graphical editors.
 
 Missing mandatory framework capabilities must be implemented in the appropriate architectural layer rather than silently omitted from the UI.

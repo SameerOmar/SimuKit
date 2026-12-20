@@ -17,7 +17,7 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
     public static IReadOnlyList<string> Sources { get; } = ["payload", "constant", "length"];
     /// <summary>Creates a field row with values loaded from the profile.</summary>
     public StudioProtocolFieldViewModel(string name, int offset, string type, int length, string byteOrder,
-        string source = "payload", string constantValueText = "0", string lengthOf = "", string offsetMode = "absolute", string relativeTo = "", string lengthMode = "fixed")
+        string source = "payload", string constantValueText = "0", string lengthOf = "", string offsetMode = "absolute", string relativeTo = "", string lengthMode = "fixed", string conditionField = "", string conditionEqualsText = "0")
     {
         _nameValue = name;
         _offsetValue = offset;
@@ -30,6 +30,8 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
         _offsetModeValue = offsetMode;
         _relativeToValue = relativeTo;
         _lengthModeValue = lengthMode;
+        _conditionFieldValue = conditionField;
+        _conditionEqualsText = conditionEqualsText;
     }
 
     /// <summary>Notifies the owning editor that the field was changed.</summary>
@@ -56,6 +58,16 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
     [ObservableProperty] private string _constantValueText;
     /// <summary>Packet field whose encoded byte length is written by a length source.</summary>
     [ObservableProperty] private string _lengthOfValue;
+    /// <summary>Earlier payload field that controls the presence of this trailing field.</summary>
+    [ObservableProperty] private string _conditionFieldValue;
+    /// <summary>Whether this row is currently last in the packet field list.</summary>
+    [ObservableProperty] private bool _isFinalPacketField;
+    /// <summary>Scalar JSON value required in the condition field.</summary>
+    [ObservableProperty] private string _conditionEqualsText;
+    /// <summary>Whether a conditional presence rule has been configured.</summary>
+    public bool IsConditional => !string.IsNullOrWhiteSpace(ConditionFieldValue);
+    /// <summary>Whether this row can use the supported conditional presence rule.</summary>
+    public bool SupportsCondition => IsFinalPacketField && SourceValue == "payload" && LengthModeValue == "fixed";
     /// <summary>Whether constant value controls should be visible.</summary>
     public bool IsConstantSource => StringComparer.Ordinal.Equals(SourceValue, "constant");
     /// <summary>Whether calculated length target controls should be visible.</summary>
@@ -73,6 +85,7 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
     {
         "constant" => $"Constant: {ConstantValueText}",
         "length" => $"Length of {LengthOfValue}",
+        _ when IsConditional => $"Payload when {ConditionFieldValue} = {ConditionEqualsText}",
         _ => "Payload"
     };
 
@@ -109,13 +122,18 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
         OnPropertyChanged(nameof(EncodedLength));
         Changed?.Invoke(this, EventArgs.Empty);
     }
-    partial void OnLengthModeValueChanged(string value) => Changed?.Invoke(this, EventArgs.Empty);
+    partial void OnLengthModeValueChanged(string value)
+    {
+        OnPropertyChanged(nameof(SupportsCondition));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
     partial void OnByteOrderValueChanged(string value) => Changed?.Invoke(this, EventArgs.Empty);
     partial void OnSourceValueChanged(string value)
     {
         OnPropertyChanged(nameof(IsConstantSource));
         OnPropertyChanged(nameof(IsLengthSource));
         OnPropertyChanged(nameof(SourceSummary));
+        OnPropertyChanged(nameof(SupportsCondition));
         Changed?.Invoke(this, EventArgs.Empty);
     }
     partial void OnConstantValueTextChanged(string value)
@@ -124,6 +142,18 @@ public sealed partial class StudioProtocolFieldViewModel : ObservableObject
         Changed?.Invoke(this, EventArgs.Empty);
     }
     partial void OnLengthOfValueChanged(string value)
+    {
+        OnPropertyChanged(nameof(SourceSummary));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+    partial void OnConditionFieldValueChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsConditional));
+        OnPropertyChanged(nameof(SourceSummary));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+    partial void OnIsFinalPacketFieldChanged(bool value) => OnPropertyChanged(nameof(SupportsCondition));
+    partial void OnConditionEqualsTextChanged(string value)
     {
         OnPropertyChanged(nameof(SourceSummary));
         Changed?.Invoke(this, EventArgs.Empty);

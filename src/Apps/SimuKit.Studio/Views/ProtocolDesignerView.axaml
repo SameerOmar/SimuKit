@@ -42,6 +42,23 @@
                 <Button Content="↓" Command="{Binding Workspace.MoveProtocolFieldDownCommand}" />
               </StackPanel>
             </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="6" IsVisible="{Binding Workspace.IsNamedPacketLayoutMode}">
+                <TextBlock Text="Named packet layout" FontWeight="SemiBold" />
+                <ComboBox x:Name="PacketLayoutSelector" ItemsSource="{Binding Workspace.PacketLayouts}" SelectedItem="{Binding Workspace.SelectedPacketLayout}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:StudioPacketLayoutViewModel"><TextBlock Text="{Binding NameValue}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <StackPanel Spacing="3"><TextBlock Text="Direction" FontSize="{DynamicResource StudioFontSize12}" /><ComboBox Width="130" ItemsSource="{x:Static vm:StudioPacketLayoutViewModel.Directions}" SelectedItem="{Binding Workspace.SelectedPacketLayout.DirectionValue}" /></StackPanel>
+                  <StackPanel Spacing="3"><TextBlock Text="Discriminator field" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="160" Text="{Binding Workspace.SelectedPacketLayout.DiscriminatorFieldValue, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                  <StackPanel Spacing="3"><TextBlock Text="Discriminator JSON value" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="160" Text="{Binding Workspace.SelectedPacketLayout.DiscriminatorValueJsonValue, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                </WrapPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                <Button x:Name="AddPacketLayoutButton" Content="Add layout" Command="{Binding Workspace.AddPacketLayoutCommand}" />
+                <Button Content="Delete layout" IsVisible="{Binding Workspace.IsNamedPacketLayoutMode}" Command="{Binding Workspace.DeletePacketLayoutCommand}" />
+              </StackPanel>
+            </Grid>
             <Border Background="#111923" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10">
               <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding Workspace.ProtocolSegments}">
@@ -129,7 +146,7 @@
               <TextBlock Text="Edit field properties; changes synchronize to the profile."
                          FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
-            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="9">
+            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="9">
               <TextBlock Text="Name" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBox x:Name="ProtocolFieldName" Grid.Column="1" Text="{Binding Workspace.SelectedProtocolField.NameValue, UpdateSourceTrigger=PropertyChanged}" />
               <TextBlock Grid.Row="1" Text="Type" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -145,8 +162,9 @@
                        Text="{Binding Workspace.SelectedProtocolField.ConstantValueText, UpdateSourceTrigger=PropertyChanged}" />
               <TextBlock Grid.Row="4" Text="Length of field" IsVisible="{Binding Workspace.SelectedProtocolField.IsLengthSource}"
                          VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBox x:Name="ProtocolLengthOf" Grid.Row="4" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.IsLengthSource}"
-                       Text="{Binding Workspace.SelectedProtocolField.LengthOfValue, UpdateSourceTrigger=PropertyChanged}" />
+              <ComboBox x:Name="ProtocolLengthOf" Grid.Row="4" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.IsLengthSource}"
+                        ItemsSource="{Binding Workspace.AvailableProtocolFieldNames}"
+                        SelectedItem="{Binding Workspace.SelectedProtocolField.LengthOfValue}" />
               <TextBlock Grid.Row="5" Text="Offset mode" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <ComboBox x:Name="ProtocolFieldOffsetMode" Grid.Row="5" Grid.Column="1" ItemsSource="{x:Static field:StudioProtocolFieldViewModel.OffsetModes}"
                         SelectedItem="{Binding Workspace.SelectedProtocolField.OffsetModeValue}" />
@@ -154,8 +172,9 @@
               <TextBox x:Name="ProtocolFieldOffset" Grid.Row="6" Grid.Column="1" IsEnabled="{Binding Workspace.SelectedProtocolField.HasExplicitOffset}"
                        Text="{Binding Workspace.SelectedProtocolField.OffsetValue, UpdateSourceTrigger=PropertyChanged}" />
               <TextBlock Grid.Row="7" Text="Relative to field" IsVisible="{Binding Workspace.SelectedProtocolField.IsRelativeOffset}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBox Grid.Row="7" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.IsRelativeOffset}"
-                       Text="{Binding Workspace.SelectedProtocolField.RelativeToValue, UpdateSourceTrigger=PropertyChanged}" />
+              <ComboBox Grid.Row="7" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.IsRelativeOffset}"
+                        ItemsSource="{Binding Workspace.AvailableProtocolFieldNames}"
+                        SelectedItem="{Binding Workspace.SelectedProtocolField.RelativeToValue}" />
               <TextBlock Grid.Row="8" Text="Length (bytes)" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBox x:Name="ProtocolFieldLength" Grid.Row="8" Grid.Column="1" Text="{Binding Workspace.SelectedProtocolField.LengthValue, UpdateSourceTrigger=PropertyChanged}" />
               <TextBlock Grid.Row="9" Text="Length mode" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsPayloadLength}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -165,6 +184,15 @@
               <TextBlock Grid.Row="10" Text="Byte order" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <ComboBox Grid.Row="10" Grid.Column="1" ItemsSource="{x:Static field:StudioProtocolFieldViewModel.ByteOrders}"
                         SelectedItem="{Binding Workspace.SelectedProtocolField.ByteOrderValue}" />
+              <TextBlock Grid.Row="11" Text="Include when field" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsCondition}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox x:Name="ProtocolFieldConditionName" Grid.Row="11" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsCondition}"
+                        ItemsSource="{Binding Workspace.AvailableProtocolFieldNames}"
+                        SelectedItem="{Binding Workspace.SelectedProtocolField.ConditionFieldValue}"
+                        PlaceholderText="Select an earlier field; blank is unconditional" />
+              <TextBlock Grid.Row="12" Text="Equals JSON value" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsCondition}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="ProtocolFieldConditionValue" Grid.Row="12" Grid.Column="1" IsVisible="{Binding Workspace.SelectedProtocolField.SupportsCondition}"
+                       Text="{Binding Workspace.SelectedProtocolField.ConditionEqualsText, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding Workspace.SelectedProtocolField.IsConditional}" />
             </Grid>
             <TextBlock Text="{Binding Workspace.SelectedProtocolField.EncodedLength, StringFormat='Encoded field length: {0} byte(s)'}"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -283,6 +311,109 @@
             <StackPanel Spacing="4"><TextBlock Text="Escape XOR" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="105" Text="{Binding Workspace.FramingEscapeXor, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
             <StackPanel Spacing="4"><TextBlock Text="Maximum frame size (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="150" Text="{Binding Workspace.FramingEscapedMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
           </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="panel" Padding="16" IsVisible="{Binding Workspace.IsCompositeFramingSelected}">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="8">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Composite framing" FontSize="{DynamicResource StudioFontSize18}" FontWeight="SemiBold" />
+              <TextBlock Text="Author control-byte and delegated data-frame definitions with outbound selection and bounds." TextWrapping="Wrap"
+                         FontSize="{DynamicResource StudioFontSize12}" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <WrapPanel ItemSpacing="6">
+              <Button x:Name="AddCompositeControlButton" Content="Add control" Command="{Binding Workspace.AddCompositeControlDefinitionCommand}" />
+              <Button x:Name="AddCompositeFrameButton" Content="Add data frame" Command="{Binding Workspace.AddCompositeFrameDefinitionCommand}" />
+              <Button x:Name="DeleteCompositeDefinitionButton" Content="Delete" Command="{Binding Workspace.DeleteCompositeFrameDefinitionCommand}" />
+              <Button x:Name="ApplyCompositeFramingButton" Content="Apply framing" Command="{Binding Workspace.ApplyCompositeFramingCommand}" />
+            </WrapPanel>
+          </StackPanel>
+          <WrapPanel ItemSpacing="8">
+            <StackPanel Spacing="4"><TextBlock Text="Outbound frame name" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="190" Text="{Binding Workspace.CompositeOutboundFrame, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Maximum stream size (bytes)" FontSize="{DynamicResource StudioFontSize12}" /><TextBox Width="170" Text="{Binding Workspace.CompositeMaximumFrameSize, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+          </WrapPanel>
+          <Grid ColumnDefinitions="280,*" ColumnSpacing="12">
+            <ListBox ItemsSource="{Binding Workspace.CompositeFrameDefinitions}" SelectedItem="{Binding Workspace.SelectedCompositeFrameDefinition}" MinHeight="100" MaxHeight="230">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:StudioCompositeFrameDefinitionViewModel">
+                  <Grid ColumnDefinitions="*,70,55" ColumnSpacing="8" Margin="4">
+                    <TextBlock Text="{Binding NameValue}" />
+                    <TextBlock Grid.Column="1" Text="{Binding TypeValue}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding PriorityValue}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Grid.Column="1" ColumnDefinitions="145,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Text="Name" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="CompositeFrameName" Grid.Column="1" Text="{Binding Workspace.SelectedCompositeFrameDefinition.NameValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="1" Text="Kind" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:StudioCompositeFrameDefinitionViewModel.Types}"
+                        SelectedItem="{Binding Workspace.SelectedCompositeFrameDefinition.TypeValue}" />
+              <TextBlock Grid.Row="2" Text="Priority" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Workspace.SelectedCompositeFrameDefinition.PriorityValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="3" Text="Control bytes (HEX)" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsControl}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="3" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsControl}" FontFamily="Consolas"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.BytesHexValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="3" Text="Child adapter" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox x:Name="CompositeChildAdapter" Grid.Row="3" Grid.Column="1" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}"
+                        ItemsSource="{Binding Workspace.AvailableCompositeChildAdapterIds}" SelectedItem="{Binding Workspace.SelectedCompositeFrameDefinition.AdapterIdValue}" />
+              <TextBlock Grid.Row="4" Text="Start marker (HEX)" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="CompositeStartMarker" Grid.Row="4" Grid.Column="1" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}" FontFamily="Consolas"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.StartMarkerHexValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="5" Text="End marker (HEX)" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="5" Grid.Column="1" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}" FontFamily="Consolas"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.EndMarkerHexValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="6" Text="Maximum frame size" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="6" Grid.Column="1" IsVisible="{Binding !Workspace.SelectedCompositeFrameDefinition.IsControl}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.MaximumFrameSizeValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="7" Text="Length field width" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox x:Name="CompositeLengthFieldWidth" Grid.Row="7" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}"
+                        ItemsSource="{x:Static vm:StudioCompositeFrameDefinitionViewModel.LengthFieldWidths}"
+                        SelectedItem="{Binding Workspace.SelectedCompositeFrameDefinition.LengthFieldWidthValue}" />
+              <TextBlock Grid.Row="8" Text="Length byte order" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ComboBox Grid.Row="8" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}"
+                        ItemsSource="{x:Static vm:StudioCompositeFrameDefinitionViewModel.ByteOrders}"
+                        SelectedItem="{Binding Workspace.SelectedCompositeFrameDefinition.LengthByteOrderValue}" />
+              <TextBlock Grid.Row="9" Text="Length includes prefix" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <CheckBox Grid.Row="9" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}"
+                        IsChecked="{Binding Workspace.SelectedCompositeFrameDefinition.LengthIncludesPrefixValue}" />
+              <TextBlock Grid.Row="10" Text="Child maximum frame size" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="10" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsLengthPrefixAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.ChildMaximumFrameSizeValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="11" Text="Start byte (HEX)" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="CompositeDelimiterStartByte" Grid.Row="11" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.DelimiterStartByteValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="12" Text="End byte (HEX)" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="12" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.DelimiterEndByteValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="13" Text="Escape byte (HEX)" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="13" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.DelimiterEscapeByteValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="14" Text="Escape XOR" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="14" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.DelimiterEscapeXorValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="15" Text="Child maximum frame size" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="15" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsEscapedDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.ChildMaximumFrameSizeValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="16" Text="Fixed frame length" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsFixedLengthAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="CompositeFixedFrameLength" Grid.Row="16" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsFixedLengthAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.FixedFrameLengthValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="17" Text="Start bytes (HEX)" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox x:Name="CompositeDelimiterStartBytes" Grid.Row="17" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.DelimiterStartByteValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="18" Text="End bytes (HEX)" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="18" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.DelimiterEndByteValue, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Row="19" Text="Maximum frame size" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsDelimiterAdapter}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBox Grid.Row="19" Grid.Column="1" IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsDelimiterAdapter}"
+                       Text="{Binding Workspace.SelectedCompositeFrameDefinition.MaximumFrameSizeValue, UpdateSourceTrigger=PropertyChanged}" />
+              <Expander Grid.Row="20" Grid.ColumnSpan="2" Header="Advanced child adapter settings (JSON)"
+                        IsVisible="{Binding Workspace.SelectedCompositeFrameDefinition.IsAdvancedChildSettings}">
+                <TextBox Text="{Binding Workspace.SelectedCompositeFrameDefinition.SettingsJsonValue, UpdateSourceTrigger=PropertyChanged}" />
+              </Expander>
+            </Grid>
+          </Grid>
         </StackPanel>
       </Border>
         </StackPanel>

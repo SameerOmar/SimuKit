@@ -269,6 +269,30 @@ public sealed class SimulationSessionTests
         Assert.Equal(CommunicationAcknowledgmentResult.NegativeAcknowledged, await rejected.ConfigureAwait(true));
     }
 
+    /// <summary>Configured response correlation field routes ACKs to the matching pending exchange rather than the oldest one.</summary>
+    [Fact]
+    public async Task CommunicationCommandsRouteByConfiguredPayloadCorrelation()
+    {
+        TestState state = new TestState();
+        CommunicationSessionSettings settings = new(["06"], [], acknowledgmentTimeoutMilliseconds: 1000, maximumRetries: 0, correlationField: "exchange");
+        await using SimulationSession session = await CreateBuilder(state, ["alpha"], false, null, 2048, settings).StartAsync().ConfigureAwait(true);
+        SimulatorInstance simulator = session.GetSimulator("alpha");
+
+        ValueTask<CommunicationAcknowledgmentResult> first = simulator.SendWithAcknowledgmentAsync("port-1", "exchange-1", new byte[] { 0x10 }, CancellationToken.None);
+        ValueTask<CommunicationAcknowledgmentResult> second = simulator.SendWithAcknowledgmentAsync("port-1", "exchange-2", new byte[] { 0x11 }, CancellationToken.None);
+        _ = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        _ = await state.Sends.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+
+        state.SetDecodedPayload("""{"exchange":"exchange-2"}""");
+        state.Transports["alpha"].Publish(new TransportEnvelope(simulator.Endpoint.Address, new byte[] { 0x06 }, "port-1"));
+        Assert.Equal(CommunicationAcknowledgmentResult.Acknowledged, await second.ConfigureAwait(true));
+        Assert.False(first.IsCompleted);
+
+        state.SetDecodedPayload("""{"exchange":"exchange-1"}""");
+        state.Transports["alpha"].Publish(new TransportEnvelope(simulator.Endpoint.Address, new byte[] { 0x06 }, "port-1"));
+        Assert.Equal(CommunicationAcknowledgmentResult.Acknowledged, await first.ConfigureAwait(true));
+    }
+
     /// <summary>Rejects duplicate protocol/framing wire-byte ownership before endpoint startup.</summary>
     [Fact]
     public async Task RejectsConflictingProtocolAndFramingByteOwnership()
@@ -523,7 +547,7 @@ public sealed class SimulationSessionTests
 
         public ProtocolDecodeResult Decode(TransportEnvelope completeFrame, ProtocolContext context)
         {
-            using JsonDocument payload = JsonDocument.Parse("{}");
+            using JsonDocument payload = JsonDocument.Parse(state.DecodedPayload?.GetRawText() ?? "{}");
             string command = Convert.ToHexString(completeFrame.Payload.AsSpan());
             return new ProtocolDecodeResult(ProtocolDecodeStatus.Valid,
                 new ProtocolMessage("protocol.fake", command, completeFrame.Payload, payload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty, completeFrame.CorrelationId));
@@ -636,7 +660,14 @@ public sealed class SimulationSessionTests
         public IReadOnlySet<WireByteRole> ProtocolWireByteRoles { get; init; } = ImmutableHashSet<WireByteRole>.Empty;
         public IReadOnlySet<WireByteRole> FramingWireByteRoles { get; init; } = ImmutableHashSet<WireByteRole>.Empty;
         public int ExpectedReceivers { get; set; } = expectedReceivers;
+        public JsonElement? DecodedPayload { get; private set; }
         public int MaximumConcurrentBehaviorCalls => Volatile.Read(ref _maximumConcurrentBehaviorCalls);
+
+        public void SetDecodedPayload(string json)
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            DecodedPayload = document.RootElement.Clone();
+        }
 
         public void ReceiverStarted()
         {

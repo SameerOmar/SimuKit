@@ -223,6 +223,99 @@ public sealed class ReferenceAdapterTests
         Assert.Equal("PACKET_CONSTANT_INVALID", protocol.Decode(invalidStart, new ProtocolContext("x", settings.RootElement)).ErrorCode);
     }
 
+    /// <summary>Allows one final fixed payload field to be omitted and distinguishes presence by packet length.</summary>
+    [Fact]
+    public void PacketCodecSupportsOptionalTrailingField()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""{"fields":[{"name":"command","offset":0,"type":"uint8"},{"name":"extension","offset":1,"type":"uint16","optional":true}]}""");
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument withoutExtension = JsonDocument.Parse("""{"command":7}""");
+        ProtocolMessage shortMessage = new("protocol.packet", "packet", [], withoutExtension.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+        TransportEnvelope shortPacket = protocol.Encode(shortMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("07", Convert.ToHexString(shortPacket.Payload.AsSpan()));
+        ProtocolDecodeResult shortDecoded = protocol.Decode(shortPacket, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal(ProtocolDecodeStatus.Valid, shortDecoded.Status);
+        Assert.False(shortDecoded.Message!.Payload.TryGetProperty("extension", out _));
+
+        using JsonDocument withExtension = JsonDocument.Parse("""{"command":7,"extension":4660}""");
+        ProtocolMessage longMessage = shortMessage with { Payload = withExtension.RootElement.Clone() };
+        TransportEnvelope longPacket = protocol.Encode(longMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("071234", Convert.ToHexString(longPacket.Payload.AsSpan()));
+        Assert.Equal(4660, protocol.Decode(longPacket, new ProtocolContext("x", settings.RootElement)).Message!.Payload.GetProperty("extension").GetInt32());
+        Assert.Equal("PACKET_LENGTH_INVALID", protocol.Decode(new TransportEnvelope("test", [7, 0x12]), new ProtocolContext("x", settings.RootElement)).ErrorCode);
+    }
+
+    /// <summary>Includes a trailing field only when an earlier payload discriminator matches.</summary>
+    [Fact]
+    public void PacketCodecSupportsConditionalTrailingField()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""{"fields":[{"name":"mode","offset":0,"type":"uint8"},{"name":"extension","offset":1,"type":"uint16","when":{"field":"mode","equals":1}}]}""");
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument extendedPayload = JsonDocument.Parse("""{"mode":1,"extension":4660}""");
+        ProtocolMessage extendedMessage = new("protocol.packet", "packet", [], extendedPayload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+        TransportEnvelope extended = protocol.Encode(extendedMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("011234", Convert.ToHexString(extended.Payload.AsSpan()));
+        Assert.Equal(ProtocolDecodeStatus.Valid, protocol.Decode(extended, new ProtocolContext("x", settings.RootElement)).Status);
+
+        using JsonDocument basicPayload = JsonDocument.Parse("""{"mode":2}""");
+        ProtocolMessage basicMessage = extendedMessage with { Payload = basicPayload.RootElement.Clone() };
+        TransportEnvelope basic = protocol.Encode(basicMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("02", Convert.ToHexString(basic.Payload.AsSpan()));
+        Assert.Equal(ProtocolDecodeStatus.Valid, protocol.Decode(basic, new ProtocolContext("x", settings.RootElement)).Status);
+        Assert.Equal("PACKET_LENGTH_INVALID", protocol.Decode(new TransportEnvelope("test", [2, 0, 0]), new ProtocolContext("x", settings.RootElement)).ErrorCode);
+        using JsonDocument missingRequiredPayload = JsonDocument.Parse("""{"mode":1}""");
+        Assert.Throws<ArgumentException>(() => protocol.Encode(extendedMessage with { Payload = missingRequiredPayload.RootElement.Clone() }, new ProtocolContext("x", settings.RootElement)));
+    }
+
+    /// <summary>Encodes and validates calculated byte counts when a conditional trailing field is present or omitted.</summary>
+    [Fact]
+    public void PacketCodecCalculatesLengthForConditionalTrailingField()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""{"fields":[{"name":"mode","offset":0,"type":"uint8"},{"name":"extensionLength","offset":1,"type":"uint8","source":"length","lengthOf":"extension"},{"name":"extension","offset":2,"type":"uint16","when":{"field":"mode","equals":1}}]}""");
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+
+        using JsonDocument extendedPayload = JsonDocument.Parse("""{"mode":1,"extension":4660}""");
+        ProtocolMessage extendedMessage = new("protocol.packet", "packet", [], extendedPayload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+        TransportEnvelope extended = protocol.Encode(extendedMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("01021234", Convert.ToHexString(extended.Payload.AsSpan()));
+        ProtocolDecodeResult extendedDecoded = protocol.Decode(extended, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal(ProtocolDecodeStatus.Valid, extendedDecoded.Status);
+        Assert.Equal(2, extendedDecoded.Message!.Payload.GetProperty("extensionLength").GetInt32());
+
+        using JsonDocument basicPayload = JsonDocument.Parse("""{"mode":2}""");
+        ProtocolMessage basicMessage = extendedMessage with { Payload = basicPayload.RootElement.Clone() };
+        TransportEnvelope basic = protocol.Encode(basicMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("0200", Convert.ToHexString(basic.Payload.AsSpan()));
+        ProtocolDecodeResult basicDecoded = protocol.Decode(basic, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal(ProtocolDecodeStatus.Valid, basicDecoded.Status);
+        Assert.Equal(0, basicDecoded.Message!.Payload.GetProperty("extensionLength").GetInt32());
+        Assert.Equal("PACKET_FIELD_INVALID", protocol.Decode(new TransportEnvelope("test", [2, 2]), new ProtocolContext("x", settings.RootElement)).ErrorCode);
+    }
+
+    /// <summary>Places an end-relative checksum after either encoded shape of an optional final field.</summary>
+    [Fact]
+    public void PacketCodecChecksumsOptionalTrailingFieldAtActualPacketEnd()
+    {
+        using DefaultPluginSet plugins = DefaultPluginSet.Create();
+        using JsonDocument settings = JsonDocument.Parse("""{"packetLength":3,"fields":[{"name":"command","offset":0,"type":"uint8"},{"name":"extension","offset":1,"type":"uint8","optional":true}],"checksum":{"algorithm":"xor8","offset":0,"offsetMode":"endRelative"}}""");
+        IProtocolAdapter protocol = plugins.Catalog.Create<IProtocolAdapter>("protocol.packet", settings.RootElement, Context(plugins));
+        using JsonDocument shortPayload = JsonDocument.Parse("""{"command":7}""");
+        ProtocolMessage shortMessage = new("protocol.packet", "packet", [], shortPayload.RootElement.Clone(), ImmutableDictionary<string, string>.Empty);
+        TransportEnvelope shortPacket = protocol.Encode(shortMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("0707", Convert.ToHexString(shortPacket.Payload.AsSpan()));
+        Assert.Equal(ProtocolDecodeStatus.Valid, protocol.Decode(shortPacket, new ProtocolContext("x", settings.RootElement)).Status);
+
+        using JsonDocument longPayload = JsonDocument.Parse("""{"command":7,"extension":3}""");
+        ProtocolMessage longMessage = shortMessage with { Payload = longPayload.RootElement.Clone() };
+        TransportEnvelope longPacket = protocol.Encode(longMessage, new ProtocolContext("x", settings.RootElement));
+        Assert.Equal("070304", Convert.ToHexString(longPacket.Payload.AsSpan()));
+        Assert.Equal(ProtocolDecodeStatus.Valid, protocol.Decode(longPacket, new ProtocolContext("x", settings.RootElement)).Status);
+        Assert.Equal("PACKET_CHECKSUM_INVALID", protocol.Decode(new TransportEnvelope("test", [7, 0]), new ProtocolContext("x", settings.RootElement)).ErrorCode);
+    }
+
     /// <summary>Encodes and decodes a configurable packet against the published CRC-16/MODBUS check vector.</summary>
     [Fact]
     public void PacketCodecMatchesCrc16ModbusKnownVectorAndDetectsCorruption()

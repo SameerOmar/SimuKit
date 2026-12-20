@@ -6,6 +6,7 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Text.Json;
 using SimuKit.Abstractions.Models;
 using SimuKit.Abstractions.Plugins;
 
@@ -34,6 +35,12 @@ public sealed class SdkInvocationRuntime : IAsyncDisposable
     private readonly object _historyGate = new();
     private readonly Queue<SdkInvocationHistoryRecord> _history = [];
     private int _disposed;
+
+    /// <summary>Creates a runtime with declarative, function-selected fault rules from a JSON SDK profile.</summary>
+    public SdkInvocationRuntime(ISdkInvocationAdapter adapter, TimeProvider timeProvider, JsonElement profile, int historyCapacity = 1024, int maximumConnections = 1024)
+        : this(adapter, timeProvider, historyCapacity, maximumConnections, SdkInvocationFaultProfile.CreateStrategies(profile))
+    {
+    }
 
     /// <summary>Creates a runtime scoped to one plugin/session lifetime.</summary>
     public SdkInvocationRuntime(ISdkInvocationAdapter adapter, TimeProvider timeProvider, int historyCapacity = 1024, int maximumConnections = 1024,

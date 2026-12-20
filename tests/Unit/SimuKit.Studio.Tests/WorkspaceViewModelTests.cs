@@ -382,6 +382,119 @@ public sealed class WorkspaceViewModelTests
         Assert.Contains("synchronized", viewModel.ProtocolDesignerStatus, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Graphical protocol field condition controls persist the conditional rule as canonical JSON.</summary>
+    [Fact]
+    public void ProtocolDesignerEditsConditionalTrailingField()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("packet.json", "packet.json", """
+            {"protocol":{"plugin":"protocol.packet","settings":{"fields":[{"name":"mode","offset":0,"type":"uint8"},{"name":"extension","offset":1,"type":"uint16"}]}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+        viewModel.SelectedProtocolField = viewModel.ProtocolFields[1];
+        Assert.Equal(new[] { "mode", "extension" }, viewModel.AvailableProtocolFieldNames);
+        viewModel.ProtocolFields[1].ConditionFieldValue = "mode";
+        viewModel.ProtocolFields[1].ConditionEqualsText = "1";
+
+        using JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement condition = document.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("fields")[1].GetProperty("when");
+        Assert.Equal("mode", condition.GetProperty("field").GetString());
+        Assert.Equal(1, condition.GetProperty("equals").GetInt32());
+    }
+
+    /// <summary>Composite framing graphical definitions persist control bytes and delegated child-frame settings.</summary>
+    [Fact]
+    public void ProtocolDesignerEditsCompositeFramingDefinitions()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("composite.json", "composite.json", """
+            {"protocol":{"plugin":"protocol.packet","settings":{"fields":[{"name":"data","offset":0,"type":"uint8"}]}},"framing":{"plugin":"framing.composite","settings":{"maximumFrameSize":4096,"outboundFrame":"data","frames":[{"name":"ack","type":"control","bytes":"06"},{"name":"data","type":"frame","adapter":"framing.length-prefix","settings":{"lengthFieldWidth":1,"maximumFrameSize":4096}}]}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+
+        Assert.Equal(2, viewModel.CompositeFrameDefinitions.Count);
+        viewModel.CompositeFrameDefinitions[0].BytesHexValue = "15";
+        viewModel.CompositeFrameDefinitions[1].StartMarkerHexValue = "AA55";
+        viewModel.CompositeFrameDefinitions[1].LengthFieldWidthValue = 2;
+        viewModel.CompositeFrameDefinitions[1].LengthByteOrderValue = "littleEndian";
+        viewModel.CompositeFrameDefinitions[1].LengthIncludesPrefixValue = true;
+        viewModel.CompositeFrameDefinitions[1].ChildMaximumFrameSizeValue = 3072;
+        viewModel.CompositeMaximumFrameSize = 8192;
+
+        using JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement settings = document.RootElement.GetProperty("framing").GetProperty("settings");
+        Assert.Equal(8192, settings.GetProperty("maximumFrameSize").GetInt32());
+        Assert.Equal("15", settings.GetProperty("frames")[0].GetProperty("bytes").GetString());
+        Assert.Equal("AA55", settings.GetProperty("frames")[1].GetProperty("startMarker").GetString());
+        JsonElement childSettings = settings.GetProperty("frames")[1].GetProperty("settings");
+        Assert.Equal(2, childSettings.GetProperty("lengthFieldWidth").GetInt32());
+        Assert.Equal("littleEndian", childSettings.GetProperty("byteOrder").GetString());
+        Assert.True(childSettings.GetProperty("lengthIncludesPrefix").GetBoolean());
+        Assert.Equal(3072, childSettings.GetProperty("maximumFrameSize").GetInt32());
+        viewModel.CompositeFrameDefinitions[1].AdapterIdValue = "framing.escaped-delimiter";
+        viewModel.CompositeFrameDefinitions[1].DelimiterStartByteValue = "A1";
+        viewModel.CompositeFrameDefinitions[1].DelimiterEndByteValue = "A2";
+        viewModel.CompositeFrameDefinitions[1].DelimiterEscapeByteValue = "A3";
+        viewModel.CompositeFrameDefinitions[1].DelimiterEscapeXorValue = 64;
+        using JsonDocument escapedProfile = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement escapedSettings = escapedProfile.RootElement.GetProperty("framing").GetProperty("settings").GetProperty("frames")[1].GetProperty("settings");
+        Assert.Equal("A1", escapedSettings.GetProperty("startByte").GetString());
+        Assert.Equal("A2", escapedSettings.GetProperty("endByte").GetString());
+        Assert.Equal("A3", escapedSettings.GetProperty("escapeByte").GetString());
+        Assert.Equal(64, escapedSettings.GetProperty("escapeXor").GetInt32());
+        viewModel.CompositeFrameDefinitions[1].AdapterIdValue = "framing.fixed";
+        viewModel.CompositeFrameDefinitions[1].FixedFrameLengthValue = 24;
+        using JsonDocument fixedProfile = JsonDocument.Parse(viewModel.ProfileJson);
+        Assert.Equal(24, fixedProfile.RootElement.GetProperty("framing").GetProperty("settings").GetProperty("frames")[1].GetProperty("settings").GetProperty("frameLength").GetInt32());
+        viewModel.CompositeFrameDefinitions[1].AdapterIdValue = "framing.delimiter";
+        viewModel.CompositeFrameDefinitions[1].DelimiterStartByteValue = "F2 01";
+        viewModel.CompositeFrameDefinitions[1].DelimiterEndByteValue = "03";
+        using JsonDocument delimiterProfile = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement delimiterSettings = delimiterProfile.RootElement.GetProperty("framing").GetProperty("settings").GetProperty("frames")[1].GetProperty("settings");
+        Assert.Equal("F201", delimiterSettings.GetProperty("startBytes").GetString());
+        Assert.Equal("03", delimiterSettings.GetProperty("endBytes").GetString());
+        Assert.Equal("data", settings.GetProperty("outboundFrame").GetString());
+    }
+
+    /// <summary>Named layout metadata and field edits remain scoped to the selected packet layout.</summary>
+    [Fact]
+    public void ProtocolDesignerEditsNamedPacketLayoutsGraphically()
+    {
+        WorkspaceViewModel viewModel = new(null!, null!, null!, null!, null!);
+        WorkspaceProfileDocument profile = new("layouts.json", "layouts.json", """
+            {"protocol":{"plugin":"protocol.packet","settings":{"layouts":[
+              {"name":"read-request","direction":"request","discriminator":{"field":"command","value":16},"fields":[{"name":"command","offset":0,"type":"uint8"},{"name":"address","offset":1,"type":"uint8"}]},
+              {"name":"read-response","direction":"response","discriminator":{"field":"command","value":144},"packetLength":4,"fields":[{"name":"command","offset":0,"type":"uint8"},{"name":"value","offset":1,"type":"uint16","byteOrder":"bigEndian"}],"checksum":{"algorithm":"sum8","offset":3}}
+            ]}}}
+            """);
+        viewModel.Profiles.Add(profile);
+        viewModel.SelectedProfile = profile;
+
+        Assert.Equal(2, viewModel.PacketLayouts.Count);
+        Assert.Equal("read-request", viewModel.SelectedPacketLayout!.NameValue);
+        Assert.Equal("address", viewModel.ProtocolFields[1].NameValue);
+        viewModel.SelectedPacketLayout = viewModel.PacketLayouts[1];
+        Assert.Equal("value", viewModel.ProtocolFields[1].NameValue);
+        Assert.Equal("sum8", viewModel.ProtocolChecksumAlgorithm);
+        viewModel.ProtocolFields[1].NameValue = "reading";
+        viewModel.SelectedPacketLayout.DiscriminatorValueJsonValue = "145";
+        viewModel.ProtocolChecksumAlgorithm = "xor8";
+        viewModel.ApplyProtocolChecksumCommand.Execute(null);
+
+        using JsonDocument document = JsonDocument.Parse(viewModel.ProfileJson);
+        JsonElement layouts = document.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("layouts");
+        Assert.Equal("address", layouts[0].GetProperty("fields")[1].GetProperty("name").GetString());
+        Assert.Equal("reading", layouts[1].GetProperty("fields")[1].GetProperty("name").GetString());
+        Assert.Equal(145, layouts[1].GetProperty("discriminator").GetProperty("value").GetInt32());
+        Assert.Equal("xor8", layouts[1].GetProperty("checksum").GetProperty("algorithm").GetString());
+        viewModel.DeletePacketLayoutCommand.Execute(null);
+        Assert.Single(viewModel.PacketLayouts);
+        using JsonDocument afterDelete = JsonDocument.Parse(viewModel.ProfileJson);
+        Assert.Single(afterDelete.RootElement.GetProperty("protocol").GetProperty("settings").GetProperty("layouts").EnumerateArray());
+    }
+
     /// <summary>Checksum configuration is applied to packet settings while unrelated codec settings survive.</summary>
     [Fact]
     public void ProtocolDesignerAppliesAndRemovesChecksumSettings()

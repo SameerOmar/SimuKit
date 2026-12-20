@@ -39,6 +39,8 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Whether the most recent workspace save completed successfully.</summary>
     public bool LastSaveSucceeded => _lastSaveSucceeded;
     private bool _syncingProtocolFields;
+    private string? _activePacketLayoutName;
+    private StudioPacketLayoutViewModel? _activePacketLayout;
     private bool _syncingRules;
     private bool _syncingBehaviorDesigner;
     private bool _syncingProfileMetadata;
@@ -127,6 +129,22 @@ public partial class WorkspaceViewModel : ObservableObject
     }
     /// <summary>Ordered packet fields for the graphical protocol designer.</summary>
     public ObservableCollection<StudioProtocolFieldViewModel> ProtocolFields { get; } = [];
+    /// <summary>Graphical named request/response packet layouts.</summary>
+    public ObservableCollection<StudioPacketLayoutViewModel> PacketLayouts { get; } = [];
+    /// <summary>Selected packet layout whose fields are shown in the packet designer.</summary>
+    [ObservableProperty] private StudioPacketLayoutViewModel? _selectedPacketLayout;
+    /// <summary>Whether this profile uses named packet layouts.</summary>
+    public bool IsNamedPacketLayoutMode => PacketLayouts.Count > 0;
+    /// <summary>Whether the packet checksum editor applies to the current single-layout settings.</summary>
+    public bool IsSinglePacketLayoutMode => IsPacketProtocolSelected && !IsNamedPacketLayoutMode;
+    /// <summary>Ordered control and delegated data definitions for graphical composite framing.</summary>
+    public ObservableCollection<StudioCompositeFrameDefinitionViewModel> CompositeFrameDefinitions { get; } = [];
+    /// <summary>Selected composite framing definition being edited.</summary>
+    [ObservableProperty] private StudioCompositeFrameDefinitionViewModel? _selectedCompositeFrameDefinition;
+    /// <summary>Frame definition chosen for outbound data.</summary>
+    [ObservableProperty] private string _compositeOutboundFrame = "data";
+    /// <summary>Maximum buffered composite stream size.</summary>
+    [ObservableProperty] private int _compositeMaximumFrameSize = 1024 * 1024;
     /// <summary>Offset-ordered packet fields and checksum ranges shown in the graphical packet strip.</summary>
     public ObservableCollection<StudioProtocolSegmentViewModel> ProtocolSegments { get; } = [];
     /// <summary>Physical serial endpoints currently reported by the operating system.</summary>
@@ -342,6 +360,8 @@ public partial class WorkspaceViewModel : ObservableObject
     /// <summary>Currently selected graphical protocol field.</summary>
     [ObservableProperty]
     private StudioProtocolFieldViewModel? _selectedProtocolField;
+    /// <summary>Packet field names available as graphical dependency references.</summary>
+    public ObservableCollection<string> AvailableProtocolFieldNames { get; } = [];
     /// <summary>Protocol adapter identifier currently selected in the canonical profile.</summary>
     [ObservableProperty]
     private string _protocolAdapterId = string.Empty;
@@ -405,6 +425,8 @@ public partial class WorkspaceViewModel : ObservableObject
     public bool IsFixedLengthFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.fixed");
     /// <summary>Whether the selected framing adapter uses escaped-delimiter settings.</summary>
     public bool IsEscapedDelimiterFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.escaped-delimiter");
+    /// <summary>Whether the selected framing adapter is the composite stream adapter.</summary>
+    public bool IsCompositeFramingSelected => StringComparer.Ordinal.Equals(FramingAdapterId, "framing.composite");
     /// <summary>Hexadecimal start marker for delimiter framing.</summary>
     [ObservableProperty] private string _framingStartBytes = "02";
     /// <summary>Hexadecimal end marker for delimiter framing.</summary>
@@ -457,6 +479,8 @@ public partial class WorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> AvailableProtocolAdapterIds => AvailableProtocolAdapters.Select(adapter => adapter.Id).ToArray();
     /// <summary>Registered framing adapter IDs usable in the framing selector.</summary>
     public IReadOnlyList<string> AvailableFramingAdapterIds => AvailableFramingAdapters.Select(adapter => adapter.Id).ToArray();
+    /// <summary>Registered child framers that can be selected inside a composite without recursion.</summary>
+    public IReadOnlyList<string> AvailableCompositeChildAdapterIds => AvailableFramingAdapterIds.Where(static id => !StringComparer.Ordinal.Equals(id, "framing.composite")).ToArray();
     /// <summary>Whether the selected codec supports the graphical packet-field model.</summary>
     public bool IsPacketProtocolSelected => StringComparer.Ordinal.Equals(ProtocolAdapterId, "protocol.packet");
     /// <summary>Sample JSON payload passed to the selected protocol encoder.</summary>
@@ -942,6 +966,96 @@ public partial class WorkspaceViewModel : ObservableObject
         CommitProtocolFields();
     }
 
+    /// <summary>Adds a named packet layout with the current selected layout's fields.</summary>
+    [RelayCommand]
+    private void AddPacketLayout()
+    {
+        if (SelectedProfile is null || !StringComparer.Ordinal.Equals(ProtocolAdapterId, "protocol.packet")) return;
+        try
+        {
+            CommitProtocolFields();
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject protocol = root["protocol"] as JsonObject ?? throw new InvalidDataException("The profile has no protocol object.");
+            JsonObject settings = protocol["settings"] as JsonObject ?? throw new InvalidDataException("The profile has no packet settings.");
+            JsonArray layouts = settings["layouts"] as JsonArray ?? new JsonArray();
+            string name = $"layout{layouts.Count + 1}";
+            while (layouts.OfType<JsonObject>().Any(item => StringComparer.Ordinal.Equals(item["name"]?.GetValue<string>(), name))) name += "x";
+            StudioPacketLayoutViewModel? source = SelectedPacketLayout;
+            JsonArray sourceFields = source is null
+                ? (settings["fields"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray()
+                : JsonNode.Parse(source.FieldsJsonValue) as JsonArray ?? new JsonArray();
+            JsonObject? discriminatorFieldDefinition = sourceFields.OfType<JsonObject>().FirstOrDefault(item => StringComparer.OrdinalIgnoreCase.Equals(item["name"]?.GetValue<string>(), "command"))
+                ?? sourceFields.OfType<JsonObject>().FirstOrDefault();
+            string discriminatorField = source?.DiscriminatorFieldValue ?? discriminatorFieldDefinition?["name"]?.GetValue<string>() ?? "command";
+            int discriminatorNumber = layouts.OfType<JsonObject>()
+                .Select(item => item["discriminator"]?["value"])
+                .Where(static value => value is JsonValue)
+                .Select(static value => value is JsonValue json && json.TryGetValue<int>(out int parsed) ? parsed : -1)
+                .DefaultIfEmpty(-1).Max() + 1;
+            JsonNode initialDiscriminator = JsonValue.Create(discriminatorNumber)!;
+            if (source is not null && JsonNode.Parse(source.DiscriminatorValueJsonValue) is JsonValue sourceDiscriminator
+                && sourceDiscriminator.TryGetValue<string>(out string? sourceDiscriminatorText))
+            {
+                initialDiscriminator = JsonValue.Create($"{sourceDiscriminatorText}-copy{layouts.Count + 1}")!;
+            }
+            else if (source is null && layouts.Count == 0)
+            {
+                if (discriminatorFieldDefinition?["source"]?.GetValue<string>() == "constant" && discriminatorFieldDefinition["constantValue"] is JsonNode constant)
+                    initialDiscriminator = constant.DeepClone();
+                else if (JsonNode.Parse(ProtocolSampleJson) is JsonObject sample && sample[discriminatorField] is JsonNode sampleDiscriminator)
+                    initialDiscriminator = sampleDiscriminator.DeepClone();
+            }
+            if (source is not null && discriminatorFieldDefinition?["source"]?.GetValue<string>() == "constant")
+                discriminatorFieldDefinition["constantValue"] = initialDiscriminator.DeepClone();
+            JsonObject layout = new()
+            {
+                ["name"] = name,
+                ["direction"] = "request",
+                ["discriminator"] = new JsonObject { ["field"] = discriminatorField, ["value"] = initialDiscriminator },
+                ["fields"] = sourceFields.Count > 0 ? sourceFields : new JsonArray(new JsonObject { ["name"] = "command", ["offset"] = 0, ["type"] = "uint8" })
+            };
+            if (source?.PacketLengthValue > 0) layout["packetLength"] = source.PacketLengthValue;
+            if (source is not null && !string.IsNullOrWhiteSpace(source.ChecksumJsonValue))
+                layout["checksum"] = JsonNode.Parse(source.ChecksumJsonValue)?.DeepClone();
+            if (layouts.Count == 0)
+            {
+                if (settings["checksum"] is JsonNode legacyChecksum) layout["checksum"] = legacyChecksum.DeepClone();
+                if (settings["packetLength"] is JsonNode legacyPacketLength) layout["packetLength"] = legacyPacketLength.DeepClone();
+            }
+            layouts.Add(layout);
+            settings.Remove("fields");
+            settings.Remove("checksum");
+            settings["layouts"] = layouts;
+            protocol["settings"] = settings;
+            UpdateProfileJson(root);
+            LoadProtocolFields();
+            SelectedPacketLayout = PacketLayouts.LastOrDefault();
+            OnPropertyChanged(nameof(IsSinglePacketLayoutMode));
+            ProtocolDesignerStatus = $"Added named packet layout '{name}'.";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException or ArgumentException)
+        {
+            ProtocolDesignerStatus = $"Packet layout was not added: {exception.Message}";
+        }
+    }
+
+    /// <summary>Removes the selected named packet layout while retaining at least one layout.</summary>
+    [RelayCommand]
+    private void DeletePacketLayout()
+    {
+        if (SelectedPacketLayout is null || PacketLayouts.Count <= 1) { ProtocolDesignerStatus = "A named packet protocol must retain at least one layout."; return; }
+        string removedName = SelectedPacketLayout.NameValue;
+        JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+        JsonObject settings = (JsonObject)root["protocol"]!["settings"]!;
+        JsonArray layouts = (JsonArray)settings["layouts"]!;
+        JsonObject? removed = layouts.OfType<JsonObject>().FirstOrDefault(item => StringComparer.Ordinal.Equals(item["name"]?.GetValue<string>(), removedName));
+        if (removed is not null) layouts.Remove(removed);
+        UpdateProfileJson(root);
+        LoadProtocolFields();
+        OnPropertyChanged(nameof(IsSinglePacketLayoutMode));
+        ProtocolDesignerStatus = $"Removed named packet layout '{removedName}'.";
+    }
+
     /// <summary>Removes the selected packet field.</summary>
     [RelayCommand]
     private void DeleteProtocolField()
@@ -957,6 +1071,188 @@ public partial class WorkspaceViewModel : ObservableObject
         ProtocolFields.Remove(removed);
         SelectedProtocolField = ProtocolFields.FirstOrDefault();
         CommitProtocolFields();
+    }
+
+    /// <summary>Adds a delegated frame definition to the composite framer.</summary>
+    [RelayCommand]
+    private void AddCompositeFrameDefinition()
+    {
+        StudioCompositeFrameDefinitionViewModel definition = new($"frame{CompositeFrameDefinitions.Count + 1}");
+        definition.Changed += CompositeFrameDefinition_Changed;
+        CompositeFrameDefinitions.Add(definition);
+        SelectedCompositeFrameDefinition = definition;
+        ApplyCompositeFraming();
+    }
+
+    /// <summary>Adds a standalone control-byte definition to the composite framer.</summary>
+    [RelayCommand]
+    private void AddCompositeControlDefinition()
+    {
+        StudioCompositeFrameDefinitionViewModel definition = new($"control{CompositeFrameDefinitions.Count + 1}", "control", bytesHex: "06");
+        definition.Changed += CompositeFrameDefinition_Changed;
+        CompositeFrameDefinitions.Add(definition);
+        SelectedCompositeFrameDefinition = definition;
+        ApplyCompositeFraming();
+    }
+
+    /// <summary>Removes the selected composite definition.</summary>
+    [RelayCommand]
+    private void DeleteCompositeFrameDefinition()
+    {
+        if (SelectedCompositeFrameDefinition is null) return;
+        StudioCompositeFrameDefinitionViewModel removed = SelectedCompositeFrameDefinition;
+        removed.Changed -= CompositeFrameDefinition_Changed;
+        CompositeFrameDefinitions.Remove(removed);
+        SelectedCompositeFrameDefinition = CompositeFrameDefinitions.FirstOrDefault();
+        ApplyCompositeFraming();
+    }
+
+    private void CompositeFrameDefinition_Changed(object? sender, EventArgs e)
+    {
+        if (!_syncingProtocolFields) ApplyCompositeFraming();
+    }
+
+    /// <summary>Synchronizes graphical composite settings to canonical profile JSON.</summary>
+    [RelayCommand]
+    private void ApplyCompositeFraming()
+    {
+        if (SelectedProfile is null || !IsCompositeFramingSelected)
+        {
+            ProtocolDesignerStatus = "Select a profile using framing.composite before editing composite definitions.";
+            return;
+        }
+        try
+        {
+            if (CompositeMaximumFrameSize is < 1 or > 67_108_864 || CompositeFrameDefinitions.Count is < 1 or > 64)
+                throw new InvalidDataException("Composite framing requires 1–64 definitions and a maximum size between 1 and 67,108,864 bytes.");
+            if (CompositeFrameDefinitions.Select(item => item.NameValue).Distinct(StringComparer.Ordinal).Count() != CompositeFrameDefinitions.Count
+                || CompositeFrameDefinitions.Any(item => string.IsNullOrWhiteSpace(item.NameValue) || item.NameValue.Length > 128 || item.PriorityValue is < 0 or > 1_000_000))
+                throw new InvalidDataException("Composite definition names must be unique and non-empty; priorities must be between 0 and 1,000,000.");
+            if (!CompositeFrameDefinitions.Any(item => item.TypeValue == "frame" && item.NameValue == CompositeOutboundFrame))
+                throw new InvalidDataException("Outbound frame must name one delegated frame definition.");
+
+            JsonArray frames = [];
+            foreach (StudioCompositeFrameDefinitionViewModel definition in CompositeFrameDefinitions)
+            {
+                JsonObject item = new() { ["name"] = definition.NameValue, ["type"] = definition.TypeValue, ["priority"] = definition.PriorityValue };
+                if (definition.IsControl)
+                {
+                    item["bytes"] = NormalizeCompositeHex(definition.BytesHexValue, allowEmpty: false);
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(definition.AdapterIdValue) || definition.MaximumFrameSizeValue is < 1 or > 67_108_864
+                        || definition.MaximumFrameSizeValue > CompositeMaximumFrameSize)
+                        throw new InvalidDataException($"Delegated frame '{definition.NameValue}' has an invalid adapter or size.");
+                    JsonObject childSettings;
+                    if (definition.IsLengthPrefixAdapter)
+                    {
+                        if (!StudioCompositeFrameDefinitionViewModel.LengthFieldWidths.Contains(definition.LengthFieldWidthValue)
+                            || !StudioCompositeFrameDefinitionViewModel.ByteOrders.Contains(definition.LengthByteOrderValue, StringComparer.Ordinal)
+                            || definition.ChildMaximumFrameSizeValue is < 1 or > 67_108_864)
+                            throw new InvalidDataException($"Length-prefix settings for delegated frame '{definition.NameValue}' are outside supported bounds.");
+                        childSettings = new JsonObject
+                        {
+                            ["lengthFieldWidth"] = definition.LengthFieldWidthValue,
+                            ["byteOrder"] = definition.LengthByteOrderValue,
+                            ["lengthIncludesPrefix"] = definition.LengthIncludesPrefixValue,
+                            ["maximumFrameSize"] = definition.ChildMaximumFrameSizeValue
+                        };
+                    }
+                    else if (definition.IsEscapedDelimiterAdapter)
+                    {
+                        string start = NormalizeCompositeHex(definition.DelimiterStartByteValue, allowEmpty: false);
+                        string end = NormalizeCompositeHex(definition.DelimiterEndByteValue, allowEmpty: false);
+                        string escape = NormalizeCompositeHex(definition.DelimiterEscapeByteValue, allowEmpty: false);
+                        if (start.Length != 2 || end.Length != 2 || escape.Length != 2
+                            || new[] { start, end, escape }.Distinct(StringComparer.Ordinal).Count() != 3
+                            || definition.DelimiterEscapeXorValue is < 0 or > 255 || definition.ChildMaximumFrameSizeValue is < 3 or > 67_108_864)
+                            throw new InvalidDataException($"Escaped-delimiter settings for delegated frame '{definition.NameValue}' are invalid.");
+                        childSettings = new JsonObject
+                        {
+                            ["startByte"] = start,
+                            ["endByte"] = end,
+                            ["escapeByte"] = escape,
+                            ["escapeXor"] = definition.DelimiterEscapeXorValue,
+                            ["maximumFrameSize"] = definition.ChildMaximumFrameSizeValue
+                        };
+                    }
+                    else if (definition.IsFixedLengthAdapter)
+                    {
+                        if (definition.FixedFrameLengthValue is < 1 or > 67_108_864
+                            || definition.FixedFrameLengthValue > definition.MaximumFrameSizeValue)
+                            throw new InvalidDataException($"Fixed frame length for delegated frame '{definition.NameValue}' must be within its configured frame bound.");
+                        childSettings = new JsonObject { ["frameLength"] = definition.FixedFrameLengthValue };
+                    }
+                    else if (definition.IsDelimiterAdapter)
+                    {
+                        string start = NormalizeCompositeHex(definition.DelimiterStartByteValue, allowEmpty: false);
+                        string end = NormalizeCompositeHex(definition.DelimiterEndByteValue, allowEmpty: false);
+                        if (start.Length < 2 || end.Length < 2 || definition.MaximumFrameSizeValue < start.Length / 2 + end.Length / 2
+                            || definition.MaximumFrameSizeValue > 67_108_864)
+                            throw new InvalidDataException($"Delimiter settings for delegated frame '{definition.NameValue}' require non-empty markers within the frame bound.");
+                        childSettings = new JsonObject { ["startBytes"] = start, ["endBytes"] = end, ["maximumFrameSize"] = definition.MaximumFrameSizeValue };
+                    }
+                    else
+                    {
+                        JsonNode? parsedSettings = JsonNode.Parse(definition.SettingsJsonValue);
+                        if (parsedSettings is not JsonObject childObject)
+                            throw new InvalidDataException($"Settings for delegated frame '{definition.NameValue}' must be a JSON object.");
+                        childSettings = (JsonObject)childObject.DeepClone();
+                    }
+                    item["adapter"] = definition.AdapterIdValue;
+                    item["settings"] = childSettings;
+                    item["maximumFrameSize"] = definition.MaximumFrameSizeValue;
+                    if (definition.StartMarkerHexValue.Length > 0) item["startMarker"] = NormalizeCompositeHex(definition.StartMarkerHexValue, allowEmpty: true);
+                    if (definition.EndMarkerHexValue.Length > 0) item["endMarker"] = NormalizeCompositeHex(definition.EndMarkerHexValue, allowEmpty: true);
+                }
+                frames.Add(item);
+            }
+            JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
+            JsonObject framing = root["framing"] as JsonObject ?? new JsonObject();
+            framing["plugin"] = "framing.composite";
+            framing["settings"] = new JsonObject
+            {
+                ["maximumFrameSize"] = CompositeMaximumFrameSize,
+                ["outboundFrame"] = CompositeOutboundFrame,
+                ["frames"] = frames
+            };
+            root["framing"] = framing;
+            _syncingProtocolFields = true;
+            try
+            {
+                ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+                WorkspaceProfileDocument updated = SelectedProfile with { Json = ProfileJson };
+                int profileIndex = Profiles.IndexOf(SelectedProfile);
+                if (profileIndex >= 0) Profiles[profileIndex] = updated;
+                SelectedProfile = updated;
+                ProtocolDesignerStatus = $"{CompositeFrameDefinitions.Count} composite frame/control definition(s) synchronized to profile JSON.";
+            }
+            finally { _syncingProtocolFields = false; }
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException or ArgumentException or FormatException)
+        {
+            ProtocolDesignerStatus = $"Composite framing settings were not applied: {exception.Message}";
+        }
+    }
+
+    private static string NormalizeCompositeHex(string value, bool allowEmpty)
+    {
+        string compact = string.Concat(value.Where(static character => !char.IsWhiteSpace(character)));
+        if (compact.Length == 0 && allowEmpty) return string.Empty;
+        if (compact.Length == 0 || compact.Length % 2 != 0)
+            throw new InvalidDataException("Composite marker and control bytes must contain complete hexadecimal byte pairs.");
+        return Convert.ToHexString(Convert.FromHexString(compact));
+    }
+
+    partial void OnCompositeOutboundFrameChanged(string value)
+    {
+        if (!_syncingProtocolFields) ApplyCompositeFraming();
+    }
+
+    partial void OnCompositeMaximumFrameSizeChanged(int value)
+    {
+        if (!_syncingProtocolFields) ApplyCompositeFraming();
     }
 
     /// <summary>Moves the selected packet field one position earlier.</summary>
@@ -984,7 +1280,15 @@ public partial class WorkspaceViewModel : ObservableObject
         if (_protocolPreview is null) { ProtocolPreviewStatus = "Protocol preview service is unavailable."; return; }
         try
         {
-            StudioProtocolPreview preview = _protocolPreview.Encode(ProfileJson, ProtocolSampleJson);
+            string payloadJson = ProtocolSampleJson;
+            if (SelectedPacketLayout is { } layout)
+            {
+                JsonObject payload = JsonNode.Parse(payloadJson) as JsonObject ?? throw new InvalidDataException("Packet preview payload must be a JSON object.");
+                payload["$layout"] = layout.NameValue;
+                payload[layout.DiscriminatorFieldValue] = JsonNode.Parse(layout.DiscriminatorValueJsonValue)?.DeepClone();
+                payloadJson = payload.ToJsonString();
+            }
+            StudioProtocolPreview preview = _protocolPreview.Encode(ProfileJson, payloadJson);
             ProtocolPreviewHex = preview.Hex;
             ProtocolSampleHex = preview.Hex;
             ProtocolPreviewAscii = preview.Ascii;
@@ -1033,11 +1337,15 @@ public partial class WorkspaceViewModel : ObservableObject
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject protocol = root["protocol"] as JsonObject ?? throw new InvalidDataException("The profile has no protocol object.");
             JsonObject settings = protocol["settings"] as JsonObject ?? new JsonObject();
+            JsonObject checksumSettings = _activePacketLayoutName is null
+                ? settings
+                : settings["layouts"]?.AsArray().OfType<JsonObject>().FirstOrDefault(item => StringComparer.Ordinal.Equals(item["name"]?.GetValue<string>(), _activePacketLayoutName))
+                    ?? throw new InvalidDataException("The selected named layout is missing from canonical profile JSON.");
             if (ProtocolChecksumAlgorithm == "None")
             {
                 ValidateProtocolLayout("None", 0, ProtocolChecksumWidth);
-                settings.Remove("checksum");
-                if (settings.ContainsKey("packetLength")) settings["packetLength"] = ProtocolPacketLength;
+                checksumSettings.Remove("checksum");
+                if (checksumSettings.ContainsKey("packetLength")) checksumSettings["packetLength"] = ProtocolPacketLength;
             }
             else
             {
@@ -1082,9 +1390,12 @@ public partial class WorkspaceViewModel : ObservableObject
                 if (ProtocolChecksumCoverageStart >= packetLength ||
                     (!ProtocolChecksumCoverageToEnd && (long)ProtocolChecksumCoverageStart + ProtocolChecksumCoverageLength > packetLength))
                     throw new InvalidDataException("Checksum coverage must stay within the encoded packet layout.");
-                settings["checksum"] = checksum;
-                if (ProtocolChecksumOffsetMode == "endRelative") settings["packetLength"] = packetLength;
+                checksumSettings["checksum"] = checksum;
+                if (ProtocolChecksumOffsetMode == "endRelative") checksumSettings["packetLength"] = packetLength;
             }
+
+            if (SelectedPacketLayout is { } selectedLayout)
+                selectedLayout.ChecksumJsonValue = checksumSettings["checksum"]?.ToJsonString() ?? string.Empty;
 
             protocol["settings"] = settings;
             _syncingProtocolFields = true;
@@ -1320,9 +1631,25 @@ public partial class WorkspaceViewModel : ObservableObject
 
     private void ProtocolField_Changed(object? sender, EventArgs e)
     {
+        RefreshProtocolFieldReferenceOptions();
         OnPropertyChanged(nameof(ProtocolPacketLength));
         RefreshProtocolSegments();
         CommitProtocolFields();
+    }
+
+    private void UpdateProfileJson(JsonObject root)
+    {
+        if (SelectedProfile is null) return;
+        _syncingProtocolFields = true;
+        try
+        {
+            ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            WorkspaceProfileDocument updated = SelectedProfile with { Json = ProfileJson };
+            int index = Profiles.IndexOf(SelectedProfile);
+            if (index >= 0) Profiles[index] = updated;
+            SelectedProfile = updated;
+        }
+        finally { _syncingProtocolFields = false; }
     }
 
     private void ProtocolFields_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -1331,8 +1658,31 @@ public partial class WorkspaceViewModel : ObservableObject
             foreach (StudioProtocolFieldViewModel item in e.NewItems) item.Changed += ProtocolField_Changed;
         if (e.OldItems is not null)
             foreach (StudioProtocolFieldViewModel item in e.OldItems) item.Changed -= ProtocolField_Changed;
+        RefreshProtocolFieldPositions();
+        RefreshProtocolFieldReferenceOptions();
         OnPropertyChanged(nameof(ProtocolPacketLength));
         RefreshProtocolSegments();
+    }
+
+    partial void OnSelectedProtocolFieldChanged(StudioProtocolFieldViewModel? value)
+    {
+        RefreshProtocolFieldReferenceOptions();
+    }
+
+    private void RefreshProtocolFieldReferenceOptions()
+    {
+        string[] fieldNames = ProtocolFields.Select(static packetField => packetField.NameValue).ToArray();
+        if (!AvailableProtocolFieldNames.SequenceEqual(fieldNames, StringComparer.Ordinal))
+        {
+            AvailableProtocolFieldNames.Clear();
+            foreach (string name in fieldNames) AvailableProtocolFieldNames.Add(name);
+        }
+    }
+
+    private void RefreshProtocolFieldPositions()
+    {
+        for (int index = 0; index < ProtocolFields.Count; index++)
+            ProtocolFields[index].IsFinalPacketField = index == ProtocolFields.Count - 1;
     }
 
     private void LoadProtocolFields()
@@ -1343,9 +1693,16 @@ public partial class WorkspaceViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(ProfileJson))
             {
                 ProtocolFields.Clear();
+                PacketLayouts.Clear();
+                SelectedPacketLayout = null;
+                _activePacketLayoutName = null;
+                _activePacketLayout = null;
+                OnPropertyChanged(nameof(IsNamedPacketLayoutMode));
+                OnPropertyChanged(nameof(IsSinglePacketLayoutMode));
                 _configuredProtocolPacketLength = 0;
                 ProtocolAdapterId = string.Empty;
                 FramingAdapterId = string.Empty;
+                CompositeFrameDefinitions.Clear();
                 LoadDelimiterFraming(null);
                 LoadProtocolChecksum(null);
                 ProtocolDesignerStatus = "This profile has no configurable packet field layout.";
@@ -1353,8 +1710,35 @@ public partial class WorkspaceViewModel : ObservableObject
             }
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject? protocol = root["protocol"] as JsonObject;
-            JsonArray? fields = (protocol?["settings"] as JsonObject)?["fields"] as JsonArray;
-            _configuredProtocolPacketLength = (protocol?["settings"] as JsonObject)?["packetLength"]?.GetValue<int>() ?? 0;
+            JsonObject? protocolSettings = protocol?["settings"] as JsonObject;
+            JsonArray? fields = protocolSettings?["fields"] as JsonArray;
+            foreach (StudioPacketLayoutViewModel layout in PacketLayouts) layout.Changed -= PacketLayout_Changed;
+            PacketLayouts.Clear();
+            if (protocolSettings?["layouts"] is JsonArray layoutArray)
+            {
+                foreach (JsonObject item in layoutArray.OfType<JsonObject>())
+                {
+                    if (item["name"] is null || item["discriminator"] is not JsonObject discriminator || item["fields"] is not JsonArray layoutFields) continue;
+                    StudioPacketLayoutViewModel layout = new(item["name"]!.GetValue<string>(), item["direction"]?.GetValue<string>() ?? "both",
+                        discriminator["field"]?.GetValue<string>() ?? string.Empty, discriminator["value"]?.ToJsonString() ?? "0",
+                        layoutFields.ToJsonString(), item["checksum"]?.ToJsonString() ?? string.Empty, item["packetLength"]?.GetValue<int>() ?? 0);
+                    layout.Changed += PacketLayout_Changed;
+                    PacketLayouts.Add(layout);
+                }
+                SelectedPacketLayout = PacketLayouts.FirstOrDefault();
+                _activePacketLayoutName = SelectedPacketLayout?.NameValue;
+                _activePacketLayout = SelectedPacketLayout;
+                fields = SelectedPacketLayout is null ? null : JsonNode.Parse(SelectedPacketLayout.FieldsJsonValue) as JsonArray;
+            }
+            else
+            {
+                SelectedPacketLayout = null;
+                _activePacketLayoutName = null;
+                _activePacketLayout = null;
+            }
+            OnPropertyChanged(nameof(IsNamedPacketLayoutMode));
+            OnPropertyChanged(nameof(IsSinglePacketLayoutMode));
+            _configuredProtocolPacketLength = protocolSettings?["packetLength"]?.GetValue<int>() ?? 0;
             List<StudioProtocolFieldViewModel> loaded = [];
             foreach (JsonNode? node in fields ?? [])
             {
@@ -1370,12 +1754,13 @@ public partial class WorkspaceViewModel : ObservableObject
                     field["lengthOf"]?.GetValue<string>() ?? string.Empty,
                     field["offsetMode"]?.GetValue<string>() ?? "absolute",
                     field["relativeTo"]?.GetValue<string>() ?? string.Empty,
-                    field["lengthMode"]?.GetValue<string>() ?? "fixed");
+                    field["lengthMode"]?.GetValue<string>() ?? "fixed",
+                    field["when"]?["field"]?.GetValue<string>() ?? string.Empty,
+                    field["when"]?["equals"]?.ToJsonString() ?? "0");
                 loaded.Add(vm);
             }
             ProtocolFields.Clear();
             ProtocolAdapterId = protocol?["plugin"]?.GetValue<string>() ?? string.Empty;
-            JsonObject? protocolSettings = protocol?["settings"] as JsonObject;
             FramingAdapterId = (root["framing"] as JsonObject)?["plugin"]?.GetValue<string>() ?? "framing.passthrough";
             JsonNode? framingSettings = (root["framing"] as JsonObject)?["settings"];
             LoadDelimiterFraming(framingSettings);
@@ -1383,8 +1768,13 @@ public partial class WorkspaceViewModel : ObservableObject
             LoadTimeGapFraming(framingSettings);
             LoadFixedLengthFraming(framingSettings);
             LoadEscapedDelimiterFraming(framingSettings);
-            LoadProtocolChecksum(protocolSettings?["checksum"]);
+            LoadCompositeFraming(framingSettings);
+            JsonNode? checksumNode = SelectedPacketLayout is { ChecksumJsonValue.Length: > 0 } selectedLayout
+                ? JsonNode.Parse(selectedLayout.ChecksumJsonValue)
+                : protocolSettings?["checksum"];
+            LoadProtocolChecksum(checksumNode);
             foreach (StudioProtocolFieldViewModel vm in loaded) ProtocolFields.Add(vm);
+            RefreshProtocolFieldPositions();
             SelectedProtocolField = ProtocolFields.FirstOrDefault();
             OnPropertyChanged(nameof(ProtocolPacketLength));
             ProtocolDesignerStatus = fields is null ? "This profile has no configurable packet field layout." :
@@ -1395,6 +1785,49 @@ public partial class WorkspaceViewModel : ObservableObject
             ProtocolDesignerStatus = $"Graphical fields were not refreshed: {exception.Message}";
         }
         finally { _syncingProtocolFields = false; }
+    }
+
+    partial void OnSelectedPacketLayoutChanged(StudioPacketLayoutViewModel? value)
+    {
+        if (_syncingProtocolFields || value is null || StringComparer.Ordinal.Equals(value.NameValue, _activePacketLayoutName)) return;
+        CommitProtocolFields();
+        _activePacketLayoutName = value.NameValue;
+        _activePacketLayout = value;
+        _configuredProtocolPacketLength = value.PacketLengthValue;
+        _syncingProtocolFields = true;
+        try
+        {
+            JsonArray fields = JsonNode.Parse(value.FieldsJsonValue) as JsonArray ?? throw new InvalidDataException("Layout fields must be an array.");
+            ProtocolFields.Clear();
+            foreach (JsonObject field in fields.OfType<JsonObject>())
+            {
+                if (field["name"] is null || field["type"] is null) continue;
+                JsonNode? constant = field["constantValue"];
+                ProtocolFields.Add(new StudioProtocolFieldViewModel(field["name"]!.GetValue<string>(), field["offset"]?.GetValue<int>() ?? 0,
+                    field["type"]!.GetValue<string>(), field["length"]?.GetValue<int>() ?? 1,
+                    field["byteOrder"]?.GetValue<string>() ?? "bigEndian", field["source"]?.GetValue<string>() ?? "payload",
+                    constant is JsonValue scalar && scalar.TryGetValue<string>(out string? text) ? text ?? string.Empty : constant?.ToJsonString() ?? "0",
+                    field["lengthOf"]?.GetValue<string>() ?? string.Empty, field["offsetMode"]?.GetValue<string>() ?? "absolute",
+                    field["relativeTo"]?.GetValue<string>() ?? string.Empty, field["lengthMode"]?.GetValue<string>() ?? "fixed",
+                    field["when"]?["field"]?.GetValue<string>() ?? string.Empty, field["when"]?["equals"]?.ToJsonString() ?? "0"));
+            }
+            RefreshProtocolFieldPositions();
+            SelectedProtocolField = ProtocolFields.FirstOrDefault();
+            LoadProtocolChecksum(string.IsNullOrWhiteSpace(value.ChecksumJsonValue) ? null : JsonNode.Parse(value.ChecksumJsonValue));
+            OnPropertyChanged(nameof(ProtocolPacketLength));
+            RefreshProtocolSegments();
+            ProtocolDesignerStatus = $"Layout '{value.NameValue}' loaded with {ProtocolFields.Count} field(s).";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException)
+        {
+            ProtocolDesignerStatus = $"Layout fields could not be loaded: {exception.Message}";
+        }
+        finally { _syncingProtocolFields = false; }
+    }
+
+    private void PacketLayout_Changed(object? sender, EventArgs e)
+    {
+        if (!_syncingProtocolFields) CommitProtocolFields();
     }
 
     private void LoadProtocolChecksum(JsonNode? checksumNode)
@@ -1482,6 +1915,37 @@ public partial class WorkspaceViewModel : ObservableObject
         FramingEscapeXor = settings?["escapeXor"]?.GetValue<int>() ?? 32;
         FramingEscapedMaximumFrameSize = settings?["maximumFrameSize"]?.GetValue<int>() ?? 1024;
         OnPropertyChanged(nameof(IsEscapedDelimiterFramingSelected));
+        OnPropertyChanged(nameof(IsCompositeFramingSelected));
+    }
+
+    private void LoadCompositeFraming(JsonNode? settingsNode)
+    {
+        JsonObject? settings = settingsNode as JsonObject;
+        CompositeMaximumFrameSize = settings?["maximumFrameSize"]?.GetValue<int>() ?? 1024 * 1024;
+        CompositeOutboundFrame = settings?["outboundFrame"]?.GetValue<string>() ?? string.Empty;
+        foreach (StudioCompositeFrameDefinitionViewModel existing in CompositeFrameDefinitions)
+            existing.Changed -= CompositeFrameDefinition_Changed;
+        CompositeFrameDefinitions.Clear();
+        if (settings?["frames"] is JsonArray frames)
+        {
+            foreach (JsonNode? node in frames)
+            {
+                if (node is not JsonObject item) continue;
+                StudioCompositeFrameDefinitionViewModel definition = new(
+                    item["name"]?.GetValue<string>() ?? string.Empty,
+                    item["type"]?.GetValue<string>() ?? "frame",
+                    item["priority"]?.GetValue<int>() ?? 0,
+                    item["bytes"]?.GetValue<string>() ?? string.Empty,
+                    item["adapter"]?.GetValue<string>() ?? "framing.length-prefix",
+                    item["settings"]?.ToJsonString() ?? "{}",
+                    item["startMarker"]?.GetValue<string>() ?? string.Empty,
+                    item["endMarker"]?.GetValue<string>() ?? string.Empty,
+                    item["maximumFrameSize"]?.GetValue<int>() ?? CompositeMaximumFrameSize);
+                definition.Changed += CompositeFrameDefinition_Changed;
+                CompositeFrameDefinitions.Add(definition);
+            }
+        }
+        SelectedCompositeFrameDefinition = CompositeFrameDefinitions.FirstOrDefault();
     }
 
     private void CommitProtocolFields()
@@ -1492,7 +1956,13 @@ public partial class WorkspaceViewModel : ObservableObject
             JsonObject root = JsonNode.Parse(ProfileJson) as JsonObject ?? throw new InvalidDataException("The profile must be a JSON object.");
             JsonObject protocol = root["protocol"] as JsonObject ?? throw new InvalidDataException("The profile has no protocol object.");
             JsonObject settings = protocol["settings"] as JsonObject ?? new JsonObject();
-            JsonArray? previousFields = settings["fields"] as JsonArray;
+            bool namedLayoutMode = _activePacketLayoutName is not null;
+            JsonArray? configuredLayouts = settings["layouts"] as JsonArray;
+            JsonObject? activeLayout = namedLayoutMode
+                ? configuredLayouts?.OfType<JsonObject>().FirstOrDefault(item => StringComparer.Ordinal.Equals(item["name"]?.GetValue<string>(), _activePacketLayoutName))
+                : null;
+            if (namedLayoutMode && activeLayout is null) throw new InvalidDataException("The selected named layout is missing from canonical profile JSON.");
+            JsonArray? previousFields = namedLayoutMode ? activeLayout!["fields"] as JsonArray : settings["fields"] as JsonArray;
             Dictionary<string, JsonObject> previousByName = previousFields?.OfType<JsonObject>()
                 .Where(static item => item["name"] is JsonValue)
                 .GroupBy(static item => item["name"]!.GetValue<string>(), StringComparer.Ordinal)
@@ -1546,11 +2016,54 @@ public partial class WorkspaceViewModel : ObservableObject
                     item["lengthOf"] = field.LengthOfValue;
                     item.Remove("constantValue");
                 }
+                if (field.IsConditional)
+                {
+                    if (!field.SupportsCondition)
+                        throw new InvalidDataException("Conditional presence requires the final fixed payload field.");
+                    JsonNode? conditionValue = JsonNode.Parse(field.ConditionEqualsText);
+                    if (conditionValue is null or JsonObject or JsonArray)
+                        throw new InvalidDataException("Conditional field value must be a JSON scalar.");
+                    item["when"] = new JsonObject { ["field"] = field.ConditionFieldValue, ["equals"] = conditionValue?.DeepClone() };
+                }
+                else
+                {
+                    item.Remove("when");
+                }
                 fields.Add(item);
             }
-            settings["fields"] = fields;
-            if (settings.ContainsKey("packetLength") || ProtocolFields.Any(static packetField => packetField.LengthModeValue == "payload" || packetField.OffsetModeValue == "endRelative") || ProtocolChecksumOffsetMode == "endRelative")
-                settings["packetLength"] = ProtocolPacketLength;
+            if (namedLayoutMode)
+            {
+                StudioPacketLayoutViewModel layout = _activePacketLayout ?? throw new InvalidDataException("The active packet layout is unavailable.");
+                if (string.IsNullOrWhiteSpace(layout.NameValue) || layout.NameValue.Length > 128
+                    || PacketLayouts.Count(item => StringComparer.Ordinal.Equals(item.NameValue, layout.NameValue)) != 1
+                    || !StudioPacketLayoutViewModel.Directions.Contains(layout.DirectionValue, StringComparer.Ordinal))
+                    throw new InvalidDataException("Layout names must be unique and non-empty; direction must be request, response, or both.");
+                JsonNode? discriminatorValue = JsonNode.Parse(layout.DiscriminatorValueJsonValue);
+                using JsonDocument discriminatorDocument = JsonDocument.Parse(discriminatorValue?.ToJsonString() ?? "null");
+                JsonValueKind discriminatorKind = discriminatorDocument.RootElement.ValueKind;
+                JsonNode validDiscriminatorValue = discriminatorValue ?? throw new InvalidDataException("Layout discriminator must be a JSON scalar.");
+                if (discriminatorKind is not (JsonValueKind.Number or JsonValueKind.String) || string.IsNullOrWhiteSpace(layout.DiscriminatorFieldValue)
+                    || !ProtocolFields.Any(field => StringComparer.Ordinal.Equals(field.NameValue, layout.DiscriminatorFieldValue)))
+                    throw new InvalidDataException("Layout discriminator must be a JSON scalar referencing a field in this layout.");
+                activeLayout!["name"] = layout.NameValue;
+                activeLayout["direction"] = layout.DirectionValue;
+                activeLayout["discriminator"] = new JsonObject { ["field"] = layout.DiscriminatorFieldValue, ["value"] = validDiscriminatorValue.DeepClone() };
+                activeLayout["fields"] = fields;
+                layout.FieldsJsonValue = fields.ToJsonString();
+                if (settings.ContainsKey("packetLength") || ProtocolFields.Any(static packetField => packetField.LengthModeValue == "payload" || packetField.OffsetModeValue == "endRelative") || ProtocolChecksumOffsetMode == "endRelative")
+                {
+                    activeLayout["packetLength"] = ProtocolPacketLength;
+                    layout.PacketLengthValue = ProtocolPacketLength;
+                    _configuredProtocolPacketLength = ProtocolPacketLength;
+                }
+                _activePacketLayoutName = layout.NameValue;
+            }
+            else
+            {
+                settings["fields"] = fields;
+                if (settings.ContainsKey("packetLength") || ProtocolFields.Any(static packetField => packetField.LengthModeValue == "payload" || packetField.OffsetModeValue == "endRelative") || ProtocolChecksumOffsetMode == "endRelative")
+                    settings["packetLength"] = ProtocolPacketLength;
+            }
             protocol["plugin"] = "protocol.packet";
             protocol["settings"] = settings;
             using JsonDocument updated = JsonDocument.Parse(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -1561,7 +2074,9 @@ public partial class WorkspaceViewModel : ObservableObject
             if (index >= 0) Profiles[index] = updatedProfile;
             SelectedProfile = updatedProfile;
             ProtocolAdapterId = "protocol.packet";
-            ProtocolDesignerStatus = $"{ProtocolFields.Count} field(s) synchronized to the canonical profile JSON.";
+            ProtocolDesignerStatus = namedLayoutMode
+                ? $"Layout '{SelectedPacketLayout?.NameValue}' and its {ProtocolFields.Count} field(s) synchronized to the canonical profile JSON."
+                : $"{ProtocolFields.Count} field(s) synchronized to the canonical profile JSON.";
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException or ArgumentException)
         {
@@ -1600,6 +2115,16 @@ public partial class WorkspaceViewModel : ObservableObject
                 int maximum = field.TypeValue switch { "uint8" => byte.MaxValue, "uint16" => ushort.MaxValue, _ => int.MaxValue };
                 if (ReferenceEquals(target, field) || target.EncodedLength > maximum)
                     throw new InvalidDataException($"Length field '{field.NameValue}' cannot represent the selected target field.");
+            }
+            if (field.IsConditional)
+            {
+                int fieldIndex = ProtocolFields.IndexOf(field);
+                int conditionIndex = ProtocolFields.ToList().FindIndex(candidate => StringComparer.Ordinal.Equals(candidate.NameValue, field.ConditionFieldValue));
+                if (!field.SupportsCondition || conditionIndex < 0 || conditionIndex >= fieldIndex || ProtocolFields[conditionIndex].SourceValue != "payload")
+                    throw new InvalidDataException($"Conditional field '{field.NameValue}' must reference an earlier payload field.");
+                JsonNode? conditionValue = JsonNode.Parse(field.ConditionEqualsText);
+                if (conditionValue is null or JsonObject or JsonArray)
+                    throw new InvalidDataException($"Conditional field '{field.NameValue}' requires a JSON scalar comparison value.");
             }
         }
 
@@ -4176,6 +4701,7 @@ public partial class WorkspaceViewModel : ObservableObject
     partial void OnProtocolAdapterIdChanged(string value)
     {
         OnPropertyChanged(nameof(IsPacketProtocolSelected));
+        OnPropertyChanged(nameof(IsSinglePacketLayoutMode));
         if (_syncingProtocolFields || SelectedProfile is null || string.IsNullOrWhiteSpace(value)) return;
         try
         {
@@ -4229,6 +4755,7 @@ public partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTimeGapFramingSelected));
         OnPropertyChanged(nameof(IsFixedLengthFramingSelected));
         OnPropertyChanged(nameof(IsEscapedDelimiterFramingSelected));
+        OnPropertyChanged(nameof(IsCompositeFramingSelected));
         if (_syncingProtocolFields || SelectedProfile is null || string.IsNullOrWhiteSpace(value)) return;
         try
         {
@@ -4243,6 +4770,19 @@ public partial class WorkspaceViewModel : ObservableObject
                 framing["settings"] = new JsonObject { ["frameLength"] = 8 };
             else if (StringComparer.Ordinal.Equals(value, "framing.escaped-delimiter"))
                 framing["settings"] = new JsonObject { ["startByte"] = "02", ["endByte"] = "03", ["escapeByte"] = "10" };
+            else if (StringComparer.Ordinal.Equals(value, "framing.composite"))
+            {
+                framing["settings"] = new JsonObject
+                {
+                    ["maximumFrameSize"] = 1024 * 1024,
+                    ["outboundFrame"] = "data",
+                    ["frames"] = new JsonArray
+                    {
+                        new JsonObject { ["name"] = "ack", ["type"] = "control", ["bytes"] = "06", ["priority"] = 100 },
+                        new JsonObject { ["name"] = "data", ["type"] = "frame", ["adapter"] = "framing.passthrough", ["settings"] = new JsonObject() }
+                    }
+                };
+            }
             root["framing"] = framing;
             _syncingProtocolFields = true;
             ProfileJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
@@ -4250,6 +4790,7 @@ public partial class WorkspaceViewModel : ObservableObject
             int index = Profiles.IndexOf(SelectedProfile);
             if (index >= 0) Profiles[index] = updated;
             SelectedProfile = updated;
+            LoadCompositeFraming(framing["settings"]);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or InvalidDataException)
         {

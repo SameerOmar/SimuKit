@@ -93,7 +93,7 @@ public sealed record CommunicationSessionSettings
 
     /// <summary>Creates validated communication-session settings.</summary>
     public CommunicationSessionSettings(ImmutableArray<string> acknowledgmentCommands, ImmutableArray<string> negativeAcknowledgmentCommands,
-        int acknowledgmentTimeoutMilliseconds = 1000, int maximumRetries = 2, int maximumPendingExchanges = 1024)
+        int acknowledgmentTimeoutMilliseconds = 1000, int maximumRetries = 2, int maximumPendingExchanges = 1024, string? correlationField = null)
     {
         ValidateCommands(acknowledgmentCommands, nameof(acknowledgmentCommands));
         ValidateCommands(negativeAcknowledgmentCommands, nameof(negativeAcknowledgmentCommands));
@@ -102,11 +102,14 @@ public sealed record CommunicationSessionSettings
         if (acknowledgmentTimeoutMilliseconds is < 1 or > 600_000) throw new ArgumentOutOfRangeException(nameof(acknowledgmentTimeoutMilliseconds));
         if (maximumRetries is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(maximumRetries));
         if (maximumPendingExchanges is < 1 or > 65_536) throw new ArgumentOutOfRangeException(nameof(maximumPendingExchanges));
+        if (correlationField is { Length: > 128 } || correlationField is not null && string.IsNullOrWhiteSpace(correlationField))
+            throw new ArgumentException("Correlation field must be null or a non-empty field name of at most 128 characters.", nameof(correlationField));
         AcknowledgmentCommands = acknowledgmentCommands;
         NegativeAcknowledgmentCommands = negativeAcknowledgmentCommands;
         AcknowledgmentTimeoutMilliseconds = acknowledgmentTimeoutMilliseconds;
         MaximumRetries = maximumRetries;
         MaximumPendingExchanges = maximumPendingExchanges;
+        CorrelationField = correlationField;
     }
 
     /// <summary>Decoded command names recognized as positive acknowledgments.</summary>
@@ -119,6 +122,8 @@ public sealed record CommunicationSessionSettings
     public int MaximumRetries { get; }
     /// <summary>Maximum concurrent pending exchanges for this Simulator runtime.</summary>
     public int MaximumPendingExchanges { get; }
+    /// <summary>Optional decoded payload field used to match ACK/NAK responses to a request correlation ID.</summary>
+    public string? CorrelationField { get; }
 
     private static void ValidateCommands(ImmutableArray<string> commands, string parameterName)
     {
